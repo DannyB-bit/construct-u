@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=41" />
+  <link rel="stylesheet" href="styles.css?v=42" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -24,6 +24,7 @@
         <div class="panel-tabs" role="tablist">
           <button class="tab-btn active" data-left-tab="files" role="tab" aria-selected="true">Files</button>
           <button class="tab-btn" data-left-tab="research" role="tab" aria-selected="false">Web Research</button>
+          <button class="tab-btn" data-left-tab="history" role="tab" aria-selected="false">History</button>
         </div>
         <button class="icon-btn" id="close-left-btn" title="Collapse left panel" aria-label="Collapse left panel">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
@@ -72,6 +73,28 @@
         </div>
         <div class="research-results" id="research-results"></div>
       </div>
+
+      <div class="panel-body" id="left-tab-history" role="tabpanel">
+        <div class="or-card hist-mem-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Cross-Chat Memory</span>
+            <label class="or-check"><input type="checkbox" id="mem-enabled-chk" checked /> ON</label>
+          </div>
+          <div class="or-muted small" id="mem-status">Evaluates saved chats locally to personalize future answers.</div>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small primary" id="mem-eval-btn">Evaluate All Chats</button>
+            <button type="button" class="text-btn" id="hist-export-btn">Export</button>
+            <button type="button" class="text-btn" id="hist-clear-all-btn">Clear All</button>
+          </div>
+          <form class="hist-mem-form" id="mem-add-form">
+            <input type="text" id="mem-add-input" class="panel-input" placeholder="Add memory (e.g. Prefer Rust over Python)" />
+            <button type="submit" class="text-btn">+ Save</button>
+          </form>
+          <div class="hist-mem-list" id="hist-mem-list"></div>
+        </div>
+        <input type="text" id="hist-search" class="panel-input" placeholder="Search saved chats..." aria-label="Search saved chats" />
+        <div class="hist-list" id="hist-list"></div>
+      </div>
     </aside>
 
     <div class="resizer" id="resizer-left" title="Drag to resize left panel"></div>
@@ -83,8 +106,11 @@
           <button class="icon-btn" id="toggle-left-btn" title="Toggle Files & Web Research (Ctrl+B)" aria-label="Toggle Files and Web Research">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </button>
-          <button class="icon-btn" id="new-chat-btn" title="New chat" aria-label="New chat">
+          <button class="icon-btn" id="new-chat-btn" title="New chat (saves current chat to History)" aria-label="New chat">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+          <button class="icon-btn" id="clear-chat-btn" title="Clear / Purge current chat" aria-label="Clear current chat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
           </button>
         </div>
 
@@ -689,6 +715,7 @@
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
   <script src="model-hub.js?v=2"></script>
-  <script src="app.js?v=24"></script>
+  <script src="chat-memory.js?v=1"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>

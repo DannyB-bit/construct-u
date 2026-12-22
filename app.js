@@ -411,6 +411,9 @@
     });
     $('left-tab-files').classList.toggle('active', tabName === 'files');
     $('left-tab-research').classList.toggle('active', tabName === 'research');
+    const histTab = $('left-tab-history');
+    if (histTab) histTab.classList.toggle('active', tabName === 'history');
+    if (tabName === 'history' && typeof renderHistoryPanel === 'function') renderHistoryPanel();
   }
 
   function bindResizer(resizerEl, side) {
@@ -1406,8 +1409,9 @@
       `Last Green Receipt: ${liveGreen ? `sha:${liveGreen.sha256.slice(0, 8)}` : 'none'}${ckptTop ? ` | Latest Checkpoint: ${ckptTop.label} (sha:${String(ckptTop.sha256 || '').slice(0, 8)})` : ''}`,
       state.lastReaReport ? `Last REA Triage: ${state.lastReaReport.name} (${state.lastReaReport.format}, H=${state.lastReaReport.entropy})` : ''
     ].filter(Boolean).join('\n') : '';
+    const memBlock = window.ConstructUChatMemory ? window.ConstructUChatMemory.buildMemoryPrompt(text, state.activeChatId) : '';
     const apiMessages = [
-      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${ragContext}` },
+      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${memBlock}${ragContext}` },
       ...state.messages,
       { role: 'user', content: text + contextBlock }
     ];
@@ -1436,6 +1440,11 @@
         await streamWebLLM(apiMessages, onToken);
       }
       state.messages.push({ role: 'assistant', content: fullReply });
+      if (window.ConstructUChatMemory) {
+        if (!state.activeChatId) state.activeChatId = uid('chat');
+        window.ConstructUChatMemory.saveOrUpdateChat(state.activeChatId, state.messages, true);
+        if (typeof renderHistoryPanel === 'function') renderHistoryPanel();
+      }
       speakText(fullReply);
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -1508,13 +1517,33 @@
     bindResizer(dom.resizerLeft, 'left');
     bindResizer(dom.resizerRight, 'right');
 
-    dom.newChat.addEventListener('click', () => {
+    function resetChatCanvas() {
       state.messages = [];
       state.contextItems = [];
+      state.activeChatId = uid('chat');
       renderContextChips();
       dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
       dom.emptyState.classList.remove('hidden');
+    }
+
+    dom.newChat.addEventListener('click', () => {
+      if (state.messages.length && window.ConstructUChatMemory) {
+        if (!state.activeChatId) state.activeChatId = uid('chat');
+        window.ConstructUChatMemory.saveOrUpdateChat(state.activeChatId, state.messages, true);
+      }
+      resetChatCanvas();
+      renderHistoryPanel();
     });
+
+    const clearChatBtn = $('clear-chat-btn');
+    if (clearChatBtn) {
+      clearChatBtn.addEventListener('click', () => {
+        if (state.messages.length && !window.confirm('Purge this current chat? (Your other saved chats in History stay intact.)')) return;
+        if (state.activeChatId && window.ConstructUChatMemory) window.ConstructUChatMemory.deleteChat(state.activeChatId);
+        resetChatCanvas();
+        renderHistoryPanel();
+      });
+    }
 
     dom.composerForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3508,10 +3537,77 @@
       },
     });
   }
+  function renderHistoryPanel() {
+    const cm = window.ConstructUChatMemory;
+    const listEl = $('hist-list');
+    const memListEl = $('hist-mem-list');
+    const memChk = $('mem-enabled-chk');
+    const memSt = $('mem-status');
+    if (!cm || !listEl || !memListEl) return;
+    if (memChk) memChk.checked = cm.isMemoryEnabled();
+    const q = (($('hist-search') || {}).value || '').trim().toLowerCase();
+    const chats = cm.listChats().filter((c) => !q || c.title.toLowerCase().includes(q) || (c.topTopics || []).some((t) => t.includes(q)));
+    const mems = cm.listMemories();
+    if (memSt) memSt.textContent = `${cm.listChats().length} saved chat(s) · ${mems.length} memory note(s) · ${cm.isMemoryEnabled() ? 'Auto-active' : 'Paused'}`;
+    memListEl.innerHTML = mems.length ? mems.map((m) => `
+      <div class="hist-mem-item" title="${escapeHtml(m.sourceTitle || '')}">
+        <span class="hist-mem-cat">${escapeHtml(m.category)}</span>
+        <span class="hist-mem-text">${escapeHtml(m.text)}</span>
+        <button type="button" class="hist-del-btn" data-del-mem="${escapeHtml(m.id)}" title="Delete memory">&times;</button>
+      </div>`).join('') : '<div class="or-muted small">No memories yet. Chat naturally or click "Evaluate All Chats".</div>';
+    memListEl.querySelectorAll('[data-del-mem]').forEach((b) => b.addEventListener('click', () => { cm.deleteMemory(b.dataset.delMem); renderHistoryPanel(); }));
+
+    listEl.innerHTML = chats.length ? chats.map((c) => `
+      <div class="hist-chat-row ${c.id === state.activeChatId ? 'active' : ''}" data-open-chat="${escapeHtml(c.id)}">
+        <div class="hist-chat-main">
+          <div class="hist-chat-title">${escapeHtml(c.title)}</div>
+          <div class="hist-chat-meta">${escapeHtml(c.evalSummary || `${(c.messages || []).length} msgs`)}</div>
+        </div>
+        <button type="button" class="hist-del-btn" data-del-chat="${escapeHtml(c.id)}" title="Delete chat">&times;</button>
+      </div>`).join('') : '<div class="or-muted small">No saved chats yet. Click the Pencil icon (New chat) to save &amp; start fresh.</div>';
+
+    listEl.querySelectorAll('[data-open-chat]').forEach((row) => row.addEventListener('click', (e) => {
+      if (e.target.closest('[data-del-chat]')) return;
+      const c = cm.getChat(row.dataset.openChat);
+      if (!c) return;
+      state.activeChatId = c.id;
+      state.messages = (c.messages || []).map((m) => ({ role: m.role, content: m.content }));
+      dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
+      dom.emptyState.classList.add('hidden');
+      for (const m of state.messages) {
+        const bubble = createMessageRow(m.role);
+        renderRichText(bubble, m.content);
+      }
+      renderHistoryPanel();
+    }));
+    listEl.querySelectorAll('[data-del-chat]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cm.deleteChat(b.dataset.delChat);
+      renderHistoryPanel();
+    }));
+  }
+
+  if (window.ConstructUChatMemory) {
+    const cm = window.ConstructUChatMemory;
+    const mc = $('mem-enabled-chk');
+    if (mc) mc.addEventListener('change', () => { cm.setMemoryEnabled(mc.checked); renderHistoryPanel(); });
+    const evb = $('mem-eval-btn');
+    if (evb) evb.addEventListener('click', () => { const r = cm.evaluateAllChats(); renderHistoryPanel(); const st = $('mem-status'); if (st) st.textContent = `Evaluated ${r.chatCount} chat(s) · +${r.added} new memory note(s) (${r.memoryCount} total)`; });
+    const af = $('mem-add-form');
+    if (af) af.addEventListener('submit', (e) => { e.preventDefault(); const inp = $('mem-add-input'); if (inp && inp.value.trim()) { cm.addMemory(inp.value.trim(), 'manual'); inp.value = ''; renderHistoryPanel(); } });
+    const hs = $('hist-search');
+    if (hs) hs.addEventListener('input', renderHistoryPanel);
+    const he = $('hist-export-btn');
+    if (he) he.addEventListener('click', () => { const b = new Blob([cm.exportJson()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'construct-u-chat-history-memory.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1200); });
+    const hc = $('hist-clear-all-btn');
+    if (hc) hc.addEventListener('click', () => { if (window.confirm('Delete ALL saved chat history and learned memories?')) { cm.clearAll(); renderHistoryPanel(); } });
+  }
+
   if (GPU_BG) GPU_BG.init(document.getElementById('gpu-backdrop'));
   applyIdePrefs();
   renderIde();
   bindEvents();
+  renderHistoryPanel();
   checkBridge(false).then(() => dom.orDepsScanBtn?.click());
   dom.chatInput.focus();
 })();
