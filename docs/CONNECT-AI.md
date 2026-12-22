@@ -39,7 +39,7 @@ Want a double-click **Construct U** desktop icon using the official Signature cr
 - **`Turbo K=6` (default):** EMNLP Eq. 4 token-alpha top-6 routing (`8/8` quality exam, faster decode, lower SSD I/O).
 - **`CANP M=6`:** Cache-aware tail routing (`M=6`) maximizing LRU cache hit rate.
 - **`Think ON / OFF`:** Toggle `<think>` reasoning (rendered inside collapsible **Thinking** cards and automatically stripped during Live Talk voice playback).
-- **`27L Vision`:** Click the button, paste a screenshot (`Ctrl/Cmd+V`), or drag-and-drop an image onto the chat composer to send images directly to FEQ's 27-layer Vision Tower + 3D M-RoPE.
+- **Automatic 27L Vision:** Attach an image with the **paperclip icon**, paste a screenshot (`Ctrl/Cmd+V`), or drag-and-drop it onto the chat box — images route automatically to FEQ's built-in 27-layer Vision Tower + 3D M-RoPE (no separate button needed).
 - **Live Telemetry:** Displays active tier (`NVQ2F-68`), `tok/s`, `LRU hit%`, and `NVMe GiB` after each turn.
 
 ---

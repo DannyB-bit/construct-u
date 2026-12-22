@@ -272,7 +272,6 @@
         <button type="button" class="feq-pill ${activeMode === 'canp' ? 'active' : ''}" data-feq-mode="canp" title="CANP-Route cache-aware tail routing (M=6, highest LRU hit rate)">CANP M=6</button>
       </div>
       <button type="button" class="feq-pill ${thinkOn ? 'on' : ''}" id="feq-think-btn" aria-pressed="${thinkOn}" title="Toggle Qwen4 <think> reasoning">Think ${thinkOn ? 'ON' : 'OFF'}</button>
-      <button type="button" class="feq-pill" id="feq-vision-btn" title="Attach an image for FEQ 27L Vision Tower + 3D M-RoPE">27L Vision</button>
       <span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>
     `;
     feqBar.querySelectorAll('[data-feq-mode]').forEach((btn) => {
@@ -280,13 +279,6 @@
     });
     const thinkBtn = feqBar.querySelector('#feq-think-btn');
     if (thinkBtn) thinkBtn.addEventListener('click', () => setFeqThink(!thinkOn));
-    const visBtn = feqBar.querySelector('#feq-vision-btn');
-    if (visBtn) {
-      visBtn.addEventListener('click', () => {
-        const inp = document.getElementById('file-upload-input');
-        if (inp) inp.click();
-      });
-    }
   }
 
   function updatePill() {
