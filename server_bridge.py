@@ -47,6 +47,7 @@ def _augment_path() -> None:
 
 _augment_path()
 TIMEOUT_SEC = 10
+COMPILE_TIMEOUT_SEC = 30
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
 MAX_REA_BYTES = 2 * 1024 * 1024
@@ -666,7 +667,7 @@ def execute_code(lang: str, filename: str, code: str) -> dict:
             if compile_cmd:
                 c = subprocess.run(
                     compile_cmd, cwd=tmp, capture_output=True, text=True,
-                    timeout=TIMEOUT_SEC, encoding="utf-8", errors="replace",
+                    timeout=COMPILE_TIMEOUT_SEC, encoding="utf-8", errors="replace",
                 )
                 if c.returncode != 0:
                     return {
