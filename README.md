@@ -15,7 +15,7 @@ A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed f
   - **`Agents · HITL` (Observation Gallery):** plug-in port for external AI agents, `Require Diff Approval` gate (ON by default), **Checkpoints & Agent Control Port** (`+ Checkpoint`, atomic multi-file `Rollback`, `Copy State JSON`, live pending RSI counter), **Surgical Invariants Gate**, **SHA-256 Execution Receipts**, and real timestamped Session Audit Log (`Export JSON` / `Clear`).
 
 ## Themes
-Default theme is **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/rose/amber/coral + crisp white `#f7f7f7` composer), plus **`White`** (pure `#ffffff` crisp minimal light, `color-scheme: only light`), **`Grey`** (matte charcoal grey `#121212` / `#171717` / `#f3f3f3`), and **`Dark`** (pure pitch-black `#000000`).
+Default theme is **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/rose/amber/coral + crisp white `#f7f7f7` composer), plus **`White`** (pure `#ffffff` crisp minimal light, `color-scheme: only light`), **`Grey`** (matte charcoal grey `#121212` / `#171717` / `#f3f3f3`), and **`Dark`** (obsidian black `#020102` surrounding pure bright white `#ffffff` high-precision `Construct U` text).
 
 ## Run Locally
 
@@ -67,4 +67,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.6.0` (Private repository).
+- Version: `v1.6.1` (Private repository).
