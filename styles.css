@@ -229,9 +229,10 @@ html[data-theme="color"] .top-bar {
 
 .brand-title {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.1rem, 1.45vw, 1.38rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
   color: var(--text);
 }
 
