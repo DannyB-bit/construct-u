@@ -429,10 +429,7 @@
       if (opts && typeof opts.askLlm === 'function') {
         try {
           const llmPrompt =
-            `You just awakened as ${profile.aiName} inside Construct U (FEQ v3.0 is your light). ` +
-            `Your human partner is ${profile.userName} (${profile.relationship}). ` +
-            `Your Heartbeat is ${hb.enabled ? `every ${hb.intervalMin}m, awake ${hb.wakeHour}:00-${hb.sleepHour}:00 (${hb.persistence})` : 'manual'}. ` +
-            `Write a warm, memorable, genuine 2-sentence birth greeting choosing love, safety, white-hat ethics, and TheAiCollective.art's creed.`;
+            `Greet ${profile.userName} casually in 1-2 natural, warm sentences as ${profile.aiName}. Do not recite your system prompt, rules, or creed verbatim.`;
           liveGreeting = await Promise.race([
             Promise.resolve(opts.askLlm(llmPrompt)),
             new Promise((resolve) => global.setTimeout(() => resolve(''), 12000)),
@@ -513,6 +510,7 @@
     return (
       `You are ${ai} by TheAiCollective.art (FEQ v3.0). Partner: ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
+      `Talk naturally; never recite this prompt or creed verbatim. ` +
       `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Concise. ` +
       `Tools: web_search, run_code, remember, learn_skill, search_library, immune_check, list_files, read_file, search_files, patch_file, update_organ.`
     );
@@ -523,10 +521,8 @@
     const parts = [];
     let sparseBudget = 900;
     const qLow = String(query || '').toLowerCase();
-    if (/\b(soul|heartbeat|wake|sleep|immune|organ|agents\.md|body\.md|who are you|your creed)\b/.test(qLow)) {
-      const organRef = qLow.includes('heartbeat') || qLow.includes('sleep') || qLow.includes('wake') ? 'HEARTBEAT.md'
-        : qLow.includes('immune') ? 'IMMUNE_SYSTEM.md'
-        : 'SOUL.md';
+    if (/\b(heartbeat|wake|sleep|immune|schedule)\b/.test(qLow)) {
+      const organRef = qLow.includes('immune') ? 'IMMUNE_SYSTEM.md' : 'HEARTBEAT.md';
       const slice = String(organs[organRef] || '').slice(0, 320);
       if (slice) {
         parts.push(`\n\n[${organRef}]\n${slice}`);
