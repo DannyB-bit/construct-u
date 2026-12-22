@@ -44,6 +44,9 @@ python server_bridge.py
 # 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws), MCP STDIO & A2A 0.2.5 server
 python mcp_bridge.py           # WS /ws, HTTP /rpc, A2A /a2a, Card /.well-known/agent.json
 python mcp_bridge.py --stdio   # For Claude / Antigravity / Cursor / CLI MCP clients
+# 4. Interactive Top-5 priority languages setup (#1 Rust, #2 C++, #3 React, #4 Node.js, #5 C — asks [y/N] before downloading!)
+./scripts/setup-top5.ps1   # Windows PowerShell
+./scripts/setup-top5.sh    # macOS / Linux / Raspberry Pi 4
 ```
 
 Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative to this folder (or connect Ollama / any OpenAI-compatible endpoint in Settings).
@@ -71,7 +74,7 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `voicestudio-client.js` · `frontend-ui.js` · `model-hub.js` · `chat-memory.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `iiab_offline.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `voicestudio-client.js` · `frontend-ui.js` · `model-hub.js` · `chat-memory.js` · `toolchain-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `iiab_offline.py` · `toolchain_installer.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
 
 ## Brand & App Store Icon Pack (`v1.8.0+`)
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
@@ -92,4 +95,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.19.0` (Private repository — Chat History & Cross-Chat Memory + Purge Trash button, optional `debpalash/VoiceStudio` TTS/STT connector, inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `20` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine + 10th search channel, fail-closed `pydantic/monty` & `google/osv-scanner` routes, 29 MCP/A2A tools, multi-shell terminal).
+- Version: `v1.20.0` (Private repository — Top-5 Priority & approval-gated on-demand toolchain installer, Chat History & Cross-Chat Memory + Purge Trash button, optional `debpalash/VoiceStudio` TTS/STT connector, inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `20` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine, fail-closed `pydantic/monty` & `google/osv-scanner`, 29 MCP/A2A tools, multi-shell terminal).

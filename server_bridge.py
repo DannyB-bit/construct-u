@@ -22,10 +22,11 @@ from urllib.error import HTTPError, URLError
 
 from security_sandbox import detect_monty, detect_osv_scanner, run_monty_sandbox, run_osv_scan
 from iiab_offline import detect_iiab, search_kiwix
+from toolchain_installer import get_catalog as get_toolchain_catalog, install_toolchain
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.16.0"
+VERSION = "1.20.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -741,6 +742,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             lim = int(qs.get("limit", ["8"])[0] or "8")
             self._send(200, search_kiwix(q, url, book, lim))
             return
+        if parsed.path == "/toolchain/catalog":
+            self._send(200, get_toolchain_catalog())
+            return
         if parsed.path == "/proxy/crates":
             qs = parse_qs(parsed.query)
             q = qs.get("q", [""])[0]
@@ -750,7 +754,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze", "/debug/trace", "/sandbox/monty"):
+        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze", "/debug/trace", "/sandbox/monty", "/toolchain/install"):
             self._send(404, {"ok": False, "error": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -767,6 +771,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/sandbox/monty":
             self._send(200, run_monty_sandbox(str(data.get("code", "")), data.get("inputs")))
+            return
+        if self.path == "/toolchain/install":
+            res = install_toolchain(str(data.get("id", "")), data.get("approved") is True)
+            code = 200 if res.get("ok") else (403 if res.get("needsApproval") else 200)
+            self._send(code, res)
             return
         if self.path == "/rea/analyze":
             self._send(200, analyze_local_artifact(str(data.get("path", ""))))

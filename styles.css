@@ -2656,3 +2656,11 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
 .hist-chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .hist-chat-title { font-size: 0.77rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-chat-meta { font-size: 0.64rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* === TOP-5 PRIORITY & ON-DEMAND TOOLCHAIN INSTALLER (v1.20.0) === */
+.cu-tc-card { display: flex; flex-direction: column; gap: 7px; }
+.cu-tc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--code-bg); }
+.cu-tc-row.ok { border-color: rgba(16, 185, 129, 0.42); }
+.cu-tc-main { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.cu-tc-main strong { font-size: 0.76rem; }
+.cu-tc-main small { font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
