@@ -1871,16 +1871,31 @@ html[data-theme="dark"] .composer-input,
 html[data-theme="dark"] .theme-btn.active {
   color: #ffffff;
   opacity: 1;
-  text-rendering: geometricPrecision;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+  font-synthesis: none;
+  font-optical-sizing: auto;
   forced-color-adjust: none;
 }
 
-html[data-theme="dark"] .hero-wordmark,
+html[data-theme="dark"] .hero-wordmark {
+  color: #ffffff;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  text-shadow: none;
+}
+
 html[data-theme="dark"] .brand-title {
   color: #ffffff;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   text-shadow: none;
+}
+
+html[data-theme="dark"] .top-bar {
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: none;
 }
 
 html[data-theme="dark"] .composer-input::placeholder,
@@ -1934,11 +1949,6 @@ html[data-theme="dark"] .center-column,
 html[data-theme="dark"] .chat-stream,
 html[data-theme="dark"] .empty-state {
   background: transparent;
-}
-
-html[data-theme="dark"] .top-bar {
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
 }
 
 html[data-theme="dark"] .composer-box {
