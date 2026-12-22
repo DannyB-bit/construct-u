@@ -3,6 +3,7 @@
   'use strict';
 
   const PLUGINS_KEY = 'construct_u_model_plugins_v1';
+  const LAST_STATS_KEY = 'construct_u_feq_last_stats_v1';
   const PRESETS = [
     { id: 'feq', name: 'FEQ v3.0 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'FEQ v3.0 · 8 GiB' },
     { id: 'ollama', name: 'Ollama (Local)', provider: 'ollama', modelsUrl: 'http://localhost:11434/api/tags', chatUrl: 'http://localhost:11434/api/chat', needsKey: false, defaultModel: 'qwen2.5-coder:1.5b', badge: 'Local Free' },
@@ -22,7 +23,42 @@
   let hostApi = null;
   let scanning = false;
   let feqStatus = null;
+  let telemetryTimer = null;
+  let cachedLastStats = loadCachedStats();
   const listeners = new Set();
+
+  function loadCachedStats() {
+    try {
+      const raw = global.localStorage && global.localStorage.getItem(LAST_STATS_KEY);
+      const obj = raw ? JSON.parse(raw) : null;
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (_e) { return {}; }
+  }
+
+  function hasTelemetryNumbers(ls) {
+    if (!ls || typeof ls !== 'object') return false;
+    return Number(ls.decode_tps ?? ls.tok_s ?? 0) > 0
+      || Number(ls.nvme_gib ?? 0) > 0
+      || (ls.lru_hit_pct !== undefined && ls.lru_hit_pct !== null && Number(ls.lru_hit_pct) > 0);
+  }
+
+  function mergeAndPersistStats(incoming) {
+    const src = (incoming && typeof incoming === 'object') ? incoming : {};
+    const merged = Object.assign({}, cachedLastStats);
+    for (const k of Object.keys(src)) {
+      const v = src[k];
+      if (v === undefined || v === null) continue;
+      if ((k === 'decode_tps' || k === 'tok_s' || k === 'nvme_gib') && Number(v) === 0 && Number(merged[k] || 0) > 0 && !hasTelemetryNumbers(src)) {
+        continue;
+      }
+      merged[k] = v;
+    }
+    if (hasTelemetryNumbers(merged)) {
+      cachedLastStats = merged;
+      try { if (global.localStorage) global.localStorage.setItem(LAST_STATS_KEY, JSON.stringify(cachedLastStats)); } catch (_e) {}
+    }
+    return merged;
+  }
 
   function loadPlugins() {
     try {
@@ -105,6 +141,7 @@
     try {
       const data = await fetchJson(`${base}/v1/feq/status`, '', 2000);
       if (data && data.ok) {
+        data.last_stats = mergeAndPersistStats(data.last_stats);
         feqStatus = data;
         if (hostApi && data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode)) {
           const cur = hostApi.getSettings();
@@ -236,29 +273,39 @@
   let popover = null, pickerBtn = null, feqBar = null, searchQ = '', activePresetId = null, addOpen = false;
 
   function formatTelemetry(ls) {
-    const src = ls || {};
-    const parts = [];
+    const src = (ls && hasTelemetryNumbers(ls)) ? ls : cachedLastStats;
     const tps = Number(src.decode_tps ?? src.tok_s ?? 0);
-    if (tps > 0) parts.push(`${tps.toFixed(2)} tok/s`);
-    if (src.lru_hit_pct !== undefined && src.lru_hit_pct !== null && Number(src.lru_hit_pct) >= 0 && Object.keys(src).length) {
-      parts.push(`${Number(src.lru_hit_pct).toFixed(0)}% LRU`);
-    }
-    if (src.nvme_gib !== undefined && src.nvme_gib !== null && Number(src.nvme_gib) > 0) {
-      parts.push(`${Number(src.nvme_gib).toFixed(2)} GiB`);
-    }
-    return parts.length ? parts.join(' · ') : 'Ready';
+    const lru = (src.lru_hit_pct !== undefined && src.lru_hit_pct !== null) ? Number(src.lru_hit_pct) : 0;
+    const gib = Number(src.nvme_gib ?? 0);
+    return `${tps.toFixed(2)} tok/s · ${lru.toFixed(0)}% LRU · ${gib.toFixed(2)} GiB`;
   }
 
   function updateLiveTelemetry(stats) {
     if (!stats || typeof stats !== 'object') return;
     if (!feqStatus) feqStatus = { ok: true, mode: 'auto', last_stats: {} };
-    feqStatus.last_stats = Object.assign({}, feqStatus.last_stats || {}, stats);
+    feqStatus.last_stats = mergeAndPersistStats(stats);
     if (!feqBar) return;
     const el = feqBar.querySelector('.feq-telemetry');
     if (el) {
       const txt = formatTelemetry(feqStatus.last_stats);
       el.textContent = txt;
       el.title = txt;
+    }
+  }
+
+  function startTelemetryPolling() {
+    stopTelemetryPolling();
+    if (!isFeqActive()) return;
+    const fn = () => { fetchFeqStatus().catch(() => {}); };
+    if (typeof global.setInterval === 'function') {
+      telemetryTimer = global.setInterval(fn, 1000);
+    }
+  }
+
+  function stopTelemetryPolling() {
+    if (telemetryTimer !== null) {
+      if (typeof global.clearInterval === 'function') global.clearInterval(telemetryTimer);
+      telemetryTimer = null;
     }
   }
 
@@ -457,6 +504,9 @@
     setFeqThink,
     renderFeqBar,
     updateLiveTelemetry,
+    startTelemetryPolling,
+    stopTelemetryPolling,
+    formatTelemetry,
     getFeqStatus: () => feqStatus,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };

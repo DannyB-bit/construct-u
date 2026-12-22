@@ -982,6 +982,9 @@
       let fullReply = '';
       state.abortController = new AbortController();
       setStreaming(true);
+      if (global.ConstructUModelHub && typeof global.ConstructUModelHub.startTelemetryPolling === 'function') {
+        global.ConstructUModelHub.startTelemetryPolling();
+      }
 
       const streamOnce = async (msgs, targetBubble) => {
         let roundText = '';
@@ -1070,6 +1073,9 @@
           aiBubble.textContent = `Could not reach ${state.settings.provider} backend (${err.message}). Open the Settings gear (top right) to configure Ollama, an OpenAI-compatible endpoint, or WebLLM.`;
         }
       } finally {
+        if (global.ConstructUModelHub && typeof global.ConstructUModelHub.stopTelemetryPolling === 'function') {
+          global.ConstructUModelHub.stopTelemetryPolling();
+        }
         aiBubble.classList.remove('streaming-cursor');
         setStreaming(false);
         state.abortController = null;
