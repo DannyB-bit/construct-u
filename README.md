@@ -4,7 +4,7 @@ A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by
 
 ## Quick Launch (Default: FEQ v3.0 + Qwen4-35B-A3B + 27L Vision)
 
-One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision) if missing, builds the native engine, and opens Construct U with live **`Exact K=8` / `Turbo K=6` / `CANP M=6`** routing, `<think>` toggle, and multimodal **27L Vision** image attach/paste/drop:
+One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision) if missing, builds the native engine, and opens Construct U with **automatic speed & accuracy routing (`Auto`: picks `Exact K=8` / `Turbo K=6` / `CANP M=6` per prompt & RAM)**, `<think>` toggle, and automatic **27L Vision** image attach/paste/drop:
 
 ```bash
 # macOS / Linux

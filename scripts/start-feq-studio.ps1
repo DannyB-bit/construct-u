@@ -1,7 +1,7 @@
 ﻿# Construct U + FEQ v3.0 (Qwen4-35B-A3B + 27L Vision) — 1-Click Launcher (Windows PowerShell)
 param(
-  [ValidateSet("exact", "turbo", "canp")]
-  [string]$Mode = "turbo",
+  [ValidateSet("auto", "exact", "turbo", "canp")]
+  [string]$Mode = "auto",
   [string]$WeightsDir = $env:QWEN4_ANYWHERE_DIR,
   [int]$Port = 8080,
   [int]$UiPort = 8765,

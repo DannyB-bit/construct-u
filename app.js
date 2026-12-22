@@ -33,7 +33,7 @@
     endpoint: 'http://127.0.0.1:8080/v1/chat/completions',
     model: 'qwen4-35b-a3b',
     apiKey: '',
-    feqMode: 'turbo',
+    feqMode: 'auto',
     feqThink: true
   };
 
@@ -2140,7 +2140,7 @@
         endpoint: dom.endpointInput.value.trim(),
         model: dom.modelInput.value.trim() || 'qwen4-35b-a3b',
         apiKey: dom.apikeyInput.value.trim(),
-        feqMode: state.settings.feqMode || 'turbo',
+        feqMode: state.settings.feqMode || 'auto',
         feqThink: state.settings.feqThink !== false
       };
       localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
@@ -2175,7 +2175,7 @@
           endpoint: next.endpoint !== undefined ? next.endpoint : state.settings.endpoint,
           model: next.model || state.settings.model,
           apiKey: next.apiKey !== undefined ? next.apiKey : state.settings.apiKey,
-          feqMode: next.feqMode !== undefined ? next.feqMode : (state.settings.feqMode || 'turbo'),
+          feqMode: next.feqMode !== undefined ? next.feqMode : (state.settings.feqMode || 'auto'),
           feqThink: next.feqThink !== undefined ? next.feqThink : (state.settings.feqThink !== false),
         };
         localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
@@ -2191,7 +2191,7 @@
         .then((r) => (r.ok ? r.json() : null))
         .then((st) => {
           if (st && st.ok) {
-            state.settings = { ...DEFAULT_SETTINGS, feqMode: st.mode || 'turbo' };
+            state.settings = { ...DEFAULT_SETTINGS, feqMode: st.mode || 'auto' };
             localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
             window.ConstructUModelHub.updatePill();
             window.ConstructUModelHub.renderFeqBar?.();

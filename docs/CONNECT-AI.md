@@ -35,9 +35,10 @@ Want a double-click **Construct U** desktop icon using the official Signature cr
 - **Direct Python (any OS):** `python3 scripts/install_desktop_app.py` (pass `--uninstall` to remove).
 
 ### Built-In FEQ Controls (Above the Composer)
-- **`Exact K=8`:** Baseline exact top-8 MoE routing.
-- **`Turbo K=6` (default):** EMNLP Eq. 4 token-alpha top-6 routing (`8/8` quality exam, faster decode, lower SSD I/O).
-- **`CANP M=6`:** Cache-aware tail routing (`M=6`) maximizing LRU cache hit rate.
+- **`FEQ v3.0 · Auto`:** Automatically chooses the optimal routing tier per prompt and hardware headroom:
+  - **`Exact K=8`** when RAM is abundant or a prompt demands high-precision rigor (proofs, math derivations, security audits, verification).
+  - **`CANP M=6`** for short fast-burst casual turns (`Think OFF`, no image/code).
+  - **`Turbo K=6`** (EMNLP Eq. 4) for coding, debugging, vision, and general reasoning (`100%` exam accuracy, faster decode, lower SSD I/O).
 - **`Think ON / OFF`:** Toggle `<think>` reasoning (rendered inside collapsible **Thinking** cards and automatically stripped during Live Talk voice playback).
 - **Automatic 27L Vision:** Attach an image with the **paperclip icon**, paste a screenshot (`Ctrl/Cmd+V`), or drag-and-drop it onto the chat box — images route automatically to FEQ's built-in 27-layer Vision Tower + 3D M-RoPE (no separate button needed).
 - **Live Telemetry:** Displays active tier (`NVQ2F-68`), `tok/s`, `LRU hit%`, and `NVMe GiB` after each turn.

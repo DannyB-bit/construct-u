@@ -2,7 +2,7 @@
 # Construct U + FEQ v3.0 (Qwen4-35B-A3B + 27L Vision) — 1-Click Launcher (macOS / Linux)
 set -euo pipefail
 
-MODE="turbo"
+MODE="auto"
 WEIGHTS_DIR="${QWEN4_ANYWHERE_DIR:-}"
 FEQ_PORT="8080"
 UI_PORT="8765"
@@ -18,7 +18,7 @@ PID_FILE="${STATE_DIR}/pids"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --mode) MODE="${2:-turbo}"; shift 2 ;;
+    --mode) MODE="${2:-auto}"; shift 2 ;;
     --weights-dir) WEIGHTS_DIR="${2:-}"; shift 2 ;;
     --port) FEQ_PORT="${2:-8080}"; shift 2 ;;
     --ui-port) UI_PORT="${2:-8765}"; shift 2 ;;
@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
     --daemon) DAEMON_MODE="1"; shift ;;
     --stop) STOP_MODE="1"; shift ;;
     -h|--help)
-      echo "Usage: ./scripts/start-feq-studio.sh [--mode exact|turbo|canp] [--weights-dir DIR] [--port 8080] [--ui-port 8765] [--daemon] [--stop] [--no-browser]"
+      echo "Usage: ./scripts/start-feq-studio.sh [--mode auto|exact|turbo|canp] [--weights-dir DIR] [--port 8080] [--ui-port 8765] [--daemon] [--stop] [--no-browser]"
       exit 0
       ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;

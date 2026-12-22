@@ -1,7 +1,7 @@
 # Install Construct U Desktop App Icon (Windows .lnk + Signature logo .ico)
 param(
-  [ValidateSet("exact", "turbo", "canp")]
-  [string]$Mode = "turbo",
+  [ValidateSet("auto", "exact", "turbo", "canp")]
+  [string]$Mode = "auto",
   [string]$WeightsDir = "",
   [switch]$NoBrowser,
   [switch]$NoDesktop,

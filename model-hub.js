@@ -106,7 +106,7 @@
       const data = await fetchJson(`${base}/v1/feq/status`, '', 2000);
       if (data && data.ok) {
         feqStatus = data;
-        if (hostApi && data.mode && ['exact', 'turbo', 'canp'].includes(data.mode)) {
+        if (hostApi && data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode)) {
           const cur = hostApi.getSettings();
           if (cur.feqMode !== data.mode) hostApi.applySettings({ feqMode: data.mode });
         }
@@ -124,7 +124,7 @@
 
   async function setFeqMode(mode) {
     const clean = String(mode || '').trim().toLowerCase();
-    if (!['exact', 'turbo', 'canp'].includes(clean)) return null;
+    if (!['auto', 'exact', 'turbo', 'canp'].includes(clean)) return null;
     if (hostApi) hostApi.applySettings({ feqMode: clean });
     renderFeqBar();
     const base = getFeqBaseUrl();
@@ -182,7 +182,7 @@
   function getSummary() {
     return {
       scanning,
-      active: hostApi ? hostApi.getSettings() : { provider: 'openai', model: 'qwen4-35b-a3b', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', feqMode: 'turbo', feqThink: true },
+      active: hostApi ? hostApi.getSettings() : { provider: 'openai', model: 'qwen4-35b-a3b', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', feqMode: 'auto', feqThink: true },
       discovered,
       customPlugins,
       probeStatus,
@@ -245,10 +245,24 @@
     feqBar.classList.remove('hidden');
     const s = hostApi.getSettings();
     const online = !!(feqStatus && feqStatus.ok);
-    const activeMode = (online && feqStatus.mode) ? feqStatus.mode : (s.feqMode || 'turbo');
+    const activeMode = (online && feqStatus.mode) ? feqStatus.mode : (s.feqMode || 'auto');
     const thinkOn = s.feqThink !== false;
     const tier = (online && feqStatus.tier) ? String(feqStatus.tier).toUpperCase() : 'NVQ2F-68';
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
+    const modeLabelMap = { exact: 'Exact K=8', turbo: 'Turbo K=6', canp: 'CANP M=6' };
+    const resolved = ls.resolved_mode ? (modeLabelMap[ls.resolved_mode] || String(ls.resolved_mode)) : '';
+    const autoReason = ls.auto_reason ? ` (${ls.auto_reason})` : '';
+    let badgeText = 'FEQ Offline';
+    let badgeTitle = 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0';
+    if (online) {
+      if (activeMode === 'auto') {
+        badgeText = resolved ? `FEQ v3.0 · Auto (${resolved})` : 'FEQ v3.0 · Auto';
+        badgeTitle = `Automatic speed & accuracy routing — FEQ chooses Exact K=8, Turbo K=6, or CANP M=6 per prompt & RAM${autoReason}`;
+      } else {
+        badgeText = `FEQ v3.0 · ${modeLabelMap[activeMode] || activeMode}`;
+        badgeTitle = `FEQ v3.0 engine connected (${activeMode})`;
+      }
+    }
     let telemetryText = 'Start with ./scripts/start-feq-studio.sh';
     if (online) {
       const parts = [tier];
@@ -263,20 +277,12 @@
       telemetryText = parts.length > 1 ? parts.join(' · ') : `${tier} · Ready`;
     }
     feqBar.innerHTML = `
-      <span class="feq-badge ${online ? 'on' : 'off'}" title="${online ? 'FEQ v3.0 engine connected' : 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0'}">
-        <span class="mp-dot ${online ? 'on' : ''}"></span>${online ? 'FEQ v3.0' : 'FEQ Offline'}
+      <span class="feq-badge ${online ? 'on' : 'off'}" title="${esc(badgeTitle)}">
+        <span class="mp-dot ${online ? 'on' : ''}"></span>${esc(badgeText)}
       </span>
-      <div class="feq-modes" role="group" aria-label="FEQ Routing Mode">
-        <button type="button" class="feq-pill ${activeMode === 'exact' ? 'active' : ''}" data-feq-mode="exact" title="Exact top-8 MoE routing (baseline quality)">Exact K=8</button>
-        <button type="button" class="feq-pill ${activeMode === 'turbo' ? 'active' : ''}" data-feq-mode="turbo" title="EMNLP Eq. 4 token-alpha top-6 routing (8/8 exam, ~1.28x faster)">Turbo K=6</button>
-        <button type="button" class="feq-pill ${activeMode === 'canp' ? 'active' : ''}" data-feq-mode="canp" title="CANP-Route cache-aware tail routing (M=6, highest LRU hit rate)">CANP M=6</button>
-      </div>
       <button type="button" class="feq-pill ${thinkOn ? 'on' : ''}" id="feq-think-btn" aria-pressed="${thinkOn}" title="Toggle Qwen4 <think> reasoning">Think ${thinkOn ? 'ON' : 'OFF'}</button>
       <span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>
     `;
-    feqBar.querySelectorAll('[data-feq-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => setFeqMode(btn.dataset.feqMode));
-    });
     const thinkBtn = feqBar.querySelector('#feq-think-btn');
     if (thinkBtn) thinkBtn.addEventListener('click', () => setFeqThink(!thinkOn));
   }

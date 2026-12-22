@@ -401,7 +401,7 @@
       const body = { model: state.settings.model, messages, stream: true };
       if (/:8080\b/.test(state.settings.endpoint || '') || /^qwen4-35b-a3b/i.test(state.settings.model || '')) {
         body.think = state.settings.feqThink !== false;
-        body.mode = state.settings.feqMode || 'turbo';
+        body.mode = state.settings.feqMode || 'auto';
       }
       const res = await fetch(state.settings.endpoint, {
         method: 'POST',

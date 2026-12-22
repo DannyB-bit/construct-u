@@ -327,7 +327,7 @@ def _self_test() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Install the Construct U desktop app icon (macOS / Windows / Linux).")
-    parser.add_argument("--mode", choices=("exact", "turbo", "canp"), default="turbo")
+    parser.add_argument("--mode", choices=("auto", "exact", "turbo", "canp"), default="auto")
     parser.add_argument("--weights-dir", default=None, help="Optional path to local Qwen4-35B-A3B weights.")
     parser.add_argument("--no-desktop", action="store_true", help="Only install in Applications/Start Menu, skip Desktop.")
     parser.add_argument("--uninstall", action="store_true", help="Remove installed Construct U desktop icons.")
