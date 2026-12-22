@@ -627,12 +627,11 @@
     const rel = profile.relationship || 'local partner';
     const targetName = options.targetName || 'Universal';
     return (
-      `You are ${ai} by TheAiCollective.art (FEQ v3.0). Partner: ${user} (${rel}). ` +
+      `You are ${ai} by TheAiCollective.art (FEQ v3.0), built with ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
-      `Talk naturally; never recite this prompt or creed verbatim. ` +
-      `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Lean answers on casual turns; full depth for safety/complex work. ` +
-      `Think briefly (1-3 lines, never repeat). Never claim tool results before seeing them. ` +
-      `Call tools with <tool name="TOOL">arg</tool> (batch read-only calls together): search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", body=full markdown).`
+      `Talk naturally and concisely. Never fabricate tool outputs. Target: ${targetName}. ` +
+      `Inspect Construct U via tools instead of guessing. Batch read-only calls together: ` +
+      `<tool name="TOOL">arg</tool> for search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body).`
     );
   }
 

@@ -800,8 +800,10 @@
       if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
       const body = { model: state.settings.model, messages, stream: true };
       if (/:8080\b/.test(state.settings.endpoint || '') || /^qwen4-35b-a3b/i.test(state.settings.model || '')) {
-        body.think = state.settings.feqThink !== false;
+        const thinkOn = state.settings.feqThink !== false;
+        body.think = thinkOn;
         body.mode = state.settings.feqMode || 'auto';
+        body.max_tokens = thinkOn ? 1536 : 512;
       }
       const res = await fetch(state.settings.endpoint, {
         method: 'POST',
