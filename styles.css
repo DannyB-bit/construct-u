@@ -2644,7 +2644,7 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
 .hist-mem-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-del-btn { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 0 3px; }
 .hist-del-btn:hover { color: #e11d48; }
-#hist-search { width: 100%; margin-bottom: 8px; }
+#hist-search { flex: 0 0 auto; width: 100%; margin-bottom: 8px; }
 .hist-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 .hist-chat-row {
   display: flex; align-items: center; gap: 6px;
