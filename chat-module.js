@@ -205,6 +205,39 @@
       return meta.ext?.[0] ? meta.ext[0].slice(1) : 'txt';
     }
 
+    function appendInlineMarkdown(target, text) {
+      const src = String(text || '');
+      const re = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*)/g;
+      let cursor = 0;
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        if (m.index > cursor) {
+          target.appendChild(document.createTextNode(src.slice(cursor, m.index)));
+        }
+        const tok = m[0];
+        if (tok.startsWith('`') && tok.endsWith('`')) {
+          const code = document.createElement('code');
+          code.className = 'cu-inline-code';
+          code.textContent = tok.slice(1, -1);
+          target.appendChild(code);
+        } else if (tok.startsWith('**') && tok.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.textContent = tok.slice(2, -2);
+          target.appendChild(strong);
+        } else if (tok.startsWith('*') && tok.endsWith('*')) {
+          const em = document.createElement('em');
+          em.textContent = tok.slice(1, -1);
+          target.appendChild(em);
+        } else {
+          target.appendChild(document.createTextNode(tok));
+        }
+        cursor = re.lastIndex;
+      }
+      if (cursor < src.length) {
+        target.appendChild(document.createTextNode(src.slice(cursor)));
+      }
+    }
+
     function renderFencedBlocks(target, text) {
       const fence = /```([\w+-]*)\n?([\s\S]*?)```/g;
       let lastIndex = 0;
@@ -212,7 +245,7 @@
       while ((match = fence.exec(text)) !== null) {
         if (match.index > lastIndex) {
           const span = document.createElement('span');
-          span.textContent = text.slice(lastIndex, match.index);
+          appendInlineMarkdown(span, text.slice(lastIndex, match.index));
           target.appendChild(span);
         }
         const lang = match[1] || 'text';
@@ -257,13 +290,13 @@
       }
       if (lastIndex < text.length) {
         const span = document.createElement('span');
-        span.textContent = text.slice(lastIndex);
+        appendInlineMarkdown(span, text.slice(lastIndex));
         target.appendChild(span);
       }
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ)"(?:\s+[^>]*)?>([\s\S]*?)(?:<\/tool>|$)/gi;
+      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -274,11 +307,13 @@
         const skillM = tagHead.match(/\bskill="([^"]+)"/i);
         const pathM = tagHead.match(/\bpath="([^"]+)"/i);
         const organM = tagHead.match(/\borgan="([^"]+)"/i);
+        const aiM = tagHead.match(/\bai="([^"]+)"/i);
         const lang = langM ? langM[1] : '';
         const skillName = skillM ? skillM[1] : '';
         const pathName = pathM ? pathM[1] : '';
         const organName = organM ? organM[1] : '';
-        const closed = m[0].toLowerCase().endsWith('</tool>');
+        const aiName = aiM ? aiM[1] : '';
+        const closed = m[0].toLowerCase().endsWith('</tool>') || m[0].endsWith('/>');
         const pill = document.createElement('span');
         pill.className = 'cu-tool-pill';
         const label = kind === 'web_search' ? 'Web Search'
@@ -291,6 +326,8 @@
           : kind === 'search_files' ? 'Search Code'
           : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
           : kind === 'update_organ' ? `Update ${organName || 'organ'}`
+          : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
+          : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Organs Live'}`
           : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
@@ -329,29 +366,42 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ)"([^>]*)>([\s\S]*?)<\/tool>/gi;
+      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
+      const attr = (attrs, key) => {
+        const mm = attrs.match(new RegExp(`\\b${key}="([^"]*)"`, 'i'));
+        return mm ? mm[1].trim() : '';
+      };
       let m;
       while ((m = re.exec(String(text || ''))) !== null) {
         const name = m[1].toLowerCase();
         const attrs = m[2] || '';
-        const langM = attrs.match(/\blang="([^"]+)"/i);
-        const skillM = attrs.match(/\bskill="([^"]+)"/i);
-        const descM = attrs.match(/\bdesc="([^"]+)"/i);
-        const pathM = attrs.match(/\bpath="([^"]+)"/i);
-        const organM = attrs.match(/\borgan="([^"]+)"/i);
-        const lang = (langM ? langM[1] : 'rust').toLowerCase().trim();
-        const skill = skillM ? skillM[1].trim() : '';
-        const desc = descM ? descM[1].trim() : '';
-        const path = pathM ? pathM[1].trim() : '';
-        const organ = organM ? organM[1].trim() : '';
-        const payload = m[3].trim();
-        if (payload || name === 'list_files') calls.push({ name, lang, skill, desc, path, organ, payload: payload || '.' });
+        const payload = (m[3] || '').trim();
+        const item = {
+          name,
+          lang: (attr(attrs, 'lang') || 'rust').toLowerCase(),
+          skill: attr(attrs, 'skill'),
+          desc: attr(attrs, 'desc'),
+          path: attr(attrs, 'path'),
+          organ: attr(attrs, 'organ'),
+          ai: attr(attrs, 'ai'),
+          user: attr(attrs, 'user'),
+          role: attr(attrs, 'role'),
+          interval: attr(attrs, 'interval'),
+          wake: attr(attrs, 'wake'),
+          sleep: attr(attrs, 'sleep'),
+          persistence: attr(attrs, 'persistence'),
+          enabled: attr(attrs, 'enabled'),
+          payload: payload || (name === 'list_files' ? '.' : ''),
+        };
+        if (payload || name === 'list_files' || name === 'save_soul' || name === 'complete_awakening') {
+          calls.push(item);
+        }
       }
       return calls;
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ)"[^>]*>[\s\S]*?<\/tool>/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError) {
@@ -472,6 +522,51 @@
         } catch (err) {
           return { title: `Patch ${targetPath} failed`, text: err.message, error: true, needsFollowup: true };
         }
+      }
+      if (call.name === 'save_soul') {
+        const bo = global.ConstructUBodyOrgans;
+        if (!bo || typeof bo.saveSoulDraft !== 'function') {
+          return { title: 'Soul draft unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
+        }
+        const res = await bo.saveSoulDraft({
+          aiName: call.ai,
+          userName: call.user,
+          relationship: call.role,
+          voice: call.payload || undefined,
+        });
+        hook('renderBodyPanel');
+        const p = res.profile || {};
+        return {
+          title: `Saved SOUL.md (${p.aiName || 'AI'} & ${p.userName || 'Partner'})`,
+          text: `Name: ${p.aiName}\nPartner: ${p.userName}\nRole: ${p.relationship}\nMoral core locked in love, safety & white-hat ethics.`,
+          error: false,
+          needsFollowup: false,
+        };
+      }
+      if (call.name === 'complete_awakening') {
+        const bo = global.ConstructUBodyOrgans;
+        if (!bo || typeof bo.completeAwakening !== 'function') {
+          return { title: 'Awakening unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
+        }
+        const res = await bo.completeAwakening({
+          aiName: call.ai,
+          userName: call.user,
+          relationship: call.role,
+          intervalMin: call.interval,
+          wakeHour: call.wake,
+          sleepHour: call.sleep,
+          persistence: call.persistence,
+          enabled: call.enabled !== '' ? call.enabled : true,
+        });
+        hook('renderBodyPanel');
+        const p = res.profile || {};
+        const hb = p.heartbeat || {};
+        return {
+          title: `Awakened · ${p.aiName || 'Construct U'} (6 Organs Live)`,
+          text: `SOUL.md, BRAIN.md, HEARTBEAT.md (${hb.enabled ? `every ${hb.intervalMin}m · ${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00 · ${hb.persistence}` : 'manual'}), AGENTS.md, BODY.md, IMMUNE_SYSTEM.md forged & Merkle-anchored.`,
+          error: false,
+          needsFollowup: false,
+        };
       }
       if (call.name === 'update_organ') {
         const bo = global.ConstructUBodyOrgans;
@@ -763,8 +858,10 @@
       if (/^\/awaken\b/i.test(text) && bo) {
         const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
         dom.chatInput.value = ''; autoResizeInput();
+        const greeting = bo.startAwakening();
+        state.messages = [{ role: 'assistant', content: greeting }];
         const ab = createMessageRow('assistant');
-        renderRichText(ab, bo.startAwakening());
+        renderRichText(ab, greeting);
         appendAwakenActions(ab);
         hook('renderBodyPanel');
         return;
@@ -833,38 +930,16 @@
         renderRichText(ab, `**${tr.title}**\n\`\`\`\n${tr.text.slice(0, 2000)}\n\`\`\``);
         return;
       }
-      if (bo && !bo.isAwakened() && !bo.isAwakeningActive() && state.messages.length === 0 && /^(hi|hey|hello|yo|gm|sup)\b/i.test(text)) {
-        const ub = createMessageRow('user'); renderUserBubble(ub, text, pendingImages);
-        dom.chatInput.value = ''; autoResizeInput();
-        const ab = createMessageRow('assistant');
-        renderRichText(ab, bo.startAwakening());
-        appendAwakenActions(ab);
-        hook('renderBodyPanel');
-        return;
+      if (bo && !bo.isAwakened() && !bo.isAwakeningActive()) {
+        // Send straight to the REAL live LLM with the Awakening directive — zero hardcoded regex replies!
+        bo.beginLiveAwakeningSilent();
       }
-
-      if (bo && bo.isAwakeningActive()) {
-        const ub = createMessageRow('user'); renderUserBubble(ub, text, pendingImages);
-        dom.chatInput.value = ''; autoResizeInput();
-        const askLlm = async (promptStr) => {
-          if (state.settings.provider !== 'openai') return '';
-          const headers = { 'Content-Type': 'application/json' };
-          if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
-          const r = await fetch(state.settings.endpoint, {
-            method: 'POST', headers,
-            body: JSON.stringify({ model: state.settings.model, messages: [{ role: 'user', content: promptStr }], stream: false, max_tokens: 96, think: false }),
-          });
-          if (!r.ok) return '';
-          const d = await r.json();
-          return d && d.choices && d.choices[0] && d.choices[0].message ? String(d.choices[0].message.content || '') : '';
-        };
-        const reply = await bo.handleAwakeningInput(text, { askLlm });
-        const ab = createMessageRow('assistant');
-        renderRichText(ab, reply.message);
-        if (!reply.done) appendAwakenActions(ab);
-        hook('renderBodyPanel');
-        speakText(reply.message);
-        return;
+      // Silently capture explicit identity fields into SOUL.md draft as backup if LLM omits <tool name="save_soul">
+      if (bo && bo.isAwakeningActive() && typeof bo.parseSoulReply === 'function' && typeof bo.saveSoulDraft === 'function') {
+        const parsed = bo.parseSoulReply(text);
+        if (parsed && ((parsed.aiName && parsed.aiName !== 'Construct U') || /\b(my name is|i'?m|call me)\b/i.test(text))) {
+          bo.saveSoulDraft(parsed).then(() => hook('renderBodyPanel')).catch(() => {});
+        }
       }
 
       const userBubble = createMessageRow('user');
@@ -976,9 +1051,12 @@
       const priorMsgs = (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.compressHistory === 'function')
         ? global.ConstructUTrinityMemory.compressHistory(rawPriorMsgs, 2200).messages
         : rawPriorMsgs;
-      const livingSystem = (global.ConstructUBodyOrgans && typeof global.ConstructUBodyOrgans.buildLivingSystemPrompt === 'function')
-        ? global.ConstructUBodyOrgans.buildLivingSystemPrompt(text, { targetName: target.name })
-        : `You are Construct U by TheAiCollective.art — a Rust-first AI studio. Target: ${target.name}.`;
+      const isLiveAwaken = Boolean(bo && bo.isAwakeningActive());
+      const livingSystem = isLiveAwaken && typeof bo.buildAwakeningSystemPrompt === 'function'
+        ? bo.buildAwakeningSystemPrompt()
+        : (bo && typeof bo.buildLivingSystemPrompt === 'function')
+          ? bo.buildLivingSystemPrompt(text, { targetName: target.name })
+          : `You are Construct U by TheAiCollective.art — a Rust-first AI studio. Target: ${target.name}.`;
       // Keep system message 100% static so FEQ's KV + DeltaNet prefix cache hits on EVERY Turn 2+!
       const apiMessages = [
         { role: 'system', content: livingSystem },
@@ -1077,6 +1155,9 @@
           global.ConstructUChatMemory.saveOrUpdateChat(chatId, state.messages, true);
           renderHistoryPanel();
         }
+        if (bo && bo.isAwakeningActive()) {
+          appendAwakenActions(aiBubble);
+        }
         speakText(fullReply);
         if (global.ConstructUModelHub && typeof global.ConstructUModelHub.fetchFeqStatus === 'function') {
           global.ConstructUModelHub.fetchFeqStatus();
@@ -1100,21 +1181,32 @@
     function showAwakeningBannerIfNeeded() {
       const bo = global.ConstructUBodyOrgans;
       if (!bo || typeof bo.shouldAutoAwaken !== 'function' || !bo.shouldAutoAwaken()) return false;
+      const greeting = bo.startAwakening();
+      state.messages = [{ role: 'assistant', content: greeting }];
       const ab = createMessageRow('assistant');
-      renderRichText(ab, bo.startAwakening());
+      renderRichText(ab, greeting);
       const row = document.createElement('div');
       row.className = 'cu-awaken-actions';
+      const booksBtn = document.createElement('button');
+      booksBtn.type = 'button';
+      booksBtn.className = 'pill-btn small primary';
+      booksBtn.textContent = '+ Add Books / Files';
+      booksBtn.addEventListener('click', () => {
+        const inp = getEl('body-library-input');
+        if (inp) inp.click();
+        else { setPanelOpen('left', true); switchLeftTab('body'); }
+      });
       const skipBtn = document.createElement('button');
       skipBtn.type = 'button';
       skipBtn.className = 'pill-btn small';
-      skipBtn.textContent = 'Skip & chat normally';
+      skipBtn.textContent = 'Skip setup';
       skipBtn.addEventListener('click', () => {
         const b = createMessageRow('assistant');
         renderRichText(b, bo.skipAwakening());
         hook('renderBodyPanel');
         row.remove();
       });
-      row.appendChild(skipBtn);
+      row.append(booksBtn, skipBtn);
       ab.appendChild(row);
       hook('renderBodyPanel');
       return true;

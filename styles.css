@@ -2789,3 +2789,7 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
 .body-briefing-item.unread { border-left: 2px solid #0ea5e9; }
 .body-briefing-title { font-weight: 600; color: var(--text); }
 .body-briefing-summary { color: var(--muted); }
+.cu-inline-code {
+  padding: 1px 5px; border-radius: 5px; font-family: 'JetBrains Mono', monospace;
+  font-size: 0.85em; background: var(--code-bg); border: 1px solid var(--border);
+}

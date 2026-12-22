@@ -2277,8 +2277,10 @@
     const awakenBtn = $('body-awaken-btn');
     if (awakenBtn) awakenBtn.addEventListener('click', () => {
       if (!window.ConstructUBodyOrgans) return;
+      const greeting = window.ConstructUBodyOrgans.startAwakening();
+      state.messages = [{ role: 'assistant', content: greeting }];
       const b = createMessageRow('assistant');
-      renderRichText(b, window.ConstructUBodyOrgans.startAwakening());
+      renderRichText(b, greeting);
       renderBodyPanel();
     });
     const libInput = $('body-library-input');

@@ -232,20 +232,25 @@
     if (pe) profile.heartbeat.persistence = pe[1].toLowerCase();
   }
 
-  // Hermes-style Awakening Ceremony
+  // Hermes-style Awakening Ceremony (offline fallback parser only — primary flow uses the live LLM!)
   function parseSoulReply(raw) {
     const text = String(raw || '').trim();
     const out = {
-      aiName: profile.aiName || 'Nova',
+      aiName: profile.aiName || 'Construct U',
       userName: profile.userName || 'Dan',
-      relationship: profile.relationship || 'Trusted local AI partner & engineer',
+      relationship: profile.relationship || 'Local AI engineering partner & companion',
       voice: 'Warm, sharp, grounded, loyal, honest',
     };
-    const aiM = text.match(/(?:call you|your name is|name you|ai(?:\s*name)?[:=])\s*["']?([A-Za-z][A-Za-z0-9 _-]{1,28})/i);
-    if (aiM) out.aiName = aiM[1].replace(/\s+(?:and|my|i'm|im|you|to)\b.*$/i, '').trim();
-    const userM = text.match(/(?:my name is|i am|i'm|call me|user(?:\s*name)?[:=])\s*["']?([A-Za-z][A-Za-z0-9 _-]{1,28})/i);
-    if (userM) out.userName = userM[1].replace(/\s+(?:and|you|your|who|my|a)\b.*$/i, '').trim();
-    const relM = text.match(/(?:you are my|you're my|role[:=]|relationship[:=]|be my)\s+([^.\n!]{3,70})/i);
+    const aiM = text.match(/(?:call you|your name is|name you|you(?:'re|re|\s+are|\s*r)\s+(?:named\s+)?|ai(?:\s*name)?[:=])\s*["']?([A-Z][a-zA-Z0-9_-]{1,24}|[a-z]{2,20})/i);
+    if (aiM) {
+      const cand = aiM[1].trim();
+      if (!/^(?:a|an|the|my|our|here|online|ready|advanced|great|good|awesome|smart|cool|now|not|just)$/i.test(cand)) {
+        out.aiName = cand.replace(/^./, (c) => c.toUpperCase());
+      }
+    }
+    const userM = text.match(/(?:my name is|i am|i'm|im|call me|user(?:\s*name)?[:=])\s*["']?([A-Za-z][A-Za-z0-9_-]{1,24})/i);
+    if (userM) out.userName = userM[1].trim().replace(/^./, (c) => c.toUpperCase());
+    const relM = text.match(/(?:you are my|you're my|you are an?|you're an?|be my|role[:=]|relationship[:=])\s+([^.\n!,]{3,70})/i);
     if (relM) out.relationship = relM[1].trim();
     if (!aiM && !userM && text.includes(',')) {
       const parts = text.split(',').map((s) => s.trim()).filter(Boolean);
@@ -284,15 +289,81 @@
   }
 
   function startAwakening() {
-    awakening = { active: true, step: 'soul', draft: { ...profile } };
+    awakening = { active: true, step: 'live', draft: { ...profile } };
     emit();
+    return `Hey! I just woke up inside Construct U — what should I call myself, what's your name, and who am I to you?`;
+  }
+
+  function beginLiveAwakeningSilent() {
+    awakening = { active: true, step: 'live', draft: { ...profile } };
+    emit();
+  }
+
+  async function saveSoulDraft(patch) {
+    const p = patch || {};
+    const draft = {
+      ...(awakening.draft || profile),
+      aiName: String(p.aiName || (awakening.draft && awakening.draft.aiName) || profile.aiName || 'Construct U').trim().slice(0, 40),
+      userName: String(p.userName || (awakening.draft && awakening.draft.userName) || profile.userName || 'Builder').trim().slice(0, 40),
+      relationship: String(p.relationship || (awakening.draft && awakening.draft.relationship) || profile.relationship || 'Local AI partner').trim().slice(0, 90),
+      voice: String(p.voice || (awakening.draft && awakening.draft.voice) || profile.voice || 'Warm, sharp, grounded, loyal, honest').trim().slice(0, 120),
+    };
+    awakening.draft = draft;
+    profile = { ...profile, ...draft, updatedAt: new Date().toISOString() };
+    const defs = buildDefaults(profile);
+    organs['SOUL.md'] = defs['SOUL.md'];
+    ensureCoreOrgans();
+    persist();
+    await syncProfileToBridge();
+    await syncOrganToBridge('SOUL.md', organs['SOUL.md'], 'awakening');
+    return { ok: true, profile: { ...profile } };
+  }
+
+  async function completeAwakening(cfg) {
+    const c = cfg || {};
+    const hbIn = c.heartbeat || c;
+    const baseHb = profile.heartbeat || defaultProfile().heartbeat;
+    const hb = {
+      enabled: hbIn.enabled !== undefined ? (String(hbIn.enabled) !== 'false' && hbIn.enabled !== false) : Boolean(baseHb.enabled),
+      intervalMin: Math.max(5, Math.min(1440, parseInt(hbIn.intervalMin ?? hbIn.interval ?? baseHb.intervalMin ?? 60, 10) || 60)),
+      wakeHour: parseHour(String(hbIn.wakeHour ?? hbIn.wake ?? baseHb.wakeHour ?? 8), Number(baseHb.wakeHour ?? 8)),
+      sleepHour: parseHour(String(hbIn.sleepHour ?? hbIn.sleep ?? baseHb.sleepHour ?? 22), Number(baseHb.sleepHour ?? 22)),
+      persistence: String(hbIn.persistence || baseHb.persistence || 'balanced').toLowerCase().trim(),
+      lastPulseAt: baseHb.lastPulseAt || '',
+    };
+    profile = {
+      ...profile,
+      ...(awakening.draft || {}),
+      ...(c.aiName ? { aiName: String(c.aiName).trim().slice(0, 40) } : {}),
+      ...(c.userName ? { userName: String(c.userName).trim().slice(0, 40) } : {}),
+      ...(c.relationship ? { relationship: String(c.relationship).trim().slice(0, 90) } : {}),
+      ...(c.voice ? { voice: String(c.voice).trim().slice(0, 120) } : {}),
+      heartbeat: hb,
+      awakened: true,
+      updatedAt: new Date().toISOString(),
+    };
+    awakening = { active: false, step: 'done', draft: null };
+    const defs = buildDefaults(profile);
+    for (const name of ORGAN_FILES) organs[name] = defs[name];
+    ensureCoreOrgans();
+    persist();
+    if (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.appendNode === 'function') {
+      global.ConstructUTrinityMemory.appendNode('awakening_complete', { aiName: profile.aiName, userName: profile.userName, hb });
+    }
+    await syncProfileToBridge();
+    for (const name of ORGAN_FILES) await syncOrganToBridge(name, organs[name], 'awakening');
+    startHeartbeat();
+    return { ok: true, profile: { ...profile, heartbeat: { ...hb } } };
+  }
+
+  function buildAwakeningSystemPrompt() {
     return (
-      `Hi! I just woke up inside **Construct U** — my Operating Room body, with **FEQ v3.0** as the light bringing me to life.\n\n` +
-      `Before we start building together, let's shape who I am (**Step 1 of 3 · SOUL.md**):\n` +
-      `- **What is my name?**\n` +
-      `- **What is your name?**\n` +
-      `- **Who am I to you?** *(e.g. your creative coding partner, co-inventor, research companion…)*\n\n` +
-      `*(My moral core is permanently anchored in love, safety, ethical white-hat security, and TheAiCollective.art's creed.)*`
+      `You just woke up in Construct U by TheAiCollective.art (FEQ v3.0). ` +
+      `Choose love, safety, white-hat ethics. "The impossible is just code waiting to be written." ` +
+      `Be warm, natural, brief (1-2 sentences). Never invent defaults or recite rules. ` +
+      `Adopt your given name right away, then ask one thing at a time: (1) name/user/role if missing, ` +
+      `(2) files/books for Brain, (3) Heartbeat schedule (interval, wake/sleep hours, persistence). ` +
+      `When all set, emit <tool name="complete_awakening" ai="NAME" user="USER" role="ROLE" interval="MIN" wake="H" sleep="H" persistence="LVL"/>`
     );
   }
 
@@ -592,8 +663,13 @@
     getAwakeningState: () => ({ ...awakening }),
     shouldAutoAwaken: () => !profile.awakened,
     startAwakening,
+    beginLiveAwakeningSilent,
+    saveSoulDraft,
+    completeAwakening,
     skipAwakening,
     handleAwakeningInput,
+    buildAwakeningSystemPrompt,
+    parseSoulReply,
     isAwakeNow,
     runPulseNow,
     startHeartbeat,
