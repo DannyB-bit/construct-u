@@ -3,28 +3,28 @@ html[data-theme="white"] {
   color-scheme: only light;
   --bg: #ffffff;
   --panel-bg: #ffffff;
-  --surface: #f7f7f8;
-  --surface-hover: #efefef;
-  --border: #e4e4e7;
-  --text: #0a0a0a;
-  --text-muted: #52525b;
+  --surface: #f5f5f6;
+  --surface-hover: #ebebee;
+  --border: #d8d8de;
+  --text: #000000;
+  --text-muted: #27272a;
   --user-bubble: #f4f4f5;
-  --user-text: #0a0a0a;
+  --user-text: #000000;
   --ai-bubble: transparent;
   --composer-bg: #ffffff;
-  --composer-text: #0a0a0a;
-  --composer-border: #d4d4d8;
-  --accent-left: #0a0a0a;
-  --accent-mid: #0a0a0a;
-  --accent-right: #0a0a0a;
+  --composer-text: #000000;
+  --composer-border: #c8c8d0;
+  --accent-left: #000000;
+  --accent-mid: #000000;
+  --accent-right: #000000;
   --accent-gradient: none;
-  --send-bg: #0a0a0a;
+  --send-bg: #000000;
   --send-fg: #ffffff;
   --code-bg: #ffffff;
-  --shadow: 0 2px 16px rgba(0, 0, 0, 0.05);
+  --shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
   --panel-left-w: 320px;
   --panel-right-w: 440px;
-  --danger: #c62828;
+  --danger: #b91c1c;
 }
 
 /* Matte charcoal Grey theme — preserves the exact dark-grey look previously rendered as "White" */
@@ -2020,4 +2020,52 @@ html[data-theme="dark"] .send-btn {
 
 html[data-theme="white"] .or-nurse-top {
   filter: brightness(0.68) saturate(1.2);
+}
+
+/* Vivid jet-black high-precision ink typography in White theme (v1.8.6) */
+html[data-theme="white"],
+html[data-theme="white"] body,
+html[data-theme="white"] .brand-title,
+html[data-theme="white"] .msg-bubble,
+html[data-theme="white"] .composer-input,
+html[data-theme="white"] .ide-editor,
+html[data-theme="white"] .tab-btn,
+html[data-theme="white"] .or-mode-btn,
+html[data-theme="white"] .text-btn,
+html[data-theme="white"] .theme-btn {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: subpixel-antialiased;
+  -moz-osx-font-smoothing: auto;
+  font-synthesis: none;
+  forced-color-adjust: none;
+}
+
+html[data-theme="white"] .brand-title,
+html[data-theme="white"] .tab-btn.active,
+html[data-theme="white"] .or-mode-btn.active,
+html[data-theme="white"] .ide-editor,
+html[data-theme="white"] .ide-filename-input,
+html[data-theme="white"] .msg-bubble {
+  color: #000000;
+}
+
+html[data-theme="white"] .composer-input::placeholder,
+html[data-theme="white"] .panel-input::placeholder {
+  color: #3f3f46;
+  opacity: 1;
+}
+
+html[data-theme="white"] .tab-btn,
+html[data-theme="white"] .or-mode-btn,
+html[data-theme="white"] .text-btn,
+html[data-theme="white"] .theme-btn,
+html[data-theme="white"] .ide-statusbar,
+html[data-theme="white"] .line-numbers {
+  color: #18181b;
+  font-weight: 500;
+}
+
+html[data-theme="white"] .theme-btn.active {
+  background: #000000;
+  color: #ffffff;
 }
