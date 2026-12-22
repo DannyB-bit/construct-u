@@ -235,6 +235,33 @@
 
   let popover = null, pickerBtn = null, feqBar = null, searchQ = '', activePresetId = null, addOpen = false;
 
+  function formatTelemetry(ls) {
+    const src = ls || {};
+    const parts = [];
+    const tps = Number(src.decode_tps ?? src.tok_s ?? 0);
+    if (tps > 0) parts.push(`${tps.toFixed(2)} tok/s`);
+    if (src.lru_hit_pct !== undefined && src.lru_hit_pct !== null && Number(src.lru_hit_pct) >= 0 && Object.keys(src).length) {
+      parts.push(`${Number(src.lru_hit_pct).toFixed(0)}% LRU`);
+    }
+    if (src.nvme_gib !== undefined && src.nvme_gib !== null && Number(src.nvme_gib) > 0) {
+      parts.push(`${Number(src.nvme_gib).toFixed(2)} GiB`);
+    }
+    return parts.length ? parts.join(' · ') : 'Ready';
+  }
+
+  function updateLiveTelemetry(stats) {
+    if (!stats || typeof stats !== 'object') return;
+    if (!feqStatus) feqStatus = { ok: true, mode: 'auto', last_stats: {} };
+    feqStatus.last_stats = Object.assign({}, feqStatus.last_stats || {}, stats);
+    if (!feqBar) return;
+    const el = feqBar.querySelector('.feq-telemetry');
+    if (el) {
+      const txt = formatTelemetry(feqStatus.last_stats);
+      el.textContent = txt;
+      el.title = txt;
+    }
+  }
+
   function renderFeqBar() {
     if (!feqBar || !hostApi) return;
     if (!isFeqActive()) {
@@ -251,19 +278,7 @@
     const badgeTitle = online
       ? 'FEQ v3.0 engine connected — automatic hardware & routing optimization active'
       : 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0';
-    let telemetryText = 'Start with ./scripts/start-feq-studio.sh';
-    if (online) {
-      const parts = [];
-      const tps = Number(ls.decode_tps ?? ls.tok_s ?? 0);
-      if (tps > 0) parts.push(`${tps.toFixed(2)} tok/s`);
-      if (ls.lru_hit_pct !== undefined && ls.lru_hit_pct !== null && Number(ls.lru_hit_pct) >= 0 && Object.keys(ls).length) {
-        parts.push(`${Number(ls.lru_hit_pct).toFixed(0)}% LRU`);
-      }
-      if (ls.nvme_gib !== undefined && ls.nvme_gib !== null && Number(ls.nvme_gib) > 0) {
-        parts.push(`${Number(ls.nvme_gib).toFixed(2)} GiB`);
-      }
-      telemetryText = parts.length ? parts.join(' · ') : 'Ready';
-    }
+    const telemetryText = online ? formatTelemetry(ls) : 'Start with ./scripts/start-feq-studio.sh';
     feqBar.innerHTML = `
       <span class="feq-badge ${online ? 'on' : 'off'}" title="${esc(badgeTitle)}">
         <span class="mp-dot ${online ? 'on' : ''}"></span>${esc(badgeText)}
@@ -441,6 +456,7 @@
     setFeqMode,
     setFeqThink,
     renderFeqBar,
+    updateLiveTelemetry,
     getFeqStatus: () => feqStatus,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };

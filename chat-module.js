@@ -425,6 +425,9 @@
           const payload = trimmed.slice(5).trim();
           if (payload === '[DONE]') return;
           const json = JSON.parse(payload);
+          if (json.feq_stats && global.ConstructUModelHub && typeof global.ConstructUModelHub.updateLiveTelemetry === 'function') {
+            global.ConstructUModelHub.updateLiveTelemetry(json.feq_stats);
+          }
           const token = json.choices?.[0]?.delta?.content || '';
           if (token) onToken(token);
         }
