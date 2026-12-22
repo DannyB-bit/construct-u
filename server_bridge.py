@@ -26,13 +26,17 @@ from iiab_offline import detect_iiab, search_kiwix
 from toolchain_installer import get_catalog as get_toolchain_catalog, install_toolchain
 from updater import check_all as check_updates, apply_update
 from body_engine import BodyStore, ImmuneSystemBackend
+from brain_runtime import BrainDatabase, HeartbeatDaemon, WorkspaceSandbox, resurrect_feq_daemon
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.24.0"
+VERSION = "1.25.0"
 
 BODY_STORE = BodyStore()
 IMMUNE = ImmuneSystemBackend(BODY_STORE)
+BRAIN_DB = BrainDatabase(BODY_STORE.root / "brain.sqlite")
+WORKSPACE = WorkspaceSandbox(BODY_STORE, Path(__file__).resolve().parent)
+HEARTBEAT_DAEMON = HeartbeatDaemon(BODY_STORE, IMMUNE, WORKSPACE)
 
 
 def _augment_path() -> None:
@@ -816,6 +820,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path == "/immune/audit":
             self._send(200, IMMUNE.audit())
             return
+        if parsed.path == "/brain/chats":
+            self._send(200, BRAIN_DB.list_chats())
+            return
+        if parsed.path == "/brain/memories":
+            self._send(200, BRAIN_DB.list_memories())
+            return
+        if parsed.path == "/brain/skills":
+            self._send(200, BRAIN_DB.list_skills())
+            return
+        if parsed.path == "/brain/stats":
+            self._send(200, {"ok": True, **BRAIN_DB.stats()})
+            return
+        if parsed.path == "/brain/search":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            kinds_raw = qs.get("kinds", [""])[0]
+            kinds = [k.strip() for k in kinds_raw.split(",") if k.strip()] or None
+            lim = int(qs.get("limit", ["5"])[0] or "5")
+            self._send(200, BRAIN_DB.search_trinity(q, kinds=kinds, limit=lim))
+            return
+        if parsed.path == "/body/briefings":
+            self._send(200, HEARTBEAT_DAEMON.list_briefings())
+            return
+        if parsed.path == "/workspace/git_diff":
+            self._send(200, WORKSPACE.git_diff())
+            return
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
@@ -823,6 +853,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze",
             "/debug/trace", "/sandbox/monty", "/toolchain/install", "/updates/apply",
             "/body/write", "/body/profile", "/body/library/ingest", "/body/library/delete",
+            "/body/briefings/ack", "/body/heartbeat/pulse",
+            "/brain/chats/upsert", "/brain/chats/delete",
+            "/brain/memories/upsert", "/brain/memories/delete",
+            "/brain/skills/upsert", "/brain/skills/delete",
+            "/workspace/list", "/workspace/read", "/workspace/search", "/workspace/patch",
             "/immune/scan", "/immune/heal",
         ):
             self._send(404, {"ok": False, "error": "Not found"})
@@ -850,21 +885,84 @@ class BridgeHandler(BaseHTTPRequestHandler):
             raw_b64 = data.get("contentB64")
             raw_bytes = base64.b64decode(raw_b64) if raw_b64 else None
             txt = data.get("text") if raw_bytes is None else None
-            self._send(200, BODY_STORE.ingest_library_item(
+            res = BODY_STORE.ingest_library_item(
                 str(data.get("filename", "note.txt")),
                 raw_bytes=raw_bytes,
                 text=str(txt) if txt is not None else None,
                 title=data.get("title"),
-            ))
+            )
+            if res.get("ok") and isinstance(res.get("chunks"), list):
+                BRAIN_DB.index_library_chunks(res["id"], res["title"], res["chunks"])
+            self._send(200, res)
             return
         if self.path == "/body/library/delete":
-            self._send(200, BODY_STORE.delete_library_item(str(data.get("id", ""))))
+            did = str(data.get("id", ""))
+            res = BODY_STORE.delete_library_item(did)
+            if res.get("ok"):
+                BRAIN_DB.delete_library_chunks(did)
+            self._send(200, res)
+            return
+        if self.path == "/body/briefings/ack":
+            self._send(200, HEARTBEAT_DAEMON.ack_briefings())
+            return
+        if self.path == "/body/heartbeat/pulse":
+            self._send(200, HEARTBEAT_DAEMON.pulse_now(force=True))
+            return
+        if self.path == "/brain/chats/upsert":
+            self._send(200, BRAIN_DB.upsert_chat(data))
+            return
+        if self.path == "/brain/chats/delete":
+            self._send(200, BRAIN_DB.delete_chat(str(data.get("id", ""))))
+            return
+        if self.path == "/brain/memories/upsert":
+            self._send(200, BRAIN_DB.upsert_memory(data))
+            return
+        if self.path == "/brain/memories/delete":
+            self._send(200, BRAIN_DB.delete_memory(str(data.get("id", ""))))
+            return
+        if self.path == "/brain/skills/upsert":
+            self._send(200, BRAIN_DB.upsert_skill(data))
+            return
+        if self.path == "/brain/skills/delete":
+            self._send(200, BRAIN_DB.delete_skill(str(data.get("name", ""))))
+            return
+        if self.path == "/workspace/list":
+            self._send(200, WORKSPACE.list_files(str(data.get("subdir", "")), int(data.get("maxEntries", 120))))
+            return
+        if self.path == "/workspace/read":
+            self._send(200, WORKSPACE.read_file(
+                str(data.get("path", "")),
+                int(data.get("startLine", 1)),
+                int(data.get("endLine", 160)),
+            ))
+            return
+        if self.path == "/workspace/search":
+            self._send(200, WORKSPACE.search_files(
+                str(data.get("pattern", "")),
+                str(data.get("subdir", "")),
+                int(data.get("maxHits", 30)),
+            ))
+            return
+        if self.path == "/workspace/patch":
+            res = WORKSPACE.patch_file(
+                str(data.get("path", "")),
+                str(data.get("content", "")),
+                approved=data.get("approved") is True,
+            )
+            code = 200 if res.get("ok") else (403 if res.get("needsApproval") else 200)
+            self._send(code, res)
             return
         if self.path == "/immune/scan":
             self._send(200, IMMUNE.scan(str(data.get("text", "")), str(data.get("command", ""))))
             return
         if self.path == "/immune/heal":
-            self._send(200, IMMUNE.self_heal(data.get("issue")))
+            res = IMMUNE.self_heal(data.get("issue"))
+            if data.get("resurrectFeq") is True and res.get("ok"):
+                feq_res = resurrect_feq_daemon(BODY_STORE)
+                res["feqResurrection"] = feq_res
+                if feq_res.get("spawnedPid"):
+                    res.setdefault("actions", []).append(f"Resurrected FEQ server (PID {feq_res['spawnedPid']}, online={feq_res.get('online')})")
+            self._send(200, res)
             return
         if self.path == "/debug/trace":
             self._send(200, trace_python(str(data.get("code", "")), data.get("breakpoints") or []))
@@ -980,7 +1078,8 @@ def _self_test() -> int:
 def main() -> None:
     if "--self-test" in sys.argv:
         raise SystemExit(_self_test())
-    print(f"Construct U Runner Bridge listening on http://{HOST}:{PORT}")
+    HEARTBEAT_DAEMON.start()
+    print(f"Construct U Runner Bridge v{VERSION} listening on http://{HOST}:{PORT}")
     print("Toolchains:", detect_toolchains())
     server = ThreadingHTTPServer((HOST, PORT), BridgeHandler)
     try:
@@ -988,6 +1087,7 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nShutting down bridge.")
     finally:
+        HEARTBEAT_DAEMON.stop()
         server.server_close()
 
 

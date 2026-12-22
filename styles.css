@@ -2774,3 +2774,18 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
 .body-immune-entry.block, .body-immune-entry.shield { border-left-color: rgba(244, 63, 94, 0.75); }
 .body-immune-entry.heal { border-left-color: rgba(16, 185, 129, 0.75); }
 .cu-awaken-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.body-tab-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 15px; height: 15px; padding: 0 4px; margin-left: 4px;
+  border-radius: 999px; background: #0ea5e9; color: #fff;
+  font-size: 0.62rem; font-weight: 700; line-height: 1;
+}
+.body-tab-badge.hidden { display: none; }
+.body-briefings-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; max-height: 140px; overflow-y: auto; }
+.body-briefing-item {
+  padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--code-bg); font-size: 0.69rem; line-height: 1.35;
+}
+.body-briefing-item.unread { border-left: 2px solid #0ea5e9; }
+.body-briefing-title { font-weight: 600; color: var(--text); }
+.body-briefing-summary { color: var(--muted); }

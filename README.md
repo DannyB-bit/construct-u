@@ -1,6 +1,6 @@
-# Construct U (v1.24.0)
+# Construct U (v1.25.0)
 
-A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** by default — built as a **living 6-organ body** with the local LLM as the light that brings it to life, featuring calm human-in-the-loop oversight, **20-watt sparse Trinity memory**, a **self-healing Immune System**, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** by default — built as a **living 6-organ body** with the local LLM as the light that brings it to life, featuring **SQLite FTS5 + H64 persistent brain storage**, a **background Heartbeat daemon**, **workspace-sandboxed Arms & Legs tools**, **active self-healing**, and pluggable AI agents (**MCP + A2A `0.2.5`**).
 
 ## Living 6-Organ Body & Immune System (v1.24.0)
 

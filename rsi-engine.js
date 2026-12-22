@@ -73,6 +73,39 @@
     return set;
   }
 
+  const BRIDGE_URL = 'http://127.0.0.1:8766';
+
+  function pushSkill(path, payload) {
+    if (typeof global.fetch !== 'function') return;
+    global.fetch(`${BRIDGE_URL}${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }).catch(() => {});
+  }
+
+  async function syncFromBridge() {
+    if (typeof global.fetch !== 'function') return false;
+    try {
+      const r = await global.fetch(`${BRIDGE_URL}/brain/skills`);
+      if (!r.ok) return false;
+      const d = await r.json();
+      if (!d || !d.ok || !Array.isArray(d.skills)) return false;
+      const map = new Map(skills.map((s) => [s.name, s]));
+      let changed = false;
+      for (const rs of d.skills) {
+        if (!rs || !rs.name) continue;
+        if (!map.has(rs.name)) {
+          map.set(rs.name, rs);
+          changed = true;
+        }
+      }
+      if (changed) {
+        skills = Array.from(map.values()).slice(0, MAX_SKILLS);
+        persist();
+      }
+      return true;
+    } catch (_e) { return false; }
+  }
+
   function learnSkill(input) {
     const src = input || {};
     const instructions = String(src.instructions || src.body || '').trim().slice(0, MAX_INSTR_LEN);
@@ -98,6 +131,7 @@
       };
       skills[idx] = updated;
       persist();
+      pushSkill('/brain/skills/upsert', updated);
       return { ...updated, updated: true };
     }
 
@@ -123,6 +157,7 @@
       skills.splice(dropIdx, 1);
     }
     persist();
+    pushSkill('/brain/skills/upsert', created);
     return { ...created, updated: false };
   }
 
@@ -133,6 +168,7 @@
     if (target.pinned) return { ok: false, message: `Skill '${key}' is pinned — unpin first` };
     skills = skills.filter((s) => s.name !== key);
     persist();
+    pushSkill('/brain/skills/delete', { name: key });
     return { ok: true, name: key };
   }
 
@@ -321,6 +357,7 @@
     },
     deleteSkill,
     pinSkill,
+    syncFromBridge,
     matchSkills,
     buildSkillPrompt,
     buildLearnPrompt,

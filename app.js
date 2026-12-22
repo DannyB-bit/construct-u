@@ -528,6 +528,21 @@
         ).join('') : '';
       }
     }
+
+    const brData = bo.getBriefings ? bo.getBriefings() : { briefings: [], unreadCount: 0 };
+    const tabBadge = $('body-tab-badge');
+    if (tabBadge) {
+      tabBadge.textContent = String(brData.unreadCount || 0);
+      tabBadge.classList.toggle('hidden', !(brData.unreadCount > 0));
+    }
+    const brList = $('body-briefings-list');
+    if (brList) {
+      brList.innerHTML = brData.briefings && brData.briefings.length
+        ? brData.briefings.slice(0, 6).map((b) =>
+            `<div class="body-briefing-item ${b.unread ? 'unread' : ''}"><div class="body-briefing-title">${escapeHtml(String(b.ts || '').slice(11, 16))} · ${escapeHtml(b.title || 'Pulse')}</div><div class="body-briefing-summary">${escapeHtml(b.summary || '')}</div></div>`
+          ).join('')
+        : '<div class="or-muted small">All quiet — click Pulse Now or wait for your Heartbeat cadence.</div>';
+    }
   }
 
   function bindResizer(resizerEl, side) {
@@ -1472,16 +1487,18 @@
         summary: `Observed during Surgery Pass ${state.surgeryAttempt}: ${stderr.slice(0, 180)}`,
         filename: active.name
       });
+      const diag = window.ConstructUImmuneSystem && typeof window.ConstructUImmuneSystem.diagnoseFailure === 'function'
+        ? window.ConstructUImmuneSystem.diagnoseFailure(meta.id, active.content, stderr, 1)
+        : null;
+      const diagNote = diag ? `\n[IMMUNE DIAGNOSIS: ${diag.errorType}] ${diag.rootCause} Hint: ${diag.hint}` : '';
       const prompt = SURGEON.buildRepairPrompt({
         filename: active.name, langName: meta.name, osTarget: state.targetId,
-        code: active.content, stderr, ragHits, invariants: inv.violations,
+        code: active.content, stderr: stderr + diagNote, ragHits, invariants: inv.violations,
         attempt: state.surgeryAttempt, maxAttempts: 5
       });
-      dom.chatInput.value = prompt;
-      autoResizeInput();
-      dom.chatInput.focus();
-      OR.log.add('surgeon', `repair-pass-${state.surgeryAttempt}`, `${active.name} → lesson staged (awaiting exit=0 receipt)`);
-      dom.ideStatus.textContent = `Repair pass ${state.surgeryAttempt}/5 staged · lesson pending exit=0`;
+      OR.log.add('surgeon', `repair-pass-${state.surgeryAttempt}`, `${active.name} → autonomous repair launched`);
+      dom.ideStatus.textContent = `Autonomous Surgery ${state.surgeryAttempt}/5 running…`;
+      sendMessage(prompt);
     };
 
     const renderOrLog = () => {
@@ -2298,7 +2315,14 @@
     const hbPulseBtn = $('body-hb-pulse-btn');
     if (hbPulseBtn) hbPulseBtn.addEventListener('click', async () => {
       if (!window.ConstructUBodyOrgans) return;
-      await window.ConstructUBodyOrgans.runPulseNow();
+      if (window.ConstructUBodyOrgans.triggerServerPulse) await window.ConstructUBodyOrgans.triggerServerPulse();
+      else await window.ConstructUBodyOrgans.runPulseNow();
+      renderBodyPanel();
+    });
+    const brAckBtn = $('body-briefings-ack-btn');
+    if (brAckBtn) brAckBtn.addEventListener('click', async () => {
+      if (!window.ConstructUBodyOrgans || !window.ConstructUBodyOrgans.ackBriefings) return;
+      await window.ConstructUBodyOrgans.ackBriefings();
       renderBodyPanel();
     });
     const hbEditBtn = $('body-hb-edit-btn');
@@ -2317,6 +2341,12 @@
     if (immHealBtn) immHealBtn.addEventListener('click', async () => {
       if (!window.ConstructUImmuneSystem) return;
       await window.ConstructUImmuneSystem.selfHealAll({ issue: 'body_tab_button' });
+      if (state.bridgeOnline) {
+        fetch(`${BRIDGE_URL}/immune/heal`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ issue: 'body_tab_resurrect', resurrectFeq: true }),
+        }).catch(() => {});
+      }
       renderBodyPanel();
     });
     if (window.ConstructUBodyOrgans) window.ConstructUBodyOrgans.onChange(() => renderBodyPanel());
@@ -2409,8 +2439,14 @@
   restoreActiveChatOnBoot();
   checkBridge(false).then(async () => {
     dom.orDepsScanBtn?.click();
-    if (window.ConstructUBodyOrgans) await window.ConstructUBodyOrgans.syncFromBridge();
+    if (window.ConstructUChatMemory && window.ConstructUChatMemory.syncFromBridge) await window.ConstructUChatMemory.syncFromBridge();
+    if (window.ConstructURsiEngine && window.ConstructURsiEngine.syncFromBridge) await window.ConstructURsiEngine.syncFromBridge();
+    if (window.ConstructUBodyOrgans) {
+      await window.ConstructUBodyOrgans.syncFromBridge();
+      if (window.ConstructUBodyOrgans.fetchBriefings) await window.ConstructUBodyOrgans.fetchBriefings();
+    }
     if (window.ConstructUImmuneSystem) await window.ConstructUImmuneSystem.runFullAudit();
+    renderHistoryPanel();
     renderBodyPanel();
   });
   dom.chatInput.focus();

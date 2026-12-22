@@ -263,7 +263,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check)"(?:\s+[^>]*)?>([\s\S]*?)(?:<\/tool>|$)/gi;
+      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ)"(?:\s+[^>]*)?>([\s\S]*?)(?:<\/tool>|$)/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -272,8 +272,12 @@
         const tagHead = m[0].slice(0, m[0].indexOf('>') + 1);
         const langM = tagHead.match(/\blang="([^"]+)"/i);
         const skillM = tagHead.match(/\bskill="([^"]+)"/i);
+        const pathM = tagHead.match(/\bpath="([^"]+)"/i);
+        const organM = tagHead.match(/\borgan="([^"]+)"/i);
         const lang = langM ? langM[1] : '';
         const skillName = skillM ? skillM[1] : '';
+        const pathName = pathM ? pathM[1] : '';
+        const organName = organM ? organM[1] : '';
         const closed = m[0].toLowerCase().endsWith('</tool>');
         const pill = document.createElement('span');
         pill.className = 'cu-tool-pill';
@@ -282,6 +286,11 @@
           : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
           : kind === 'search_library' ? 'Search Library'
           : kind === 'immune_check' ? 'Immune System'
+          : kind === 'list_files' ? 'List Files'
+          : kind === 'read_file' ? `Read ${pathName || 'file'}`
+          : kind === 'search_files' ? 'Search Code'
+          : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
+          : kind === 'update_organ' ? `Update ${organName || 'organ'}`
           : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
@@ -320,7 +329,7 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check)"([^>]*)>([\s\S]*?)<\/tool>/gi;
+      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ)"([^>]*)>([\s\S]*?)<\/tool>/gi;
       let m;
       while ((m = re.exec(String(text || ''))) !== null) {
         const name = m[1].toLowerCase();
@@ -328,17 +337,21 @@
         const langM = attrs.match(/\blang="([^"]+)"/i);
         const skillM = attrs.match(/\bskill="([^"]+)"/i);
         const descM = attrs.match(/\bdesc="([^"]+)"/i);
+        const pathM = attrs.match(/\bpath="([^"]+)"/i);
+        const organM = attrs.match(/\borgan="([^"]+)"/i);
         const lang = (langM ? langM[1] : 'rust').toLowerCase().trim();
         const skill = skillM ? skillM[1].trim() : '';
         const desc = descM ? descM[1].trim() : '';
+        const path = pathM ? pathM[1].trim() : '';
+        const organ = organM ? organM[1].trim() : '';
         const payload = m[3].trim();
-        if (payload) calls.push({ name, lang, skill, desc, payload });
+        if (payload || name === 'list_files') calls.push({ name, lang, skill, desc, path, organ, payload: payload || '.' });
       }
       return calls;
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill|search_library|immune_check)"[^>]*>[\s\S]*?<\/tool>/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ)"[^>]*>[\s\S]*?<\/tool>/gi, '').trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError) {
@@ -394,6 +407,87 @@
           return { title: `Web Search failed: "${call.payload}"`, text: String(err.message || err), error: true, needsFollowup: true };
         }
         return { title: 'Web Search unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'list_files') {
+        try {
+          const r = await fetch('http://127.0.0.1:8766/workspace/list', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subdir: call.payload === '.' ? '' : call.payload, maxEntries: 80 }),
+          });
+          const d = await r.json();
+          if (!d.ok) return { title: 'List Files failed', text: d.error || 'Error', error: true, needsFollowup: true };
+          const list = (d.files || []).map((f) => `${f.path} (${f.bytes} B)`).join('\n');
+          return { title: `Workspace Files (${(d.files || []).length})`, text: list || '(empty)', error: false, needsFollowup: true };
+        } catch (err) {
+          return { title: 'List Files failed (bridge offline)', text: err.message, error: true, needsFollowup: true };
+        }
+      }
+      if (call.name === 'read_file') {
+        const targetPath = call.path || call.payload;
+        let startLine = 1, endLine = 140;
+        const rng = String(call.payload || '').match(/^(\d+)\s*[-:]\s*(\d+)$/);
+        if (rng) { startLine = parseInt(rng[1], 10); endLine = parseInt(rng[2], 10); }
+        try {
+          const r = await fetch('http://127.0.0.1:8766/workspace/read', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: targetPath, startLine, endLine }),
+          });
+          const d = await r.json();
+          if (!d.ok) return { title: `Read ${targetPath} blocked/failed`, text: d.error || 'Error', error: true, needsFollowup: true };
+          return { title: `Read ${d.path} (L${d.startLine}-${d.endLine}/${d.totalLines})`, text: d.content || '', error: false, needsFollowup: true };
+        } catch (err) {
+          return { title: `Read ${targetPath} failed`, text: err.message, error: true, needsFollowup: true };
+        }
+      }
+      if (call.name === 'search_files') {
+        try {
+          const r = await fetch('http://127.0.0.1:8766/workspace/search', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pattern: call.payload, maxHits: 20 }),
+          });
+          const d = await r.json();
+          if (!d.ok) return { title: 'Search Code failed', text: d.error || 'Error', error: true, needsFollowup: true };
+          const text = (d.hits || []).map((h) => `${h.path}:${h.line}: ${h.text}`).join('\n');
+          return { title: `Search "${call.payload}" (${(d.hits || []).length} hits)`, text: text || '(no matches)', error: false, needsFollowup: true };
+        } catch (err) {
+          return { title: 'Search Code failed', text: err.message, error: true, needsFollowup: true };
+        }
+      }
+      if (call.name === 'patch_file') {
+        const targetPath = call.path || '';
+        if (!targetPath) return { title: 'Patch failed', text: 'Missing path="..." attribute.', error: true, needsFollowup: true };
+        const approved = typeof global.confirm === 'function'
+          ? global.confirm(`Allow agent to patch workspace file:\n${targetPath}\n(${call.payload.split('\n').length} lines)?`)
+          : false;
+        if (!approved) return { title: `Patch ${targetPath} cancelled (HITL)`, text: 'User declined file write.', error: false, needsFollowup: true };
+        try {
+          const r = await fetch('http://127.0.0.1:8766/workspace/patch', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: targetPath, content: call.payload, approved: true }),
+          });
+          const d = await r.json();
+          if (!d.ok) return { title: `Patch ${targetPath} blocked/failed`, text: d.error || 'Error', error: true, needsFollowup: true };
+          hook('openCodeInIde', targetPath.split('/').pop(), call.payload, true);
+          return { title: `Patched ${d.path} (sha:${String(d.sha256 || '').slice(0, 8)})`, text: d.diff || 'File updated.', error: false, needsFollowup: true };
+        } catch (err) {
+          return { title: `Patch ${targetPath} failed`, text: err.message, error: true, needsFollowup: true };
+        }
+      }
+      if (call.name === 'update_organ') {
+        const bo = global.ConstructUBodyOrgans;
+        if (!bo || typeof bo.updateOrganFromAgent !== 'function') {
+          return { title: 'Organ update unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
+        }
+        const organName = call.organ || 'BRAIN.md';
+        const approved = organName !== 'SOUL.md' || (typeof global.confirm === 'function' && global.confirm(`Allow agent to evolve ${organName}? (Immutable love/safety/white-hat core stays locked.)`));
+        const res = await bo.updateOrganFromAgent(organName, call.payload, approved);
+        hook('renderBodyPanel');
+        return {
+          title: res.ok ? `Updated ${organName}` : `Update ${organName} blocked`,
+          text: res.ok ? `Saved ${organName} to Living Body + ZChain.` : (res.error || 'Denied'),
+          error: !res.ok,
+          needsFollowup: false,
+        };
       }
       if (call.name === 'search_library') {
         const tm = global.ConstructUTrinityMemory;
@@ -720,10 +814,41 @@
         return;
       }
 
+      if (/^\/briefing\b/i.test(text) && bo) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const data = await bo.fetchBriefings();
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, data.briefings && data.briefings.length
+          ? `**While You Were Away · Briefings (${data.unreadCount} unread)**\n` + data.briefings.slice(0, 6).map((b) => `- \`${String(b.ts || '').slice(11, 16)}\` **${b.title}**: ${b.summary}`).join('\n')
+          : '**Briefings:** All quiet — no autonomous pulse reports yet. Click **Pulse Now** in the **Body** tab.');
+        hook('renderBodyPanel');
+        return;
+      }
+      if (/^\/files\b/i.test(text)) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const tr = await executeAutonomousTool({ name: 'list_files', payload: text.replace(/^\/files\s*/i, '').trim() || '.' });
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, `**${tr.title}**\n\`\`\`\n${tr.text.slice(0, 2000)}\n\`\`\``);
+        return;
+      }
       if (bo && bo.isAwakeningActive()) {
         const ub = createMessageRow('user'); renderUserBubble(ub, text, pendingImages);
         dom.chatInput.value = ''; autoResizeInput();
-        const reply = await bo.handleAwakeningInput(text);
+        const askLlm = async (promptStr) => {
+          if (state.settings.provider !== 'openai') return '';
+          const headers = { 'Content-Type': 'application/json' };
+          if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
+          const r = await fetch(state.settings.endpoint, {
+            method: 'POST', headers,
+            body: JSON.stringify({ model: state.settings.model, messages: [{ role: 'user', content: promptStr }], stream: false, max_tokens: 96, think: false }),
+          });
+          if (!r.ok) return '';
+          const d = await r.json();
+          return d && d.choices && d.choices[0] && d.choices[0].message ? String(d.choices[0].message.content || '') : '';
+        };
+        const reply = await bo.handleAwakeningInput(text, { askLlm });
         const ab = createMessageRow('assistant');
         renderRichText(ab, reply.message);
         if (!reply.done) appendAwakenActions(ab);

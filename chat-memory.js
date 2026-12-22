@@ -117,6 +117,58 @@
     return { topics, codeBlocks, userTurns, summary, extracted };
   }
 
+  const BRIDGE_URL = 'http://127.0.0.1:8766';
+
+  function pushToBridge(path, payload) {
+    if (typeof global.fetch !== 'function') return;
+    global.fetch(`${BRIDGE_URL}${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }).catch(() => {});
+  }
+
+  async function syncFromBridge() {
+    if (typeof global.fetch !== 'function') return false;
+    try {
+      const [cRes, mRes] = await Promise.all([
+        global.fetch(`${BRIDGE_URL}/brain/chats`),
+        global.fetch(`${BRIDGE_URL}/brain/memories`),
+      ]);
+      let changed = false;
+      if (cRes.ok) {
+        const cd = await cRes.json();
+        if (cd && cd.ok && Array.isArray(cd.chats)) {
+          const map = new Map(state.chats.map((c) => [c.id, c]));
+          for (const rc of cd.chats) {
+            if (!rc || !rc.id) continue;
+            const loc = map.get(rc.id);
+            if (!loc || String(rc.updatedAt || '') > String(loc.updatedAt || '')) {
+              map.set(rc.id, rc);
+              changed = true;
+            }
+          }
+          state.chats = Array.from(map.values()).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, MAX_CHATS);
+        }
+      }
+      if (mRes.ok) {
+        const md = await mRes.json();
+        if (md && md.ok && Array.isArray(md.memories)) {
+          const seen = new Set(state.memories.map((m) => String(m.text || '').toLowerCase()));
+          for (const rm of md.memories) {
+            const key = String(rm.text || '').toLowerCase();
+            if (rm && rm.id && key && !seen.has(key)) {
+              state.memories.push(rm);
+              seen.add(key);
+              changed = true;
+            }
+          }
+          state.memories = state.memories.slice(0, MAX_MEMORIES);
+        }
+      }
+      if (changed) persist();
+      return true;
+    } catch (_e) { return false; }
+  }
+
   function upsertMemory(text, category, sourceChatId, sourceTitle) {
     let raw = String(text || '').replace(/\s+/g, ' ').trim();
     if (global.ConstructUImmuneSystem && typeof global.ConstructUImmuneSystem.scanAndRedactSecrets === 'function') {
@@ -144,6 +196,7 @@
     if (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.appendNode === 'function') {
       global.ConstructUTrinityMemory.appendNode('memory', { id: item.id, category: item.category, text: item.text });
     }
+    pushToBridge('/brain/memories/upsert', item);
     return item;
   }
 
@@ -175,6 +228,7 @@
       state.lastEvalAt = now;
     }
     persist();
+    pushToBridge('/brain/chats/upsert', chat);
     return chat;
   }
 
@@ -269,6 +323,7 @@
     saveOrUpdateChat,
     deleteChat: (id) => {
       state.chats = state.chats.filter((c) => c.id !== id);
+      pushToBridge('/brain/chats/delete', { id });
       if (global.ConstructUImageStore && typeof global.ConstructUImageStore.deleteChatImages === 'function') {
         Promise.resolve(global.ConstructUImageStore.deleteChatImages(id)).catch(() => {});
       }
@@ -278,7 +333,8 @@
     getChat: (id) => state.chats.find((c) => c.id === id) || null,
     listMemories: () => state.memories.slice(),
     addMemory: (text, category) => { const m = upsertMemory(text, category || 'manual', '', 'Manual'); persist(); return m; },
-    deleteMemory: (id) => { state.memories = state.memories.filter((m) => m.id !== id); persist(); },
+    deleteMemory: (id) => { state.memories = state.memories.filter((m) => m.id !== id); pushToBridge('/brain/memories/delete', { id }); persist(); },
+    syncFromBridge,
     isMemoryEnabled: () => Boolean(state.memoryEnabled),
     setMemoryEnabled: (v) => { state.memoryEnabled = Boolean(v); persist(); },
     getLastEvalAt: () => state.lastEvalAt || '',
