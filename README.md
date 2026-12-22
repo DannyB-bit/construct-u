@@ -81,14 +81,15 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **Real-Time Super-Debugger (v1.9.0 — Live Diagnostics, Breakpoints, JS/Python Step-Trace, Last Green Guard, Atomic Multi-File Transactions):** `window.ConstructUDebugger` (`analyzeLive`, `toggleBreakpoint`, `listBreakpoints`, `recordGreen`, `getLastGreen`, `buildNativeDebugCmd`, `traceJs`, `proposeTransaction`)
 - **Model Hub & Auto-Connector (v1.17.0 — Inline Composer Picker, Ollama/LM Studio/vLLM Auto-Discovery, 9 Cloud/Local Presets, Custom Plugin Registry):** `window.ConstructUModelHub` (`bindHost`, `list`, `getActive`, `select`, `discoverAll`, `registerPlugin`, `removePlugin`, `updatePill`, `onChange`)
 - **VoiceStudio Connector (v1.18.0 — Optional `debpalash/VoiceStudio` TTS/STT with zero-RAM browser fallback):** `window.ConstructUVoiceStudio` (`getUrl`, `setUrl`, `getVoice`, `setVoice`, `probe`, `speak`)
-- **Chat History & Memory (v1.19.0):** `window.ConstructUChatMemory` (`saveOrUpdateChat`, `deleteChat`, `listChats`, `getChat`, `listMemories`, `addMemory`, `deleteMemory`, `isMemoryEnabled`, `setMemoryEnabled`, `evaluateAllChats`, `findRelevantSnippets`, `buildMemoryPrompt`, `exportJson`, `clearAll`)
+- **Chat History & Memory (v1.23.0):** `window.ConstructUChatMemory` (`saveOrUpdateChat`, `deleteChat`, `listChats`, `getChat`, `listMemories`, `addMemory`, `deleteMemory`, `isMemoryEnabled`, `setMemoryEnabled`, `evaluateAllChats`, `findRelevantSnippets`, `buildMemoryPrompt`, `exportJson`, `clearAll`) — stores lightweight `{ id, name, mimeType }` image refs in `localStorage` and delegates binary image blobs to **IndexedDB** via `window.ConstructUImageStore` (`image-store.js`).
+- **Modular Core (`v1.23.0`):** `window.ConstructUIdeModule` (`ide-module.js` — Code IDE, Diff Gate, Bridge & Preview) and `window.ConstructUChatModule` (`chat-module.js` — Chat, Composer, Streaming, Voice & Vision History Hydration), keeping `app.js` lean and fast to iterate on.
 - **IDE Utilities:** `window.ConstructUIdeTools` (`createHistory`, `smartFormat`, `computeDiff`, `highlightCode`, `buildJsPreviewDoc`, `buildZipBlob`)
 
 ## Key Shortcuts
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `voicestudio-client.js` · `frontend-ui.js` · `model-hub.js` · `chat-memory.js` · `toolchain-ui.js` · `updater-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `iiab_offline.py` · `toolchain_installer.py` · `updater.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
+`index.html` · `styles.css` · `app.js` · `ide-module.js` · `chat-module.js` · `image-store.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `voicestudio-client.js` · `frontend-ui.js` · `model-hub.js` · `chat-memory.js` · `toolchain-ui.js` · `updater-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `iiab_offline.py` · `toolchain_installer.py` · `updater.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
 
 ## Brand & App Store Icon Pack (`v1.8.0+`)
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
@@ -99,7 +100,7 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 
 ## Verification Self-Tests
 ```bash
-node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js editor-pro.js agent-port.js rea-engine.js gpu-backdrop.js debugger.js app.js
+node --check image-store.js chat-memory.js ide-module.js chat-module.js model-hub.js languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js editor-pro.js agent-port.js rea-engine.js gpu-backdrop.js debugger.js app.js
 python server_bridge.py --self-test
 python mcp_bridge.py --self-test
 ```
@@ -109,7 +110,7 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.22.0` (Private repository — Native **FEQ v3.0** default brain with auto-install/auto-download launchers, live `Exact K=8 / Turbo K=6 / CANP M=6` mode bar + telemetry HUD, `<think>` collapsible blocks, 27L Vision image attach/paste/drop, Right-panel Auto-Update icon & approval-gated Update Center, Top-5 Priority & approval-gated toolchain installer, Chat History & Cross-Chat Memory + Purge Trash button, optional `debpalash/VoiceStudio` TTS/STT connector, inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `20` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine, fail-closed `pydantic/monty` & `google/osv-scanner`, 29 MCP/A2A tools, multi-shell terminal).
+- Version: `v1.23.0` (Private repository — Modular `ide-module.js` + `chat-module.js` refactor, **IndexedDB** persistent 27L Vision image history via `image-store.js`, Native **FEQ v3.0** default brain with auto-install/auto-download launchers, live `Exact K=8 / Turbo K=6 / CANP M=6` mode bar + telemetry HUD, `<think>` collapsible blocks, Right-panel Auto-Update icon & approval-gated Update Center, Top-5 Priority & approval-gated toolchain installer, Chat History & Cross-Chat Memory + Purge Trash button, optional `debpalash/VoiceStudio` TTS/STT connector, inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `20` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine, fail-closed `pydantic/monty` & `google/osv-scanner`, 29 MCP/A2A tools, multi-shell terminal).
 
 ## License & Intellectual Property
 

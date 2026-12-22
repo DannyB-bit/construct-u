@@ -1,10 +1,11 @@
-/* Construct U — Chat History & Cross-Chat Memory Evaluator (v1.19.0, 100% local & editable) */
+/* Construct U — Chat History & Cross-Chat Memory Evaluator (v1.23.0, 100% local & editable) */
 (function (global) {
   'use strict';
 
   const STORAGE_KEY = 'construct_u_chat_memory_v1';
   const MAX_CHATS = 100;
   const MAX_MEMORIES = 60;
+  const MAX_IMAGES_PER_MSG = 8;
 
   const TECH_TERMS = [
     'rust', 'c++', 'cpp', 'react', 'node', 'nodejs', 'typescript', 'javascript', 'go', 'golang',
@@ -29,7 +30,30 @@
   }
 
   function defaultState() {
-    return { version: '1.19.0', memoryEnabled: true, chats: [], memories: [], lastEvalAt: '' };
+    return { version: '1.23.0', memoryEnabled: true, chats: [], memories: [], lastEvalAt: '' };
+  }
+
+  function sanitizeImages(imgs) {
+    if (!Array.isArray(imgs)) return [];
+    const out = [];
+    for (const item of imgs) {
+      if (!item || !item.id) continue;
+      // Strip any accidental dataUrl so localStorage stays strictly text-light.
+      out.push({
+        id: String(item.id),
+        name: String(item.name || 'image.png'),
+        mimeType: String(item.mimeType || 'image/png'),
+      });
+      if (out.length >= MAX_IMAGES_PER_MSG) break;
+    }
+    return out;
+  }
+
+  function sanitizeMessage(m) {
+    const images = sanitizeImages(m.images);
+    const clean = { role: m.role, content: String(m.content || '') };
+    if (images.length) clean.images = images;
+    return clean;
   }
 
   function loadState() {
@@ -73,8 +97,10 @@
     const allText = msgs.map((m) => String(m.content || '')).join('\n');
     const topics = detectTopics(allText);
     const codeBlocks = Math.floor((allText.match(/```/g) || []).length / 2);
+    const imageCount = msgs.reduce((n, m) => n + (Array.isArray(m.images) ? m.images.length : 0), 0);
     const userTurns = msgs.filter((m) => m.role === 'user').length;
     const summary = `${userTurns} prompt${userTurns === 1 ? '' : 's'}`
+      + (imageCount ? ` · ${imageCount} img` : '')
       + (codeBlocks ? ` · ${codeBlocks} code` : '')
       + (topics.length ? ` · ${topics.slice(0, 3).join(', ')}` : '');
 
@@ -115,7 +141,9 @@
   }
 
   function saveOrUpdateChat(chatId, messages, autoEval) {
-    const cleanMsgs = (messages || []).filter((m) => m && m.role && String(m.content || '').trim());
+    const cleanMsgs = (messages || [])
+      .filter((m) => m && m.role && (String(m.content || '').trim() || (Array.isArray(m.images) && m.images.length)))
+      .map(sanitizeMessage);
     if (!cleanMsgs.length) return null;
     const id = chatId || uid('chat');
     const now = new Date().toISOString();
@@ -124,7 +152,7 @@
       chat = { id, title: makeTitle(cleanMsgs), createdAt: now, updatedAt: now, messages: cleanMsgs };
       state.chats.unshift(chat);
     } else {
-      chat.messages = cleanMsgs.map((m) => ({ role: m.role, content: String(m.content) }));
+      chat.messages = cleanMsgs;
       chat.title = makeTitle(cleanMsgs);
       chat.updatedAt = now;
       state.chats = [chat, ...state.chats.filter((c) => c.id !== id)];
@@ -199,9 +227,15 @@
   }
 
   global.ConstructUChatMemory = {
-    VERSION: '1.19.0',
+    VERSION: '1.23.0',
     saveOrUpdateChat,
-    deleteChat: (id) => { state.chats = state.chats.filter((c) => c.id !== id); persist(); },
+    deleteChat: (id) => {
+      state.chats = state.chats.filter((c) => c.id !== id);
+      if (global.ConstructUImageStore && typeof global.ConstructUImageStore.deleteChatImages === 'function') {
+        Promise.resolve(global.ConstructUImageStore.deleteChatImages(id)).catch(() => {});
+      }
+      persist();
+    },
     listChats: () => state.chats.slice(),
     getChat: (id) => state.chats.find((c) => c.id === id) || null,
     listMemories: () => state.memories.slice(),
@@ -214,7 +248,13 @@
     findRelevantSnippets,
     buildMemoryPrompt,
     exportJson: () => JSON.stringify(state, null, 2),
-    clearAll: () => { state = defaultState(); persist(); },
+    clearAll: () => {
+      state = defaultState();
+      if (global.ConstructUImageStore && typeof global.ConstructUImageStore.clearAll === 'function') {
+        Promise.resolve(global.ConstructUImageStore.clearAll()).catch(() => {});
+      }
+      persist();
+    },
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };
 })(window);
