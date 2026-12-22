@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -38,6 +38,8 @@ MCP_TOOLS = [
     {"name": "run_verify", "description": "Compile/run code via local bridge (127.0.0.1:8766/verify) with SHA-256 & diagnostics.", "inputSchema": {"type": "object", "properties": {"lang": {"type": "string"}, "filename": {"type": "string"}, "code": {"type": "string"}}, "required": ["lang", "code"]}},
     {"name": "run_exec", "description": "Run a scoped command via local bridge (127.0.0.1:8766/exec, 10s timeout).", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
     {"name": "lsp_status", "description": "Check installed LSP binaries and install hints on this host.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "rea_status", "description": "Check installed morluto/rea (rea-agents@7.1.0) reverse-engineering backends & MCP config.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "rea_analyze", "description": "Safe static binary/artifact triage (magic bytes, SHA-256, entropy, strings, URLs) via local bridge.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "list_receipts", "description": "List SHA-256 execution receipts from the live IDE.", "inputSchema": {"type": "object", "properties": {}}},
 ]
 
@@ -253,11 +255,15 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze"):
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":
                 return _http_json(f"{BRIDGE_HTTP}/exec", args)
+            if name == "rea_status":
+                return _http_json(f"{BRIDGE_HTTP}/rea/status")
+            if name == "rea_analyze":
+                return _http_json(f"{BRIDGE_HTTP}/rea/analyze", args)
             return _http_json(f"{BRIDGE_HTTP}/lsp/status")
         # Route IDE tools through the live WebSocket relay first
         relay_res = _http_json(f"http://{HOST}:{PORT}/rpc", {"action": name, **(args or {})})

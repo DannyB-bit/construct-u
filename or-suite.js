@@ -358,6 +358,7 @@
 
   const BUILTIN_NURSES = [
     { id: 'trinity', name: 'Nurse Trinity', role: 'RAG / Knowledge', specialty: 'BM25 + TF-IDF Cosine + Symbol Graph (RRF k=60)', color: '#0cc7e6', builtin: true },
+    { id: 'rea',     name: 'Nurse REA',     role: 'Reverse Eng / SRE', specialty: 'morluto/rea v7.1.0 — magic, entropy, strings, clean-room specs', color: '#eaa71e', builtin: true },
     { id: 'mcp',     name: 'Nurse MCP',     role: 'Tools / Protocol', specialty: 'Model Context Protocol HTTP/JSON-RPC bridge', color: '#b786e8', builtin: true },
     { id: 'guard',   name: 'Nurse Guard',   role: 'Pre-Op Safety',    specialty: 'Secrets, XSS, eval(), TODO & brace balance', color: '#ea5323', builtin: true }
   ];

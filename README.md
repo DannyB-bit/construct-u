@@ -11,7 +11,7 @@ A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed f
 - **Right Slide-In Panel (`Ctrl+J`) — The Operating Room (`OR`):**
   - **`Code` (Surgical Table):** **81 built-in languages** ranked by speed & robustness (**`#1` Rust → `#2` C++ → `#3` React → `#4` Node.js/JS → `#5` C → `#6` Go → `#7` TypeScript → `#8` Zig → `#9` C# → `#10` Java → `#11` Swift → `#12` Kotlin → … → `#99` Python last**), logo-colored token syntax highlighting, **29 OS targets + 26 browser engines** (`All OS` picker), Undo/Redo snapshot stack, string/comment-aware Formatter (`Fmt`), Find & Replace (`Aa` / `.*`), Project Tree, `Open` local folder & real disk `Save`, `ZIP` export (pure-JS PKZIP), resizable preview/console split, and **Unified Diff Approval Modal**.
   - **`Deps` (Supply Cart):** self-aware import scanner & manifest auditor (`Cargo.toml`, `package.json`, `requirements.txt`, `go.mod`), live missing-count badge, one-click `Auto-Sync Missing`, install command copy, and **Toolchain Doctor**.
-  - **`Nurses · RAG & MCP`:** **Nurse Trinity** (real client-side Okapi BM25 + TF-IDF Cosine + Symbol Graph + RRF `k=60` hybrid retrieval + optional Web-Trinity), **Living Coding Library** (`MDN`/`crates.io`/`npm`/`StackOverflow`/`GitHub`/`HackerNews`), **Nurse Guard** (static pre-op audit for secrets, XSS, `eval()`, `TODO`, brace balance), **Nurse MCP** (HTTP/JSON-RPC server registry + ping + config export), and custom **`+ Nurse`** plugin form.
+  - **`Nurses · RAG & MCP`:** **Nurse Trinity** (real client-side Okapi BM25 + TF-IDF Cosine + Symbol Graph + RRF `k=60` hybrid retrieval + optional Web-Trinity), **Nurse REA (`morluto/rea` v7.1.0)** (client-side binary/artifact forensic triage — magic bytes, SHA-256, Shannon entropy, string/URL/IPC extraction, 31 reverse-engineering domains, MCP config copy, and grounded clean-room prompt builder), **Living Coding Library** (`MDN`/`crates.io`/`npm`/`StackOverflow`/`GitHub`/`HackerNews`), **Nurse Guard** (static pre-op audit for secrets, XSS, `eval()`, `TODO`, brace balance), **Nurse MCP** (HTTP/JSON-RPC server registry + ping + config export), and custom **`+ Nurse`** plugin form.
   - **`Agents · HITL` (Observation Gallery):** plug-in port for external AI agents, `Require Diff Approval` gate (ON by default), **Checkpoints & Agent Control Port** (`+ Checkpoint`, atomic multi-file `Rollback`, `Copy State JSON`, live pending RSI counter), **Surgical Invariants Gate**, **SHA-256 Execution Receipts**, and real timestamped Session Audit Log (`Export JSON` / `Clear`).
 
 ## Themes
@@ -25,7 +25,7 @@ python -m http.server 8765 --bind 127.0.0.1
 # Open http://127.0.0.1:8765/
 
 # 2. Optional: local compiler/runner, crates.io proxy, LSP & terminal bridge (127.0.0.1:8766, 10s timeout)
-# Endpoints: GET /health, GET /state, GET /lsp/status, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query
+# Endpoints: GET /health, GET /state, GET /lsp/status, GET /rea/status, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query, /rea/analyze
 python server_bridge.py
 
 # 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws) & MCP STDIO server
@@ -46,17 +46,18 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **Surgical Engine (Impact Radius, Invariants, SHA-256 Receipts, Permissions, Repair Loop):** `window.ConstructUSurgeon` (`analyzeCallGraph`, `computeImpactRadius`, `evaluateInvariants`, `addInvariant`, `createReceipt`, `checkPermission`, `parseErrorLocations`, `buildRepairPrompt`)
 - **Agent Control Port (v1.4.0 — Snapshot, Fail-Closed Patch, Atomic Checkpoints, Verified-Only RSI, Live WS Relay):** `window.ConstructUAgentPort` (`bindHost`, `getSnapshot`, `applyVerifiedPatch`, `createCheckpoint`, `rollbackCheckpoint`, `stagePendingLesson`, `promoteIfVerified`, `dispatch`, `connectBridgeWs`, `disconnectBridgeWs`, `getWsStatus`, `onChange`)
 - **Editor Pro (v1.4.0 — Code Folding, Multi-Occurrence `Ctrl+D`, Brackets, Windowed Highlighting, Diagnostics):** `window.ConstructUEditorPro` (`findFoldRegions`, `applyFoldView`, `findOccurrences`, `nextOccurrence`, `autoClosePair`, `findMatchingBracket`, `windowedHighlight`, `summarizeDiagnostics`)
+- **REA Engine (v1.5.0 — `morluto/rea` v7.1.0 Clean-Room Reverse Engineering):** `window.ConstructUREA` (`analyzeArtifact`, `detectMagic`, `shannonEntropy`, `extractStrings`, `buildCleanRoomPrompt`, `searchDomains`, `searchPlaybook`, `getMcpConfig`, `getMcpConfigJson`)
 - **IDE Utilities:** `window.ConstructUIdeTools` (`createHistory`, `smartFormat`, `computeDiff`, `highlightCode`, `buildJsPreviewDoc`, `buildZipBlob`)
 
 ## Key Shortcuts
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `server_bridge.py` · `mcp_bridge.py`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `server_bridge.py` · `mcp_bridge.py`
 
 ## Verification Self-Tests
 ```bash
-node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js editor-pro.js agent-port.js app.js
+node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js editor-pro.js agent-port.js rea-engine.js app.js
 python server_bridge.py --self-test
 python mcp_bridge.py --self-test
 ```
@@ -66,4 +67,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.4.0` (Private repository).
+- Version: `v1.5.0` (Private repository).

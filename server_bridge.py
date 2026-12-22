@@ -22,12 +22,36 @@ from urllib.error import HTTPError, URLError
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
+MAX_REA_BYTES = 2 * 1024 * 1024
 ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765", "null"}
-CRATES_UA = "ConstructU-Studio/1.4.0 (https://github.com/DannyB-bit/construct-u)"
+CRATES_UA = "ConstructU-Studio/1.5.0 (https://github.com/DannyB-bit/construct-u)"
+
+REA_VERSION = "7.1.0"
+REA_TOOLS = {
+    "npx": "winget install OpenJS.NodeJS.LTS",
+    "rea": "npx -y rea-agents@7.1.0 setup",
+    "ghidra": "https://ghidra-sre.org/ (or winget install NationalSecurityAgency.Ghidra)",
+    "analyzeHeadless": "Included with Ghidra support/",
+    "frida": "pip install frida-tools",
+    "jadx": "winget install skylot.jadx",
+    "r2": "https://github.com/radareorg/radare2/releases",
+    "objdump": "winget install BrechtSanders.WinLibs.POSIX.UCRT",
+    "nm": "winget install BrechtSanders.WinLibs.POSIX.UCRT",
+    "strings": "winget install Microsoft.Sysinternals.Strings",
+    "readelf": "winget install BrechtSanders.WinLibs.POSIX.UCRT",
+    "dumpbin": "Included with Visual Studio C++ Build Tools",
+    "ilspycmd": "dotnet tool install -g ilspycmd",
+    "tshark": "winget install WiresharkFoundation.Wireshark",
+    "mitmdump": "pip install mitmproxy",
+    "gdb": "winget install BrechtSanders.WinLibs.POSIX.UCRT",
+    "lldb": "winget install LLVM.LLVM",
+    "asar": "npm i -g @electron/asar",
+    "7z": "winget install 7zip.7zip",
+}
 
 LSP_SPECS = {
     "rs": {"cmd": ["rust-analyzer"], "install": "rustup component add rust-analyzer"},
@@ -177,6 +201,75 @@ def detect_lsp() -> dict[str, dict]:
         path = shutil.which(binary)
         out[lang] = {"binary": binary, "installed": path is not None, "path": path, "install": spec["install"]}
     return out
+
+
+def detect_rea_tools() -> dict:
+    tools = {}
+    for name, install in REA_TOOLS.items():
+        path = shutil.which(name)
+        tools[name] = {"installed": path is not None, "path": path, "install": install}
+    installed_count = sum(1 for v in tools.values() if v["installed"])
+    return {
+        "ok": True,
+        "repo": "https://github.com/morluto/rea",
+        "reaVersion": REA_VERSION,
+        "mcpConfig": {"mcpServers": {"rea": {"command": "npx", "args": ["-y", f"rea-agents@{REA_VERSION}", "mcp"]}}},
+        "installedCount": installed_count,
+        "totalCount": len(tools),
+        "tools": tools,
+    }
+
+
+def _entropy(data: bytes) -> float:
+    import math
+    if not data:
+        return 0.0
+    freq = [0] * 256
+    for b in data:
+        freq[b] += 1
+    n = len(data)
+    return round(-sum((c / n) * math.log2(c / n) for c in freq if c), 3)
+
+
+def analyze_local_artifact(file_path: str) -> dict:
+    p = Path(str(file_path or "")).expanduser()
+    if not p.is_file():
+        return {"ok": False, "error": f"File not found: {p}"}
+    total_size = p.stat().st_size
+    with p.open("rb") as fh:
+        raw = fh.read(MAX_REA_BYTES)
+    magic = raw[:16].hex()
+    fmt = "Unknown Binary / Text"
+    if raw.startswith(b"MZ"):
+        fmt = "PE/MZ (Windows EXE/DLL)"
+    elif raw.startswith(b"\x7fELF"):
+        fmt = "ELF (Linux/Android/BSD)"
+    elif raw.startswith(b"\x00asm"):
+        fmt = "WebAssembly (WASM)"
+    elif raw.startswith(b"PK\x03\x04"):
+        fmt = f"ZIP/Container ({p.suffix.lower() or '.zip'})"
+    elif raw.startswith(b"dex\n"):
+        fmt = "Android DEX"
+    elif raw.startswith(b"SQLite format 3"):
+        fmt = "SQLite 3 Database"
+    strings_found = [m.group(0).decode("ascii", errors="ignore") for m in re.finditer(rb"[\x20-\x7e]{5,}", raw[:262144])]
+    urls = sorted({s for s in strings_found if "http://" in s or "https://" in s})[:15]
+    return {
+        "ok": True,
+        "name": p.name,
+        "path": str(p.resolve()),
+        "bytes": total_size,
+        "inspectedBytes": len(raw),
+        "truncated": total_size > MAX_REA_BYTES,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "magicHex": magic,
+        "format": fmt,
+        "entropy": _entropy(raw),
+        "stringCount": len(strings_found),
+        "sampleStrings": strings_found[:30],
+        "urls": urls,
+        "reaCli": f"npx -y rea-agents@{REA_VERSION} mcp",
+    }
 
 
 def proxy_crates(query: str, per_page: int = 5) -> dict:
@@ -431,6 +524,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path == "/lsp/status":
             self._send(200, {"ok": True, "lsp": detect_lsp()})
             return
+        if parsed.path == "/rea/status":
+            self._send(200, detect_rea_tools())
+            return
         if parsed.path == "/proxy/crates":
             qs = parse_qs(parsed.query)
             q = qs.get("q", [""])[0]
@@ -440,7 +536,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query"):
+        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze"):
             self._send(404, {"ok": False, "error": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -451,6 +547,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             self._send(400, {"ok": False, "error": f"Bad JSON: {exc}"})
+            return
+        if self.path == "/rea/analyze":
+            self._send(200, analyze_local_artifact(str(data.get("path", ""))))
             return
         if self.path == "/exec":
             self._send(200, run_shell_exec(str(data.get("command", ""))))
@@ -510,6 +609,11 @@ def _self_test() -> int:
     print("LSP_DETECT:", {k: v["installed"] for k, v in lsp.items()})
     print("DIAGNOSTICS_AND_STATE_TEST: PASS ->", len(st["files"]), "files")
     print("TERM_EXEC_TEST: PASS ->", ex["stdout"].strip())
+    rea_st = detect_rea_tools()
+    assert rea_st["ok"] and rea_st["reaVersion"] == REA_VERSION and rea_st["totalCount"] >= 15
+    rea_self = analyze_local_artifact(str(Path(__file__).resolve()))
+    assert rea_self["ok"] and len(rea_self["sha256"]) == 64 and rea_self["stringCount"] > 10, rea_self
+    print(f"REA_HOST_TEST: PASS -> {rea_st['installedCount']}/{rea_st['totalCount']} tools installed, self entropy={rea_self['entropy']}")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 

@@ -1451,9 +1451,11 @@ html[data-theme="color"] .or-mode-btn.active { color: var(--lang-color, #0cc7e6)
 }
 
 .or-accent-cyan   { color: #0cc7e6; }
+.or-accent-amber  { color: #eaa71e; }
 .or-accent-coral  { color: #ea5323; }
 .or-accent-violet { color: #b786e8; }
 html[data-theme="white"] .or-accent-cyan   { color: #0284c7; }
+html[data-theme="white"] .or-accent-amber  { color: #b45309; }
 html[data-theme="white"] .or-accent-coral  { color: #c2410c; }
 html[data-theme="white"] .or-accent-violet { color: #7e22ce; }
 

@@ -19,6 +19,7 @@
   const KNOW = window.ConstructUKnowledge;
   const EDITOR_PRO = window.ConstructUEditorPro;
   const AGENT_PORT = window.ConstructUAgentPort;
+  const REA = window.ConstructUREA;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
   const closedTabs = [];
@@ -59,6 +60,8 @@
     bridgeToolchains: {},
     bridgeLsp: {},
     bridgeToolchainInstall: {},
+    bridgeRea: null,
+    lastReaReport: null,
     foldedActive: false,
     dirtyIds: new Set(),
     lastBridgeStderr: '',
@@ -312,7 +315,15 @@
     ideTermForm: $('ide-term-form'),
     ideTermInput: $('ide-term-input'),
     orLspRefreshBtn: $('or-lsp-refresh-btn'),
-    orLspList: $('or-lsp-list')
+    orLspList: $('or-lsp-list'),
+    orReaStatusPill: $('or-rea-status-pill'),
+    orReaScanActiveBtn: $('or-rea-scan-active-btn'),
+    orReaFileInput: $('or-rea-file-input'),
+    orReaCopyMcpBtn: $('or-rea-copy-mcp-btn'),
+    orReaSendChatBtn: $('or-rea-send-chat-btn'),
+    orReaReport: $('or-rea-report'),
+    orReaDomainSearch: $('or-rea-domain-search'),
+    orReaDomains: $('or-rea-domains')
   };
 
   function loadJson(key, fallback) {
@@ -944,7 +955,7 @@
   async function checkBridge(verbose = false) {
     try {
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 1400);
+      const tid = setTimeout(() => ctrl.abort(), 2500);
       const res = await fetch(`${BRIDGE_URL}/health`, { signal: ctrl.signal });
       clearTimeout(tid);
       if (res.ok) {
@@ -957,6 +968,12 @@
         dom.ideBridgeBtn.textContent = 'Bridge: Live';
         dom.ideBridgeBtn.classList.add('online');
         if (typeof renderOrLspMatrix === 'function') renderOrLspMatrix();
+        fetch(`${BRIDGE_URL}/rea/status`).then((r) => r.json()).then((d) => {
+          if (d && d.ok) {
+            state.bridgeRea = d;
+            if (typeof renderOrRea === 'function') renderOrRea();
+          }
+        }).catch(() => {});
         if (verbose) dom.ideStatus.textContent = `Bridge live (${Object.entries(state.bridgeToolchains).filter(([,v]) => v).map(([k]) => k).join(', ') || 'none'})`;
         return true;
       }
@@ -2119,7 +2136,7 @@
       dom.orViewNurses.classList.toggle('active', tab === 'nurses');
       dom.orViewAgents.classList.toggle('active', tab === 'agents');
       if (tab === 'deps') { renderOrDeps(); renderOrLspMatrix(); }
-      if (tab === 'nurses') { renderOrNurses(); renderOrGuard(); renderOrMcp(); }
+      if (tab === 'nurses') { renderOrNurses(); renderOrRea(); renderOrGuard(); renderOrMcp(); }
       if (tab === 'agents') { renderOrAgents(); renderOrCheckpoints(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
       if (tab === 'code') updateLineNumbers();
     };
@@ -2943,6 +2960,82 @@
 
     renderWsStatus();
     renderOrLspMatrix();
+
+    const formatReaReport = (rep) => {
+      const s = rep.strings || {};
+      return [
+        `${rep.name} · ${rep.bytes.toLocaleString()} B · ${rep.format}`,
+        `SHA-256: ${String(rep.sha256 || '').slice(0, 16)}… · Entropy: ${rep.entropy} (${rep.entropyNote})`,
+        `Domain: ${rep.domainId} (${rep.domainGroup}) → ${rep.recommendedTools.join(', ')}`,
+        `Strings: ${s.total || 0} · URLs: ${(s.urls || []).length} · IPC: ${(s.ipc || []).length} · APIs: ${(s.interestingApis || []).length}`,
+        `CLI: ${rep.cliHint}`
+      ].join('\n');
+    };
+
+    const renderOrRea = () => {
+      if (state.bridgeRea) {
+        dom.orReaStatusPill.textContent = `rea@${REA.reaVersion} · ${state.bridgeRea.installedCount}/${state.bridgeRea.totalCount} host`;
+      } else {
+        dom.orReaStatusPill.textContent = `rea-agents@${REA.reaVersion}`;
+      }
+      if (state.lastReaReport) {
+        dom.orReaReport.textContent = formatReaReport(state.lastReaReport);
+        dom.orReaReport.style.whiteSpace = 'pre-wrap';
+      }
+      dom.orReaDomains.innerHTML = '';
+      const q = dom.orReaDomainSearch.value || '';
+      const list = REA.searchDomains(q);
+      list.slice(0, 16).forEach((d) => {
+        const row = document.createElement('div');
+        row.className = 'or-log-row';
+        const id = document.createElement('span'); id.className = 'or-log-actor'; id.textContent = d.id;
+        const grp = document.createElement('span'); grp.className = 'or-log-phase'; grp.textContent = d.tools.slice(0, 3).join(',');
+        const desc = document.createElement('span'); desc.className = 'or-log-detail'; desc.textContent = d.desc; desc.title = `${d.group}: ${d.desc}`;
+        row.append(id, grp, desc);
+        dom.orReaDomains.appendChild(row);
+      });
+    };
+
+    dom.orReaDomainSearch.addEventListener('input', renderOrRea);
+    dom.orReaScanActiveBtn.addEventListener('click', async () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      state.lastReaReport = await REA.analyzeArtifact(active.name, active.content);
+      OR.log.add('nurse-rea', 'triage-active', `${active.name} · ${state.lastReaReport.format} · H=${state.lastReaReport.entropy}`);
+      renderOrRea();
+      dom.ideStatus.textContent = `REA triaged ${active.name} (H=${state.lastReaReport.entropy})`;
+    });
+    dom.orReaFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      state.lastReaReport = await REA.analyzeArtifact(file.name, bytes);
+      OR.log.add('nurse-rea', 'triage-binary', `${file.name} (${file.size} B) · ${state.lastReaReport.format} · H=${state.lastReaReport.entropy}`);
+      renderOrRea();
+      dom.ideStatus.textContent = `REA inspected ${file.name}`;
+      e.target.value = '';
+    });
+    dom.orReaCopyMcpBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(REA.getMcpConfigJson());
+        dom.ideStatus.textContent = 'Copied morluto/rea MCP config JSON';
+      } catch (err) {
+        console.warn('Clipboard copy failed:', err);
+        showConsole('morluto/rea MCP Config', REA.getMcpConfigJson());
+      }
+    });
+    dom.orReaSendChatBtn.addEventListener('click', () => {
+      if (!state.lastReaReport) {
+        dom.ideStatus.textContent = 'Triage a file or binary first';
+        return;
+      }
+      dom.chatInput.value = REA.buildCleanRoomPrompt(state.lastReaReport);
+      autoResizeInput();
+      dom.chatInput.focus();
+      OR.log.add('nurse-rea', 'clean-room-staged', state.lastReaReport.name);
+      dom.ideStatus.textContent = `Staged REA prompt for ${state.lastReaReport.name}`;
+    });
+    renderOrRea();
     OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
       setPanelOpen('right', true);
       switchOrTab('code');

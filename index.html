@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 <body>
   <div class="workspace" id="workspace">
@@ -344,6 +344,23 @@
 
         <div class="or-card">
           <div class="or-card-head">
+            <span class="or-accent-amber">Nurse REA · Reverse Engineer Anything</span>
+            <span class="or-pill rrf" id="or-rea-status-pill">rea-agents@7.1.0</span>
+          </div>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small primary" id="or-rea-scan-active-btn">Triage Active File</button>
+            <label class="pill-btn small" for="or-rea-file-input">Inspect Binary</label>
+            <input type="file" id="or-rea-file-input" hidden />
+            <button type="button" class="pill-btn small" id="or-rea-copy-mcp-btn">Copy MCP</button>
+            <button type="button" class="pill-btn small" id="or-rea-send-chat-btn">Send to Chat</button>
+          </div>
+          <div class="or-muted small" id="or-rea-report">Static triage (magic bytes, SHA-256, Shannon entropy, strings/URLs/IPC) grounded in morluto/rea.</div>
+          <input type="text" id="or-rea-domain-search" class="panel-input" placeholder="Search 30+ morluto/rea domains (ghidra, electron, android, frida, wasm, har...)" />
+          <div class="or-log" id="or-rea-domains"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
             <span class="or-accent-coral">Nurse Guard · Pre-Op Safety</span>
             <button type="button" class="text-btn" id="or-guard-run-btn">Scan Active File</button>
           </div>
@@ -608,6 +625,7 @@
   <script src="knowledge-engine.js?v=2"></script>
   <script src="editor-pro.js?v=1"></script>
   <script src="agent-port.js?v=2"></script>
-  <script src="app.js?v=14"></script>
+  <script src="rea-engine.js?v=2"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
