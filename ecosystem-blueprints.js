@@ -73,6 +73,55 @@
       filename: 'llm_scratch_roadmap.json',
       code: '{\n  "repo": "https://github.com/FareedKhan-dev/train-llm-from-scratch",\n  "stages": ["BPE Tokenizer", "Decoder Block (RoPE/RMSNorm/SwiGLU/GQA)", "Pre-training", "SFT", "DPO / GRPO"],\n  "compute": "Colab Pro / Kaggle GPU"\n}\n',
     },
+    {
+      id: 'genai-processors', tier: 'Tier 2 · Pipeline', lang: 'py', title: 'google-gemini/genai-processors — Parallel Pipelines',
+      repo: 'https://github.com/google-gemini/genai-processors',
+      summary: 'Runs many Gemini calls and transforms concurrently as one composable streaming pipeline.',
+      filename: 'genai_processors_note.py',
+      code: '# Install: pip install genai-processors\n# Repo: https://github.com/google-gemini/genai-processors\n# Use for concurrent streaming multi-step Gemini pipelines.\n',
+    },
+    {
+      id: 'python-genai', tier: 'Tier 2 · SDK', lang: 'py', title: 'googleapis/python-genai — Official Gemini SDK',
+      repo: 'https://github.com/googleapis/python-genai',
+      summary: 'Official Python SDK for Google Gemini APIs (text, multimodal, structured outputs, function calling).',
+      filename: 'gemini_sdk_starter.py',
+      code: '# Install: pip install google-genai\nfrom google import genai\n\nclient = genai.Client()  # reads GEMINI_API_KEY from env\nresp = client.models.generate_content(model="gemini-2.5-flash", contents="Hello from Construct U")\nprint(resp.text)\n',
+    },
+    {
+      id: 'jax', tier: 'Tier 3 · Remote GPU', lang: 'py', title: 'jax-ml/jax — High-Speed Array & Autodiff Engine',
+      repo: 'https://github.com/jax-ml/jax',
+      summary: 'JIT-compiled NumPy + autodiff library behind Google DeepMind research. Run GPU/TPU workloads on Colab or Kaggle.',
+      filename: 'jax_colab_starter.py',
+      code: '# Run on Colab Pro / Kaggle GPU/TPU: pip install jax[cuda12]\nimport jax\nimport jax.numpy as jnp\n\n@jax.jit\ndef f(x):\n    return jnp.sum(x ** 2)\n\nprint(jax.grad(f)(jnp.array([1.0, 2.0, 3.0])))\n',
+    },
+    {
+      id: 'flax', tier: 'Tier 3 · Remote GPU', lang: 'json', title: 'google/flax — Neural Networks on JAX',
+      repo: 'https://github.com/google/flax',
+      summary: 'Modern neural network library built on top of JAX (NNX API). Pair with jax-ml/jax on Colab/Kaggle GPU or TPU.',
+      filename: 'flax_colab_plan.json',
+      code: '{\n  "repo": "https://github.com/google/flax",\n  "install": "pip install flax jax",\n  "compute": "Google Colab Pro / Kaggle GPU/TPU (not local 6GB PC)"\n}\n',
+    },
+    {
+      id: 'sentencepiece', tier: 'Tier 3 · Tokenizer', lang: 'sh', title: 'google/sentencepiece — Subword Tokenizer',
+      repo: 'https://github.com/google/sentencepiece',
+      summary: 'Unsupervised C++ text tokenizer (BPE / unigram) for training custom LLM vocabularies without pre-tokenization.',
+      filename: 'sentencepiece_train.sh',
+      code: '# Python wrapper: pip install sentencepiece\n# C++ build: https://github.com/google/sentencepiece\nspm_train --input=corpus.txt --model_prefix=cu_tok --vocab_size=8000 --model_type=bpe\n',
+    },
+    {
+      id: 'google-research', tier: 'Tier 3 · Research', lang: 'json', title: 'google-research — Open Research Code Index',
+      repo: 'https://github.com/google-research/google-research',
+      summary: 'Monorepo housing source code behind hundreds of Google Research papers. Browse selectively or link into FrontEnd.',
+      filename: 'google_research_ref.json',
+      code: '{\n  "repo": "https://github.com/google-research/google-research",\n  "tip": "Use sparse checkout for a single paper subfolder instead of cloning the full monorepo"\n}\n',
+    },
+    {
+      id: 'weathernext', tier: 'Tier 3 · Science', lang: 'json', title: 'google-deepmind/weathernext — Weather & Cyclone AI',
+      repo: 'https://github.com/google-deepmind/weathernext',
+      summary: 'DeepMind probabilistic weather and cyclone forecasting models — great science blueprint for Colab/Kaggle GPU runs.',
+      filename: 'weathernext_ref.json',
+      code: '{\n  "repo": "https://github.com/google-deepmind/weathernext",\n  "compute": "Google Colab Pro / Kaggle GPU / Cloud TPU"\n}\n',
+    },
   ];
 
   async function fetchHostStatus() {
