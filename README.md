@@ -60,6 +60,8 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
 - **White Background:** `construct-u-icon-white-1024.png`, `construct-u-icon-white-256.png`
 - **Transparent Cutout (RGBA):** `construct-u-icon-transparent-1024.png`, `construct-u-icon-transparent-256.png`
+- **TheAiCollective × Construct U Crest (Edge-Aligned `d0b18fd`):** `construct-u-collective-{1024,256}.png`, `construct-u-collective-white-{1024,256}.png`, `construct-u-collective-transparent-{1024,256}.png`
+- **TheAiCollective × Construct U Crest (Signature Edition — 5-stop spectrum + palm catchlight + glass bevel):** `construct-u-collective-signature-{1024,256}.png`, `construct-u-collective-signature-white-{1024,256}.png`, `construct-u-collective-signature-transparent-{1024,256}.png`
 
 ## Verification Self-Tests
 ```bash
@@ -73,4 +75,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.8.1` (Private repository).
+- Version: `v1.8.2` (Private repository).
