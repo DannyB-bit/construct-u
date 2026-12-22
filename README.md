@@ -70,7 +70,7 @@ Stop background services started by the desktop icon anytime with `./scripts/sta
   - **`Agents · HITL` (Observation Gallery):** plug-in port for external AI agents, `Require Diff Approval` gate (ON by default), **Checkpoints & Agent Control Port**, **Commit & Checkpoint Graph** (colored SVG lane/merge/HEAD graph powered by live `GET /git/graph` or Checkpoints + SHA-256 receipts offline), **Surgical Invariants Gate**, **SHA-256 Execution Receipts**, and real timestamped Session Audit Log.
 
 ## Themes
-Default theme is **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/rose/amber/coral + crisp white `#f7f7f7` composer), plus **`White`** (pure `#ffffff` crisp minimal light, `color-scheme: only light`), **`Grey`** (matte charcoal grey `#121212` / `#171717` / `#f3f3f3`), and **`Dark`** (true OLED high-contrast dark powered by a live **WebGPU `WGSL` / WebGL2 `GLSL`** obsidian silk shader with frosted-glass composer, auto-paused off-theme).
+Default theme is **`Grey`** (matte charcoal grey `#121212` / `#171717` / `#f3f3f3`), plus **`White`** (pure `#ffffff` crisp minimal light, `color-scheme: only light`), **`Dark`** (true OLED high-contrast dark powered by a live **WebGPU `WGSL` / WebGL2 `GLSL`** obsidian silk shader with frosted-glass composer, auto-paused off-theme), and **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/rose/amber/coral + crisp white `#f7f7f7` composer).
 
 ## Run Locally
 

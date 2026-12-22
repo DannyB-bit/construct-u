@@ -65,7 +65,7 @@
   ];
 
   const state = {
-    theme: localStorage.getItem(STORAGE.theme) || 'color',
+    theme: localStorage.getItem(STORAGE.theme) || 'grey',
     settings: loadJson(STORAGE.settings, DEFAULT_SETTINGS),
     files: [],
     activePreviewFileId: null,
@@ -402,7 +402,7 @@
   }
 
   function setTheme(theme) {
-    const valid = ['white', 'grey', 'dark', 'color'].includes(theme) ? theme : 'color';
+    const valid = ['white', 'grey', 'dark', 'color'].includes(theme) ? theme : 'grey';
     state.theme = valid;
     document.documentElement.setAttribute('data-theme', valid);
     localStorage.setItem(STORAGE.theme, valid);
