@@ -38,6 +38,7 @@
   function hasTelemetryNumbers(ls) {
     if (!ls || typeof ls !== 'object') return false;
     return Number(ls.decode_tps ?? ls.tok_s ?? 0) > 0
+      || Number(ls.prefill_done ?? 0) > 0
       || Number(ls.nvme_gib ?? 0) > 0
       || (ls.lru_hit_pct !== undefined && ls.lru_hit_pct !== null && Number(ls.lru_hit_pct) > 0);
   }
@@ -54,7 +55,11 @@
       merged[k] = v;
     }
     if (hasTelemetryNumbers(merged)) {
-      cachedLastStats = merged;
+      const toStore = Object.assign({}, merged);
+      delete toStore.phase;
+      delete toStore.prefill_done;
+      delete toStore.prefill_total;
+      cachedLastStats = toStore;
       try { if (global.localStorage) global.localStorage.setItem(LAST_STATS_KEY, JSON.stringify(cachedLastStats)); } catch (_e) {}
     }
     return merged;
@@ -274,9 +279,12 @@
 
   function formatTelemetry(ls) {
     const src = (ls && hasTelemetryNumbers(ls)) ? ls : cachedLastStats;
-    const tps = Number(src.decode_tps ?? src.tok_s ?? 0);
     const lru = (src.lru_hit_pct !== undefined && src.lru_hit_pct !== null) ? Number(src.lru_hit_pct) : 0;
     const gib = Number(src.nvme_gib ?? 0);
+    if (src.phase === 'prefill' && Number(src.prefill_total || 0) > 0) {
+      return `Reading ${Number(src.prefill_done || 0)}/${Number(src.prefill_total)} · ${lru.toFixed(0)}% LRU · ${gib.toFixed(2)} GiB`;
+    }
+    const tps = Number(src.decode_tps ?? src.tok_s ?? 0);
     return `${tps.toFixed(2)} tok/s · ${lru.toFixed(0)}% LRU · ${gib.toFixed(2)} GiB`;
   }
 

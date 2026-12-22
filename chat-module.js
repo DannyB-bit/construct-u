@@ -1123,9 +1123,18 @@
           ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
         ]
         : finalUserText;
-      const rawPriorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
+      const stripThinkBlocks = (s) => String(s || '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/<think>[\s\S]*$/gi, '')
+        .trim();
+      const rawPriorMsgs = state.messages
+        .map((m) => ({
+          role: m.role,
+          content: m.role === 'assistant' ? stripThinkBlocks(m.content) : m.content,
+        }))
+        .filter((m) => !(m.role === 'assistant' && !String(m.content || '').trim()));
       const priorMsgs = (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.compressHistory === 'function')
-        ? global.ConstructUTrinityMemory.compressHistory(rawPriorMsgs, 2200).messages
+        ? global.ConstructUTrinityMemory.compressHistory(rawPriorMsgs, 1400).messages
         : rawPriorMsgs;
       const isLiveAwaken = Boolean(bo && bo.isAwakeningActive());
       const livingSystem = isLiveAwaken && typeof bo.buildAwakeningSystemPrompt === 'function'
@@ -1249,7 +1258,7 @@
             finalReply = cleaned || results.join('\n');
             break;
           }
-          workingMsgs.push({ role: 'assistant', content: roundText });
+          workingMsgs.push({ role: 'assistant', content: stripThinkBlocks(roundText) || cleaned || 'Calling tool.' });
           workingMsgs.push({ role: 'user', content: results.join('\n\n') + '\n\nNow answer the user using these verified tool results.' });
           activeBubble = document.createElement('div');
           activeBubble.className = 'cu-followup-reply';
