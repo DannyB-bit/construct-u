@@ -1,32 +1,63 @@
 :root,
 html[data-theme="white"] {
+  color-scheme: only light;
   --bg: #ffffff;
-  --panel-bg: #fafafa;
-  --surface: #f4f4f5;
-  --surface-hover: #ececef;
-  --border: #e6e6e8;
+  --panel-bg: #ffffff;
+  --surface: #f7f7f8;
+  --surface-hover: #efefef;
+  --border: #e4e4e7;
   --text: #0a0a0a;
-  --text-muted: #66666e;
+  --text-muted: #52525b;
   --user-bubble: #f4f4f5;
   --user-text: #0a0a0a;
   --ai-bubble: transparent;
   --composer-bg: #ffffff;
   --composer-text: #0a0a0a;
-  --composer-border: #dcdce0;
+  --composer-border: #d4d4d8;
   --accent-left: #0a0a0a;
   --accent-mid: #0a0a0a;
   --accent-right: #0a0a0a;
   --accent-gradient: none;
   --send-bg: #0a0a0a;
   --send-fg: #ffffff;
-  --code-bg: #f6f6f7;
-  --shadow: 0 2px 16px rgba(0, 0, 0, 0.06);
+  --code-bg: #ffffff;
+  --shadow: 0 2px 16px rgba(0, 0, 0, 0.05);
   --panel-left-w: 320px;
   --panel-right-w: 440px;
-  --danger: #d93025;
+  --danger: #c62828;
+}
+
+/* Matte charcoal Grey theme — preserves the exact dark-grey look previously rendered as "White" */
+html[data-theme="grey"] {
+  color-scheme: dark;
+  --bg: #121212;
+  --panel-bg: #171717;
+  --surface: #212121;
+  --surface-hover: #2a2a2a;
+  --border: #2f2f2f;
+  --text: #f3f3f3;
+  --text-muted: #a1a1aa;
+  --user-bubble: #262626;
+  --user-text: #f3f3f3;
+  --ai-bubble: transparent;
+  --composer-bg: #1a1a1a;
+  --composer-text: #f3f3f3;
+  --composer-border: #3a3a3c;
+  --accent-left: #f3f3f3;
+  --accent-mid: #f3f3f3;
+  --accent-right: #f3f3f3;
+  --accent-gradient: none;
+  --send-bg: #f3f3f3;
+  --send-fg: #121212;
+  --code-bg: #181818;
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  --panel-left-w: 320px;
+  --panel-right-w: 440px;
+  --danger: #ff6b6b;
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #000000;
   --panel-bg: #070707;
   --surface: #141414;
@@ -52,6 +83,7 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="color"] {
+  color-scheme: dark;
   /* Palette sampled from C:\zk-lorawan\theaicollective_logo.jpg */
   --bg: #020102;
   --panel-bg: #060910;
@@ -1753,3 +1785,83 @@ html[data-theme="white"] .or-rag-meta a { color: #0284c7; }
 .or-pill.ws-err { color: #ff8c6b; border-color: rgba(234, 83, 35, 0.45); background: rgba(234, 83, 35, 0.1); }
 .lsp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.69rem; }
 .lsp-install { color: var(--text-muted); font-size: 0.66rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* HIGH-CONTRAST LIGHT OVERRIDES FOR PURE WHITE THEME (v1.6.0) */
+html[data-theme="white"] .or-accent-cyan   { color: #0369a1; }
+html[data-theme="white"] .or-accent-amber  { color: #b45309; }
+html[data-theme="white"] .or-rag-meta a    { color: #0369a1; }
+.or-pill, .or-check { white-space: nowrap; flex-shrink: 0; }
+html[data-theme="white"] .tok-kw { filter: none; font-weight: 700; }
+
+html[data-theme="white"] .or-rsi-graph {
+  background: var(--code-bg);
+}
+html[data-theme="white"] .or-rsi-graph text {
+  fill: #1f2937;
+}
+html[data-theme="white"] .or-rsi-graph line {
+  stroke: #475569;
+}
+html[data-theme="white"] .or-rsi-graph circle[fill="#f7f7f7"] {
+  fill: #0f172a;
+}
+
+html[data-theme="white"] .tok-cmt { color: #64748b; }
+html[data-theme="white"] .tok-str { color: #166534; }
+html[data-theme="white"] .tok-num { color: #b45309; }
+
+html[data-theme="white"] .ide-target-btn.online {
+  border-color: #15803d;
+  color: #15803d;
+}
+
+html[data-theme="white"] .or-pill.rrf         { color: #0369a1; border-color: rgba(3, 105, 161, 0.35); background: rgba(3, 105, 161, 0.06); }
+html[data-theme="white"] .or-pill.ext         { color: #92400e; border-color: rgba(146, 64, 14, 0.35); background: rgba(146, 64, 14, 0.06); }
+html[data-theme="white"] .or-pill.std         { color: #15803d; border-color: rgba(21, 128, 61, 0.35); background: rgba(21, 128, 61, 0.06); }
+html[data-theme="white"] .or-pill.miss        { color: #b91c1c; border-color: rgba(185, 28, 28, 0.35); background: rgba(185, 28, 28, 0.06); }
+html[data-theme="white"] .or-pill.pending     { color: #b45309; border-color: rgba(180, 83, 9, 0.35); background: rgba(180, 83, 9, 0.08); }
+html[data-theme="white"] .or-pill.ws-on       { color: #15803d; border-color: rgba(21, 128, 61, 0.4); background: rgba(21, 128, 61, 0.08); }
+html[data-theme="white"] .or-pill.ws-err      { color: #b91c1c; border-color: rgba(185, 28, 28, 0.4); background: rgba(185, 28, 28, 0.08); }
+html[data-theme="white"] .or-pill.risk-low    { color: #15803d; border-color: rgba(21, 128, 61, 0.38); }
+html[data-theme="white"] .or-pill.risk-medium { color: #b45309; border-color: rgba(180, 83, 9, 0.38); }
+html[data-theme="white"] .or-pill.risk-high   { color: #b91c1c; border-color: rgba(185, 28, 28, 0.4); background: rgba(185, 28, 28, 0.08); }
+
+html[data-theme="white"] .or-log-row .or-log-phase,
+html[data-theme="white"] .or-rcpt-hash,
+html[data-theme="white"] .ide-term-prompt { color: #0369a1; }
+
+html[data-theme="white"] .ch-chip.ok  { color: #15803d; border-color: rgba(21, 128, 61, 0.35); }
+html[data-theme="white"] .ch-chip.err { color: #b91c1c; border-color: rgba(185, 28, 28, 0.35); }
+html[data-theme="white"] .cite-num    { color: #0369a1; background: rgba(3, 105, 161, 0.1); }
+html[data-theme="white"] .or-item.guard-info { border-left-color: #0369a1; }
+
+/* Make White theme cards/surfaces unmistakably pure white, crisp & airy */
+html[data-theme="white"] .or-nurse-pill,
+html[data-theme="white"] .or-item,
+html[data-theme="white"] .or-card,
+html[data-theme="white"] .or-log-row,
+html[data-theme="white"] .or-ckpt-row,
+html[data-theme="white"] .or-rag-meta,
+html[data-theme="white"] .research-digest,
+html[data-theme="white"] .ch-chip,
+html[data-theme="white"] .panel-input,
+html[data-theme="white"] .diff-gate-panel,
+html[data-theme="white"] .build-hint-box {
+  background: #ffffff;
+}
+html[data-theme="white"] .theme-btn.active {
+  background: #0a0a0a;
+  color: #ffffff;
+}
+html[data-theme="grey"] .theme-btn.active {
+  background: #2e2e30;
+  color: #ffffff;
+}
+html[data-theme="white"] .panel-header,
+html[data-theme="white"] .or-mode-bar,
+html[data-theme="white"] .ide-statusbar {
+  background: #ffffff;
+}
+html[data-theme="white"] .or-nurse-top {
+  filter: brightness(0.68) saturate(1.2);
+}

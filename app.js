@@ -356,11 +356,11 @@
   }
 
   function setTheme(theme) {
-    const valid = ['white', 'dark', 'color'].includes(theme) ? theme : 'color';
+    const valid = ['white', 'grey', 'dark', 'color'].includes(theme) ? theme : 'color';
     state.theme = valid;
     document.documentElement.setAttribute('data-theme', valid);
     localStorage.setItem(STORAGE.theme, valid);
-    document.querySelectorAll('.theme-btn').forEach((btn) => {
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.themeChoice === valid);
     });
   }
@@ -1426,7 +1426,7 @@
   }
 
   function bindEvents() {
-    document.querySelectorAll('.theme-btn').forEach((btn) => {
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
       btn.addEventListener('click', () => setTheme(btn.dataset.themeChoice));
     });
     dom.toggleLeft.addEventListener('click', () => togglePanel('left'));
