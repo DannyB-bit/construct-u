@@ -3476,6 +3476,7 @@
         apiKey: dom.apikeyInput.value.trim()
       };
       localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
+      if (window.ConstructUModelHub) window.ConstructUModelHub.updatePill();
       dom.settingsModal.classList.add('hidden');
     });
 
@@ -3493,6 +3494,20 @@
   }
 
   setTheme(state.theme);
+  if (window.ConstructUModelHub) {
+    window.ConstructUModelHub.bindHost({
+      getSettings: () => ({ ...state.settings }),
+      applySettings: (next) => {
+        state.settings = {
+          provider: next.provider || state.settings.provider,
+          endpoint: next.endpoint !== undefined ? next.endpoint : state.settings.endpoint,
+          model: next.model || state.settings.model,
+          apiKey: next.apiKey !== undefined ? next.apiKey : state.settings.apiKey,
+        };
+        localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
+      },
+    });
+  }
   if (GPU_BG) GPU_BG.init(document.getElementById('gpu-backdrop'));
   applyIdePrefs();
   renderIde();

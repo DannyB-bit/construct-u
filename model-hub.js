@@ -1,0 +1,320 @@
+/* Construct U — Automatic Universal Model Hub & Inline Composer Picker (v1.17.0) */
+(function (global) {
+  'use strict';
+
+  const PLUGINS_KEY = 'construct_u_model_plugins_v1';
+  const PRESETS = [
+    { id: 'ollama', name: 'Ollama (Local)', provider: 'ollama', modelsUrl: 'http://localhost:11434/api/tags', chatUrl: 'http://localhost:11434/api/chat', needsKey: false, defaultModel: 'qwen2.5-coder:1.5b', badge: 'Local Free' },
+    { id: 'lmstudio', name: 'LM Studio (Local)', provider: 'openai', modelsUrl: 'http://localhost:1234/v1/models', chatUrl: 'http://localhost:1234/v1/chat/completions', needsKey: false, defaultModel: 'local-model', badge: 'Local Free' },
+    { id: 'vllm', name: 'vLLM / llama.cpp', provider: 'openai', modelsUrl: 'http://localhost:8000/v1/models', chatUrl: 'http://localhost:8000/v1/chat/completions', needsKey: false, defaultModel: 'default', badge: 'Local' },
+    { id: 'openai', name: 'OpenAI', provider: 'openai', modelsUrl: 'https://api.openai.com/v1/models', chatUrl: 'https://api.openai.com/v1/chat/completions', needsKey: true, defaultModel: 'gpt-4o-mini', badge: 'Cloud' },
+    { id: 'gemini', name: 'Google Gemini', provider: 'openai', modelsUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/models', chatUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', needsKey: true, defaultModel: 'gemini-2.5-flash', badge: 'Cloud' },
+    { id: 'openrouter', name: 'OpenRouter', provider: 'openai', modelsUrl: 'https://openrouter.ai/api/v1/models', chatUrl: 'https://openrouter.ai/api/v1/chat/completions', needsKey: true, defaultModel: 'anthropic/claude-sonnet-4', badge: 'Multi-Model' },
+    { id: 'groq', name: 'Groq', provider: 'openai', modelsUrl: 'https://api.groq.com/openai/v1/models', chatUrl: 'https://api.groq.com/openai/v1/chat/completions', needsKey: true, defaultModel: 'llama-3.3-70b-versatile', badge: 'Ultra-Fast' },
+    { id: 'deepseek', name: 'DeepSeek', provider: 'openai', modelsUrl: 'https://api.deepseek.com/v1/models', chatUrl: 'https://api.deepseek.com/v1/chat/completions', needsKey: true, defaultModel: 'deepseek-chat', badge: 'Cloud' },
+    { id: 'webllm', name: 'WebLLM (Browser)', provider: 'webllm', modelsUrl: '', chatUrl: '', needsKey: false, defaultModel: 'SmolLM2-135M-Instruct-q4f16_1-MLC', badge: 'In-Browser' },
+  ];
+
+  let discovered = [];
+  let probeStatus = {};
+  let customPlugins = loadPlugins();
+  let hostApi = null;
+  let scanning = false;
+  const listeners = new Set();
+
+  function loadPlugins() {
+    try {
+      const raw = global.localStorage && global.localStorage.getItem(PLUGINS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_e) { return []; }
+  }
+  function savePlugins() {
+    try { if (global.localStorage) global.localStorage.setItem(PLUGINS_KEY, JSON.stringify(customPlugins)); }
+    catch (_e) {}
+  }
+  function emit() { listeners.forEach((fn) => { try { fn(getSummary()); } catch (_e) {} }); }
+
+  async function fetchJson(url, apiKey, timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 2200);
+    try {
+      const headers = { Accept: 'application/json' };
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const r = await fetch(url, { headers, signal: ctrl.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  }
+
+  async function probePreset(preset, apiKey) {
+    if (preset.provider === 'webllm') {
+      probeStatus[preset.id] = { online: false, count: 0, note: 'Optional ../web-llm.js' };
+      return [];
+    }
+    if (preset.needsKey && !apiKey) {
+      probeStatus[preset.id] = { online: false, count: 0, note: 'Needs API key' };
+      return [];
+    }
+    try {
+      const data = await fetchJson(preset.modelsUrl, apiKey, preset.needsKey ? 3500 : 1800);
+      let items = [];
+      if (preset.provider === 'ollama' && Array.isArray(data.models)) {
+        items = data.models.map((m) => ({
+          id: `${preset.id}:${m.name}`, model: m.name, label: m.name,
+          provider: 'ollama', endpoint: preset.chatUrl, apiKey: '',
+          source: preset.name, online: true, meta: m.details?.parameter_size || '',
+        }));
+      } else if (Array.isArray(data.data)) {
+        items = data.data.slice(0, 60).map((m) => ({
+          id: `${preset.id}:${m.id}`, model: m.id, label: m.id,
+          provider: 'openai', endpoint: preset.chatUrl, apiKey: apiKey || '',
+          source: preset.name, online: true, meta: '',
+        }));
+      }
+      probeStatus[preset.id] = { online: true, count: items.length, note: `${items.length} model(s)` };
+      return items;
+    } catch (err) {
+      probeStatus[preset.id] = { online: false, count: 0, note: err.name === 'AbortError' ? 'Offline' : err.message };
+      return [];
+    }
+  }
+
+  async function discoverAll() {
+    if (scanning) return getSummary();
+    scanning = true; emit();
+    const cur = hostApi ? hostApi.getSettings() : {};
+    const localPresets = PRESETS.filter((p) => !p.needsKey && p.provider !== 'webllm');
+    const results = await Promise.all(localPresets.map((p) => probePreset(p, '')));
+    // Also probe the currently configured cloud endpoint if it has an API key
+    const extra = [];
+    if (cur.provider === 'openai' && cur.apiKey && cur.endpoint) {
+      const match = PRESETS.find((p) => p.chatUrl === cur.endpoint);
+      if (match) extra.push(...await probePreset(match, cur.apiKey));
+      else {
+        const mUrl = cur.endpoint.replace(/\/chat\/completions\/?$/, '/models');
+        extra.push(...await probePreset({ id: 'custom-active', name: 'Active API', provider: 'openai', modelsUrl: mUrl, chatUrl: cur.endpoint, needsKey: true }, cur.apiKey));
+      }
+    }
+    discovered = [...results.flat(), ...extra];
+    scanning = false;
+    emit();
+    return getSummary();
+  }
+
+  function getSummary() {
+    return {
+      scanning,
+      active: hostApi ? hostApi.getSettings() : { provider: 'ollama', model: 'smollm2:135m', endpoint: '' },
+      discovered,
+      customPlugins,
+      probeStatus,
+      presets: PRESETS,
+    };
+  }
+
+  function selectModel(entry) {
+    if (!hostApi) return;
+    hostApi.applySettings({
+      provider: entry.provider || 'openai',
+      endpoint: entry.endpoint || '',
+      model: entry.model || '',
+      apiKey: entry.apiKey !== undefined ? entry.apiKey : (hostApi.getSettings().apiKey || ''),
+    });
+    updatePill();
+    emit();
+  }
+
+  function registerPlugin(plugin) {
+    const id = plugin.id || `plug_${Date.now().toString(36)}`;
+    const item = {
+      id,
+      name: String(plugin.name || plugin.model || 'Custom Model').trim(),
+      model: String(plugin.model || '').trim(),
+      provider: plugin.provider || 'openai',
+      endpoint: String(plugin.endpoint || '').trim(),
+      apiKey: String(plugin.apiKey || '').trim(),
+    };
+    if (!item.model) throw new Error('Model ID is required');
+    const idx = customPlugins.findIndex((p) => p.id === id);
+    if (idx >= 0) customPlugins[idx] = item; else customPlugins.push(item);
+    savePlugins();
+    emit();
+    return item;
+  }
+
+  function removePlugin(id) {
+    customPlugins = customPlugins.filter((p) => p.id !== id);
+    savePlugins();
+    emit();
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  let popover = null, pickerBtn = null, searchQ = '', activePresetId = null, addOpen = false;
+
+  function updatePill() {
+    if (!pickerBtn || !hostApi) return;
+    const s = hostApi.getSettings();
+    const isLive = discovered.some((d) => d.model === s.model && d.provider === s.provider);
+    const shortName = String(s.model || 'Pick Model').split('/').pop().slice(0, 22);
+    pickerBtn.innerHTML = `<span class="mp-dot ${isLive ? 'on' : ''}"></span><span class="mp-name">${esc(shortName)}</span><span class="mp-caret">▾</span>`;
+    pickerBtn.title = `Active: ${s.provider} · ${s.model} (Click to switch or auto-connect)`;
+  }
+
+  function renderPopover() {
+    if (!popover) return;
+    const s = hostApi ? hostApi.getSettings() : {};
+    const q = searchQ.toLowerCase();
+    const liveMatches = discovered.filter((d) => !q || d.model.toLowerCase().includes(q) || d.source.toLowerCase().includes(q));
+    const plugMatches = customPlugins.filter((p) => !q || p.name.toLowerCase().includes(q) || p.model.toLowerCase().includes(q));
+    const selPreset = activePresetId ? PRESETS.find((p) => p.id === activePresetId) : null;
+
+    popover.innerHTML = `
+      <div class="mp-head">
+        <input id="mp-search" class="mp-input" placeholder="Search or switch any model..." value="${esc(searchQ)}" autocomplete="off" />
+        <button type="button" class="mp-icon-btn" id="mp-refresh-btn" title="Auto-scan local & connected APIs">${scanning ? '…' : '↻'}</button>
+      </div>
+      <div class="mp-body">
+        ${liveMatches.length ? `<div class="mp-sec">Auto-Detected (${liveMatches.length})</div>
+          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
+        ${plugMatches.length ? `<div class="mp-sec">Saved Model Plugins</div>
+          ${plugMatches.map((p) => `<div class="mp-plug-row"><button type="button" class="mp-item ${s.model === p.model ? 'active' : ''}" data-plug="${esc(p.id)}"><span class="mp-dot custom"></span><span class="mp-item-main"><strong>${esc(p.name)}</strong><small>${esc(p.provider)} · ${esc(p.model)}</small></span></button><button type="button" class="mp-del" data-del-plug="${esc(p.id)}" title="Remove">×</button></div>`).join('')}` : ''}
+        <div class="mp-sec">Auto-Connect Providers</div>
+        <div class="mp-presets">
+          ${PRESETS.map((p) => {
+            const st = probeStatus[p.id];
+            return `<button type="button" class="mp-preset ${activePresetId === p.id ? 'active' : ''} ${st && st.online ? 'online' : ''}" data-preset="${p.id}"><span>${esc(p.name)}</span><small>${st && st.online ? `${st.count} live` : esc(p.badge)}</small></button>`;
+          }).join('')}
+        </div>
+        ${selPreset ? `
+          <form class="mp-quick-form" id="mp-preset-form">
+            <strong>Connect ${esc(selPreset.name)}</strong>
+            ${selPreset.needsKey ? `<input id="mp-pf-key" type="password" class="mp-input" placeholder="Paste API key (stored only in browser)..." value="${esc(s.endpoint === selPreset.chatUrl ? (s.apiKey || '') : '')}" />` : ''}
+            <input id="mp-pf-model" class="mp-input" placeholder="Model ID (e.g. ${esc(selPreset.defaultModel)})" value="${esc(selPreset.defaultModel)}" />
+            <div class="mp-form-row"><span class="mp-note" id="mp-pf-status"></span><button type="submit" class="mp-save-btn">Connect &amp; Use</button></div>
+          </form>` : ''}
+        <button type="button" class="mp-add-toggle" id="mp-add-toggle">${addOpen ? '− Hide Custom Model Form' : '+ Connect Any Custom Model / URL'}</button>
+        ${addOpen ? `
+          <form class="mp-quick-form" id="mp-custom-form">
+            <input id="mp-cf-name" class="mp-input" placeholder="Display name (e.g. My GPU Server)" required />
+            <input id="mp-cf-model" class="mp-input" placeholder="Exact model ID" required />
+            <select id="mp-cf-prov" class="mp-input"><option value="openai">OpenAI-Compatible (/v1/chat/completions)</option><option value="ollama">Ollama (/api/chat)</option><option value="webllm">WebLLM (Browser)</option></select>
+            <input id="mp-cf-url" class="mp-input" placeholder="Endpoint URL (e.g. http://localhost:1234/v1/chat/completions)" />
+            <input id="mp-cf-key" type="password" class="mp-input" placeholder="API Key (optional)" />
+            <div class="mp-form-row"><button type="submit" class="mp-save-btn">Save &amp; Switch</button></div>
+          </form>` : ''}
+      </div>`;
+
+    const si = popover.querySelector('#mp-search');
+    si.addEventListener('input', (e) => { searchQ = e.target.value; renderPopover(); popover.querySelector('#mp-search').focus(); });
+    popover.querySelector('#mp-refresh-btn').addEventListener('click', () => discoverAll().then(renderPopover));
+    popover.querySelectorAll('[data-live]').forEach((b) => b.addEventListener('click', () => {
+      const m = discovered.find((x) => x.id === b.dataset.live);
+      if (m) { selectModel(m); closePopover(); }
+    }));
+    popover.querySelectorAll('[data-plug]').forEach((b) => b.addEventListener('click', () => {
+      const p = customPlugins.find((x) => x.id === b.dataset.plug);
+      if (p) { selectModel(p); closePopover(); }
+    }));
+    popover.querySelectorAll('[data-del-plug]').forEach((b) => b.addEventListener('click', () => { removePlugin(b.dataset.delPlug); renderPopover(); }));
+    popover.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      activePresetId = activePresetId === b.dataset.preset ? null : b.dataset.preset;
+      addOpen = false;
+      renderPopover();
+      const pfEl = popover.querySelector('#mp-preset-form');
+      if (pfEl) pfEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }));
+    popover.querySelector('#mp-add-toggle').addEventListener('click', (e) => {
+      e.stopPropagation();
+      addOpen = !addOpen;
+      activePresetId = null;
+      renderPopover();
+      const cfEl = popover.querySelector('#mp-custom-form');
+      if (cfEl) cfEl.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    });
+
+    const pf = popover.querySelector('#mp-preset-form');
+    if (pf && selPreset) {
+      pf.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const key = (popover.querySelector('#mp-pf-key') || {}).value || '';
+        const model = popover.querySelector('#mp-pf-model').value.trim() || selPreset.defaultModel;
+        const stEl = popover.querySelector('#mp-pf-status');
+        stEl.textContent = 'Connecting...';
+        const found = selPreset.provider === 'webllm' ? [] : await probePreset(selPreset, key.trim());
+        if (found.length) discovered = [...discovered.filter((d) => !d.id.startsWith(`${selPreset.id}:`)), ...found];
+        const chosenModel = (found.some((f) => f.model === model) || !found.length) ? model : found[0].model;
+        selectModel({ provider: selPreset.provider, endpoint: selPreset.chatUrl, model: chosenModel, apiKey: key.trim() });
+        stEl.textContent = found.length ? `Connected (${found.length} models)!` : 'Saved!';
+        renderPopover();
+      });
+    }
+    const cf = popover.querySelector('#mp-custom-form');
+    if (cf) {
+      cf.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const item = registerPlugin({
+          name: popover.querySelector('#mp-cf-name').value.trim(),
+          model: popover.querySelector('#mp-cf-model').value.trim(),
+          provider: popover.querySelector('#mp-cf-prov').value,
+          endpoint: popover.querySelector('#mp-cf-url').value.trim(),
+          apiKey: popover.querySelector('#mp-cf-key').value.trim(),
+        });
+        selectModel(item);
+        addOpen = false;
+        closePopover();
+      });
+    }
+  }
+
+  function openPopover() {
+    if (!popover) return;
+    popover.classList.remove('hidden');
+    pickerBtn && pickerBtn.setAttribute('aria-expanded', 'true');
+    renderPopover();
+    if (!discovered.length) discoverAll().then(renderPopover);
+  }
+  function closePopover() {
+    if (!popover) return;
+    popover.classList.add('hidden');
+    pickerBtn && pickerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function bindHost(api) {
+    hostApi = api;
+    pickerBtn = document.getElementById('model-picker-btn');
+    popover = document.getElementById('model-popover');
+    if (!pickerBtn || !popover) return;
+    updatePill();
+    pickerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (popover.classList.contains('hidden')) openPopover(); else closePopover();
+    });
+    popover.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', (e) => {
+      if (popover.classList.contains('hidden')) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      if (!path.includes(popover) && !path.includes(pickerBtn) && !popover.contains(e.target) && !pickerBtn.contains(e.target)) closePopover();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePopover(); });
+    discoverAll().then(updatePill);
+  }
+
+  global.ConstructUModelHub = {
+    VERSION: '1.17.0',
+    PRESETS,
+    bindHost,
+    list: getSummary,
+    getActive: () => (hostApi ? hostApi.getSettings() : null),
+    select: selectModel,
+    discoverAll,
+    registerPlugin,
+    removePlugin,
+    updatePill,
+    onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+})(window);

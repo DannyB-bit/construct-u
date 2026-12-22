@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=39" />
+  <link rel="stylesheet" href="styles.css?v=41" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -122,6 +122,7 @@
           <span id="voice-status-text">Listening...</span>
           <button class="text-btn" id="voice-stop-btn">Stop</button>
         </div>
+        <div class="model-popover hidden" id="model-popover" role="dialog" aria-label="Model Picker and Auto-Connector"></div>
         <form class="composer-box" id="composer-form">
           <textarea id="chat-input" rows="1" placeholder="Message Construct U" autocomplete="off"></textarea>
           <div class="composer-actions">
@@ -134,6 +135,9 @@
               </button>
               <button type="button" class="icon-btn toggle-pill" id="code-toggle-btn" title="Open Code IDE" aria-label="Open Code IDE">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              </button>
+              <button type="button" class="model-picker-btn" id="model-picker-btn" aria-haspopup="dialog" aria-expanded="false" title="Switch or auto-connect any AI model">
+                <span class="mp-dot"></span><span class="mp-name">Model</span><span class="mp-caret">▾</span>
               </button>
             </div>
             <div class="composer-right">
@@ -683,6 +687,7 @@
   <script src="frontend-portal.js?v=2"></script>
   <script src="ecosystem-blueprints.js?v=3"></script>
   <script src="frontend-ui.js?v=5"></script>
-  <script src="app.js?v=23"></script>
+  <script src="model-hub.js?v=2"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>

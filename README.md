@@ -61,13 +61,14 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **REA Engine (v1.5.0 — `morluto/rea` v7.1.0 Clean-Room Reverse Engineering):** `window.ConstructUREA` (`analyzeArtifact`, `detectMagic`, `shannonEntropy`, `extractStrings`, `buildCleanRoomPrompt`, `searchDomains`, `searchPlaybook`, `getMcpConfig`, `getMcpConfigJson`)
 - **Obsidian GPU Backdrop (v1.7.0 — WebGPU `WGSL` + WebGL2/WebGL1 `GLSL`):** `window.ConstructUGpuBackdrop` (`init`, `setActive`, `getStatus`, `stop`)
 - **Real-Time Super-Debugger (v1.9.0 — Live Diagnostics, Breakpoints, JS/Python Step-Trace, Last Green Guard, Atomic Multi-File Transactions):** `window.ConstructUDebugger` (`analyzeLive`, `toggleBreakpoint`, `listBreakpoints`, `recordGreen`, `getLastGreen`, `buildNativeDebugCmd`, `traceJs`, `proposeTransaction`)
+- **Model Hub & Auto-Connector (v1.17.0 — Inline Composer Picker, Ollama/LM Studio/vLLM Auto-Discovery, 9 Cloud/Local Presets, Custom Plugin Registry):** `window.ConstructUModelHub` (`bindHost`, `list`, `getActive`, `select`, `discoverAll`, `registerPlugin`, `removePlugin`, `updatePill`, `onChange`)
 - **IDE Utilities:** `window.ConstructUIdeTools` (`createHistory`, `smartFormat`, `computeDiff`, `highlightCode`, `buildJsPreviewDoc`, `buildZipBlob`)
 
 ## Key Shortcuts
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `frontend-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `iiab_offline.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `frontend-ui.js` · `model-hub.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `iiab_offline.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
 
 ## Brand & App Store Icon Pack (`v1.8.0+`)
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
@@ -88,4 +89,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.16.0` (Private repository — `FrontEnd` Cult-UI 3D A2A portal, `19` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine + 10th search channel, fail-closed `pydantic/monty` & `google/osv-scanner` routes, 29 MCP/A2A tools, multi-shell terminal).
+- Version: `v1.17.0` (Private repository — inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `19` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine + 10th search channel, fail-closed `pydantic/monty` & `google/osv-scanner` routes, 29 MCP/A2A tools, multi-shell terminal).
