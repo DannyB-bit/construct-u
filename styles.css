@@ -1640,3 +1640,37 @@ html[data-theme="white"] .or-accent-violet { color: #7e22ce; }
   border-color: rgba(234, 83, 35, 0.45);
   background: rgba(234, 83, 35, 0.1);
 }
+
+/* PER-LANGUAGE RAG PACK METADATA */
+.or-rag-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 0.69rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+}
+
+.or-rag-meta a { color: #0cc7e6; text-decoration: none; }
+.or-rag-meta a:hover { text-decoration: underline; }
+html[data-theme="white"] .or-rag-meta a { color: #0284c7; }
+
+/* EXPERT RSI KNOWLEDGE GRAPH */
+.or-rsi-graph {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #060911;
+  padding: 4px;
+  overflow: hidden;
+  min-height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.or-rsi-graph svg { display: block; width: 100%; height: auto; }

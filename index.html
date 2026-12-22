@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <div class="workspace" id="workspace">
@@ -273,15 +273,42 @@
 
         <div class="or-card">
           <div class="or-card-head">
-            <span class="or-accent-cyan">Nurse Trinity · Instant Knowledge</span>
+            <span class="or-accent-cyan">Nurse Trinity · Per-Language RAG (81 Packs)</span>
             <label class="or-check"><input type="checkbox" id="or-trinity-web-chk" /> + Web-Trinity</label>
           </div>
+          <div class="or-inline-form">
+            <select id="or-trinity-scope" class="panel-input" aria-label="RAG language scope">
+              <option value="active">Scope: Active IDE Language</option>
+              <option value="all">Scope: All 81 Language RAGs</option>
+            </select>
+            <span class="or-pill rrf" id="or-rag-count-pill">0 chunks</span>
+          </div>
+          <div class="or-rag-meta" id="or-rag-pack-meta"></div>
           <form class="research-form" id="or-trinity-form">
-            <input type="text" id="or-trinity-query" class="panel-input" placeholder="Search code, files, symbols, or web via RRF..." />
+            <input type="text" id="or-trinity-query" class="panel-input" placeholder="Search language RAG pack, code, symbols, or web..." />
             <button type="submit" class="pill-btn small primary">Retrieve</button>
           </form>
-          <div class="or-muted small" id="or-trinity-status">Ready · indexes all IDE files, left-panel files &amp; web snippets.</div>
+          <div class="or-muted small" id="or-trinity-status">Ready · dedicated RAG pack per language (BM25 + TF-IDF Cosine + Symbol + RRF k=60).</div>
           <div class="or-results" id="or-trinity-results"></div>
+          <form class="or-inline-form" id="or-rag-add-form">
+            <input type="text" id="or-rag-chunk-title" class="panel-input" placeholder="New RAG chunk title" required />
+            <input type="text" id="or-rag-chunk-text" class="panel-input" placeholder="Knowledge, rule, or doc snippet..." required />
+            <button type="submit" class="pill-btn small">+ Chunk</button>
+          </form>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan" id="or-rsi-title">Expert RSI &amp; Knowledge Graph</span>
+            <span class="or-pill rrf" id="or-rsi-stats">v0 · 0 nodes · 0 edges</span>
+          </div>
+          <div class="or-rsi-graph" id="or-rsi-graph"></div>
+          <form class="or-inline-form" id="or-rsi-form">
+            <input type="text" id="or-rsi-query" class="panel-input" placeholder="Topic to retrieve, critique &amp; strengthen..." />
+            <input type="text" id="or-rsi-note" class="panel-input" placeholder="Optional lesson to distill into expert" />
+            <button type="submit" class="pill-btn small primary">Run RSI Cycle</button>
+          </form>
+          <div class="or-muted small" id="or-rsi-status">Every language is an isolated specialist expert with its own RAG, graph, and RSI history.</div>
         </div>
 
         <div class="or-card">
@@ -507,7 +534,9 @@
   <script src="targets.js?v=1"></script>
   <script src="ide-tools.js?v=1"></script>
   <script src="or-suite.js?v=1"></script>
+  <script src="lang-rag.js?v=1"></script>
+  <script src="lang-rsi.js?v=1"></script>
   <script src="knowledge-engine.js?v=1"></script>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

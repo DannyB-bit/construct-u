@@ -13,6 +13,8 @@
   const TARGETS = window.ConstructUTargets;
   const TOOLS = window.ConstructUIdeTools;
   const OR = window.ConstructUOR;
+  const LANG_RAG = window.ConstructULangRAG;
+  const LANG_RSI = window.ConstructULangRSI;
   const KNOW = window.ConstructUKnowledge;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
@@ -241,7 +243,20 @@
     orTrinityQuery: $('or-trinity-query'),
     orTrinityWebChk: $('or-trinity-web-chk'),
     orTrinityStatus: $('or-trinity-status'),
+    orTrinityScope: $('or-trinity-scope'),
+    orRagCountPill: $('or-rag-count-pill'),
+    orRagPackMeta: $('or-rag-pack-meta'),
     orTrinityResults: $('or-trinity-results'),
+    orRagAddForm: $('or-rag-add-form'),
+    orRagChunkTitle: $('or-rag-chunk-title'),
+    orRagChunkText: $('or-rag-chunk-text'),
+    orRsiTitle: $('or-rsi-title'),
+    orRsiStats: $('or-rsi-stats'),
+    orRsiGraph: $('or-rsi-graph'),
+    orRsiForm: $('or-rsi-form'),
+    orRsiQuery: $('or-rsi-query'),
+    orRsiNote: $('or-rsi-note'),
+    orRsiStatus: $('or-rsi-status'),
     orGuardRunBtn: $('or-guard-run-btn'),
     orGuardResults: $('or-guard-results'),
     orMcpForm: $('or-mcp-form'),
@@ -1217,8 +1232,15 @@
       ? '\n\n[Attached Context]\n' + state.contextItems.map((c) => `--- ${c.label} ---\n${c.content}`).join('\n\n')
       : '';
     const target = TARGETS.get(state.targetId);
+    const activeIde = getActiveIdeFile();
+    const activeLang = LANGS.resolveByFilename(activeIde ? activeIde.name : 'main.rs');
+    const langPack = LANG_RAG.getPack(activeLang.id);
+    const ragHits = LANG_RAG.query(activeLang.id, text, [], 2);
+    const ragContext = ragHits.length
+      ? `\n\n[Active ${activeLang.name} RAG Pack | Docs: ${langPack.docsUrl} | Test: ${langPack.testCmd} | Lint: ${langPack.lintCmd}]\n` + ragHits.map((h) => `- ${h.source}: ${h.text}`).join('\n')
+      : '';
     const apiMessages = [
-      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.` },
+      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${ragContext}` },
       ...state.messages,
       { role: 'user', content: text + contextBlock }
     ];
@@ -2162,25 +2184,90 @@
       });
     };
 
+    const resolveRagLangId = () => {
+      const val = dom.orTrinityScope.value;
+      if (val === 'active') return LANGS.resolveByFilename(getActiveIdeFile()?.name || 'main.rs').id;
+      return val;
+    };
+
+    const populateRagScopes = () => {
+      const prev = dom.orTrinityScope.value || 'active';
+      const activeLang = LANGS.resolveByFilename(getActiveIdeFile()?.name || 'main.rs');
+      dom.orTrinityScope.innerHTML = '';
+      const oActive = document.createElement('option');
+      oActive.value = 'active';
+      oActive.textContent = `Scope: Active (${activeLang.name})`;
+      const oAll = document.createElement('option');
+      oAll.value = 'all';
+      oAll.textContent = `Scope: All ${LANGS.list().length} Language RAGs`;
+      dom.orTrinityScope.append(oActive, oAll);
+      LANGS.list().forEach((l) => {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = `#${l.priority} ${l.name} (${l.id})`;
+        dom.orTrinityScope.appendChild(opt);
+      });
+      dom.orTrinityScope.value = Array.from(dom.orTrinityScope.options).some((o) => o.value === prev) ? prev : 'active';
+    };
+
+    const renderOrRsi = () => {
+      const scope = resolveRagLangId();
+      const langId = scope === 'all' ? LANGS.resolveByFilename(getActiveIdeFile()?.name || 'main.rs').id : scope;
+      const g = LANG_RSI.buildGraph(langId, state.ideFiles);
+      dom.orRsiTitle.textContent = `${g.name} · RSI & Graph`;
+      dom.orRsiStats.textContent = `v${g.cycles} · ${g.nodes.length} nodes · ${g.edges.length} edges`;
+      dom.orRsiGraph.innerHTML = LANG_RSI.renderGraphSvg(langId, state.ideFiles, 380, 220);
+      if (g.lastDelta) {
+        const d = g.lastDelta;
+        dom.orRsiStatus.textContent = `v${d.cycle}: cov ${Math.round(d.beforeCoverage * 100)}% → ${Math.round(d.afterCoverage * 100)}% (${d.coverageDelta >= 0 ? '+' : ''}${Math.round(d.coverageDelta * 100)}%) · RRF ${d.afterTopRrf} · +${d.strengthenedEdges} edge boost${d.distilledTitle ? ' · distilled: ' + d.distilledTitle : ''}`;
+      } else {
+        dom.orRsiStatus.textContent = `${g.name} ready · knows ${g.nodes.length} self-knowledge node(s) & ${g.edges.length} link(s).`;
+      }
+    };
+
+    const renderRagPackMeta = () => {
+      const scope = resolveRagLangId();
+      dom.orRagPackMeta.innerHTML = '';
+      if (scope === 'all') {
+        const rep = LANG_RAG.coverageReport();
+        dom.orRagCountPill.textContent = `${rep.totalChunks} chunks`;
+        dom.orRagPackMeta.textContent = `All ${rep.languages} languages indexed · min ${rep.minChunksPerLang} chunks each.`;
+        return;
+      }
+      const p = LANG_RAG.getPack(scope);
+      dom.orRagCountPill.textContent = `${p.chunks.length} chunks`;
+      const docs = document.createElement('a');
+      docs.href = p.docsUrl; docs.target = '_blank'; docs.rel = 'noopener noreferrer'; docs.textContent = 'Official Docs ↗';
+      const reg = document.createElement('a');
+      reg.href = p.registryUrl; reg.target = '_blank'; reg.rel = 'noopener noreferrer'; reg.textContent = 'Registry ↗';
+      const cmds = document.createElement('span');
+      cmds.textContent = `test: ${p.testCmd} · lint: ${p.lintCmd}`;
+      dom.orRagPackMeta.append(docs, reg, cmds);
+      renderOrRsi();
+    };
+
     const runOrTrinity = async (query) => {
       const q = query.trim();
       if (!q) return;
-      const docs = [
+      const scope = resolveRagLangId();
+      const extraDocs = [
         ...state.ideFiles.map((f) => ({ name: f.name, content: f.content, kind: 'ide' })),
         ...state.files.map((f) => ({ name: f.name, content: f.content, kind: 'file' }))
       ];
-      const localHits = OR.trinitySearch(q, docs, 8);
+      const localHits = scope === 'all'
+        ? LANG_RAG.queryAll(q, extraDocs, 10)
+        : LANG_RAG.query(scope, q, extraDocs, 8);
       dom.orTrinityResults.innerHTML = '';
       let webInfo = '';
       let webHits = [];
       if (dom.orTrinityWebChk.checked) {
-        dom.orTrinityStatus.textContent = `Trinity RRF + Web-Trinity searching "${q}"...`;
+        dom.orTrinityStatus.textContent = `RAG(${scope}) + Web-Trinity searching "${q}"...`;
         const web = await OR.webTrinitySearch(q);
         webHits = web.results;
         webInfo = ` · Web: ${webHits.length} (${web.channels.map((c) => `${c.name}:${c.ok ? c.count : 'err'}`).join(', ')})`;
       }
-      dom.orTrinityStatus.textContent = `Local: ${localHits.length} chunk(s) across ${docs.length} doc(s)${webInfo}`;
-      OR.log.add('nurse-trinity', 'rrf-query', `"${q}" → ${localHits.length} local, ${webHits.length} web`);
+      dom.orTrinityStatus.textContent = `Scope [${scope}]: ${localHits.length} RRF hit(s)${webInfo}`;
+      OR.log.add('nurse-trinity', 'rag-query', `[${scope}] "${q}" → ${localHits.length} hits, ${webHits.length} web`);
 
       localHits.forEach((hit) => {
         const card = document.createElement('div');
@@ -2378,6 +2465,34 @@
     dom.orGenPkgBtn.addEventListener('click', () => createManifest('package'));
     dom.orGenCmakeBtn.addEventListener('click', () => createManifest('cmake'));
     dom.orTrinityForm.addEventListener('submit', (e) => { e.preventDefault(); runOrTrinity(dom.orTrinityQuery.value); });
+    dom.orTrinityScope.addEventListener('change', renderRagPackMeta);
+    dom.orRagAddForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const targetLang = resolveRagLangId() === 'all' ? LANGS.resolveByFilename(getActiveIdeFile()?.name || 'main.rs').id : resolveRagLangId();
+      try {
+        const added = LANG_RAG.addChunk(targetLang, { title: dom.orRagChunkTitle.value, text: dom.orRagChunkText.value, kind: 'custom' });
+        dom.orRagAddForm.reset();
+        dom.orTrinityStatus.textContent = `Added "${added.title}" to ${targetLang.toUpperCase()} RAG pack`;
+        OR.log.add('nurse-trinity', 'rag-chunk-added', `[${targetLang}] ${added.title}`);
+        renderRagPackMeta();
+      } catch (err) {
+        dom.orTrinityStatus.textContent = err.message;
+      }
+    });
+    LANG_RAG.onChange(() => { renderRagPackMeta(); renderOrRsi(); });
+    LANG_RSI.onChange(() => renderOrRsi());
+    dom.orRsiForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const scope = resolveRagLangId();
+      const langId = scope === 'all' ? LANGS.resolveByFilename(getActiveIdeFile()?.name || 'main.rs').id : scope;
+      const delta = LANG_RSI.runCycle(langId, dom.orRsiQuery.value, state.ideFiles, dom.orRsiNote.value);
+      dom.orRsiNote.value = '';
+      OR.log.add(`${langId}-expert`, `rsi-v${delta.cycle}`, `cov ${Math.round(delta.beforeCoverage * 100)}%→${Math.round(delta.afterCoverage * 100)}% · edges+${delta.strengthenedEdges}`);
+      renderRagPackMeta();
+    });
+    LANGS.onChange(() => { populateRagScopes(); renderRagPackMeta(); });
+    populateRagScopes();
+    renderRagPackMeta();
     dom.orGuardRunBtn.addEventListener('click', () => { renderOrGuard(); OR.log.add('nurse-guard', 'scan', getActiveIdeFile()?.name || ''); });
     dom.orMcpForm.addEventListener('submit', (e) => {
       e.preventDefault();
