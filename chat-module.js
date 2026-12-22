@@ -270,7 +270,7 @@
         copyBtn.className = 'text-btn';
         copyBtn.textContent = 'Copy';
         copyBtn.addEventListener('click', () => {
-          navigator.clipboard?.writeText(code).catch(() => {});
+          navigator.clipboard?.writeText(code).catch(() => { });
           copyBtn.textContent = 'Copied';
           setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
         });
@@ -296,7 +296,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
+      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -308,27 +308,30 @@
         const pathM = tagHead.match(/\bpath="([^"]+)"/i);
         const organM = tagHead.match(/\borgan="([^"]+)"/i);
         const aiM = tagHead.match(/\bai="([^"]+)"/i);
+        const dbIdM = tagHead.match(/\bid="([^"]+)"/i);
         const lang = langM ? langM[1] : '';
         const skillName = skillM ? skillM[1] : '';
         const pathName = pathM ? pathM[1] : '';
         const organName = organM ? organM[1] : '';
         const aiName = aiM ? aiM[1] : '';
+        const dbId = dbIdM ? dbIdM[1] : '';
         const closed = m[0].toLowerCase().endsWith('</tool>') || m[0].endsWith('/>');
         const pill = document.createElement('span');
         pill.className = 'cu-tool-pill';
         const label = kind === 'web_search' ? 'Web Search'
-          : kind === 'run_code' ? `Run ${lang || 'code'}`
-          : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
-          : kind === 'search_library' ? 'Search Library'
-          : kind === 'immune_check' ? 'Immune System'
-          : kind === 'list_files' ? 'List Files'
-          : kind === 'read_file' ? `Read ${pathName || 'file'}`
-          : kind === 'search_files' ? 'Search Code'
-          : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
-          : kind === 'update_organ' ? `Update ${organName || 'organ'}`
-          : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
-          : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Organs Live'}`
-          : 'Save Memory';
+          : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
+            : kind === 'run_code' ? `Run ${lang || 'code'}`
+            : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
+              : kind === 'search_library' ? 'Search Library'
+                : kind === 'immune_check' ? 'Immune System'
+                  : kind === 'list_files' ? 'List Files'
+                    : kind === 'read_file' ? `Read ${pathName || 'file'}`
+                      : kind === 'search_files' ? 'Search Code'
+                        : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
+                          : kind === 'update_organ' ? `Update ${organName || 'organ'}`
+                            : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
+                              : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Organs Live'}`
+                                : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
         cursor = toolRe.lastIndex;
@@ -366,7 +369,7 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
+      const re = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
       const attr = (attrs, key) => {
         const mm = attrs.match(new RegExp(`\\b${key}="([^"]*)"`, 'i'));
         return mm ? mm[1].trim() : '';
@@ -391,9 +394,12 @@
           sleep: attr(attrs, 'sleep'),
           persistence: attr(attrs, 'persistence'),
           enabled: attr(attrs, 'enabled'),
+          id: attr(attrs, 'id'),
+          fetch: attr(attrs, 'fetch'),
+          intent: attr(attrs, 'intent'),
           payload: payload || (name === 'list_files' ? '.' : ''),
         };
-        if (payload || name === 'list_files' || name === 'save_soul' || name === 'complete_awakening') {
+        if (payload || name === 'list_files' || name === 'save_soul' || name === 'complete_awakening' || (name === 'lookup_db' && item.id)) {
           calls.push(item);
         }
       }
@@ -401,7 +407,7 @@
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError) {
@@ -457,6 +463,38 @@
           return { title: `Web Search failed: "${call.payload}"`, text: String(err.message || err), error: true, needsFollowup: true };
         }
         return { title: 'Web Search unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'lookup_db') {
+        const q = String(call.payload || '').trim();
+        try {
+          if (call.id && String(call.fetch).toLowerCase() !== 'false') {
+            const r = await fetch('http://127.0.0.1:8766/knowledge/fetch', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: call.id, query: q }),
+            });
+            const d = await r.json();
+            if (!d.ok) return { title: `DB Fetch blocked/failed (${call.id})`, text: d.error || 'Error', error: true, needsFollowup: true };
+            return {
+              title: `DB Live: ${call.id} (HTTP ${d.status} · leaf ${String(d.leafHash || '').slice(0, 8)})`,
+              text: `${d.url}\n\n${String(d.snippet || '').slice(0, 3600)}`,
+              error: false, needsFollowup: true,
+            };
+          }
+          const params = new URLSearchParams({ q, limit: '5' });
+          if (call.intent) params.set('intent', call.intent);
+          const r = await fetch(`http://127.0.0.1:8766/knowledge/route?${params.toString()}`);
+          const d = await r.json();
+          if (!d.ok) return { title: `DB Route failed: "${q}"`, text: d.error || 'Integrity error', error: true, needsFollowup: true };
+          const routes = d.routes || [];
+          const text = routes.map((rt, i) => `[${i + 1}] ${rt.name} (\`${rt.id}\`, ${rt.mode}, ${rt.trustTier})\n    ${rt.queryUrl || rt.url}\n    leaf: ${String(rt.leafHash || '').slice(0, 12)}`).join('\n\n') || 'No matching databases.';
+          return {
+            title: `Merkle DB Route: "${q}" (${d.intent} · ${routes.length} DBs)`,
+            text: `Root: ${String(d.globalMerkleRoot || '').slice(0, 16)}…\n\n${text}`,
+            error: false, needsFollowup: true,
+          };
+        } catch (err) {
+          return { title: `DB Lookup failed (bridge offline)`, text: String(err.message || err), error: true, needsFollowup: true };
+        }
       }
       if (call.name === 'list_files') {
         try {
@@ -808,7 +846,7 @@
 
     function ensureActiveChatId() {
       if (!state.activeChatId) state.activeChatId = uid('chat');
-      try { localStorage.setItem(STORAGE.activeChat, state.activeChatId); } catch (_e) {}
+      try { localStorage.setItem(STORAGE.activeChat, state.activeChatId); } catch (_e) { }
       return state.activeChatId;
     }
 
@@ -930,6 +968,53 @@
         renderRichText(ab, `**${tr.title}**\n\`\`\`\n${tr.text.slice(0, 2000)}\n\`\`\``);
         return;
       }
+      if (/^\/blueprint\b/i.test(text)) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const ab = createMessageRow('assistant');
+        try {
+          const r = await fetch('http://127.0.0.1:8766/knowledge/blueprint');
+          const d = await r.json();
+          if (!d.ok) throw new Error(d.error || 'Blueprint invalid');
+          const mdRes = await fetch(d.markdownPath || 'docs/ENGINEERING_KNOWLEDGE_MERKLE.md');
+          if (mdRes.ok) {
+            const mdText = await mdRes.text();
+            hook('openCodeInIde', 'ENGINEERING_KNOWLEDGE_MERKLE.md', mdText, true);
+          }
+          const domLines = (d.domains || []).map((dom) => `- \`${dom.id}\` (${dom.leafCount}) — root \`${String(dom.rootHash || '').slice(0, 12)}…\``).join('\n');
+          renderRichText(ab,
+            `**Engineering Knowledge Merkle Blueprint** · ${d.valid ? 'VERIFIED' : 'INVALID'}\n` +
+            `- **Global Root:** \`${d.globalMerkleRoot}\`\n` +
+            `- **Coverage:** ${d.leafCount} databases · ${d.domainCount} domains · ${d.liveApiCount} live APIs · ${d.offlineFallbackCount} offline fallbacks\n` +
+            `${domLines}\n\nOpened \`ENGINEERING_KNOWLEDGE_MERKLE.md\` in the Code IDE.`
+          );
+        } catch (err) {
+          renderRichText(ab, `**Blueprint unavailable:** ${err.message}. Ensure \`server_bridge.py\` is running.`);
+        }
+        return;
+      }
+      const dbMatch = text.match(/^\/db\s+([\s\S]+)/i);
+      if (dbMatch) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const q = dbMatch[1].trim();
+        const ab = createMessageRow('assistant');
+        try {
+          const r = await fetch(`http://127.0.0.1:8766/knowledge/route?q=${encodeURIComponent(q)}&limit=6`);
+          const d = await r.json();
+          if (!d.ok) throw new Error(d.error || 'Route failed');
+          const lines = (d.routes || []).map((rt, i) =>
+            `${i + 1}. **${rt.name}** (\`${rt.id}\` · \`${rt.mode}\` · \`${rt.trustTier}\`) — ${rt.queryUrl || rt.url} · leaf \`${String(rt.leafHash || '').slice(0, 10)}…\``
+          ).join('\n');
+          renderRichText(ab,
+            `**Merkle DB Route · "${q}"** (intent: \`${d.intent}\` · root \`${String(d.globalMerkleRoot || '').slice(0, 12)}…\`)\n` +
+            (lines || 'No matching databases found.')
+          );
+        } catch (err) {
+          renderRichText(ab, `**DB Route failed:** ${err.message}. Ensure \`server_bridge.py\` is running.`);
+        }
+        return;
+      }
       if (bo && !bo.isAwakened() && !bo.isAwakeningActive()) {
         // Send straight to the REAL live LLM with the Awakening directive — zero hardcoded regex replies!
         bo.beginLiveAwakeningSilent();
@@ -938,7 +1023,7 @@
       if (bo && bo.isAwakeningActive() && typeof bo.parseSoulReply === 'function' && typeof bo.saveSoulDraft === 'function') {
         const parsed = bo.parseSoulReply(text);
         if (parsed && ((parsed.aiName && parsed.aiName !== 'Construct U') || /\b(my name is|i'?m|call me)\b/i.test(text))) {
-          bo.saveSoulDraft(parsed).then(() => hook('renderBodyPanel')).catch(() => {});
+          bo.saveSoulDraft(parsed).then(() => hook('renderBodyPanel')).catch(() => { });
         }
       }
 
@@ -963,8 +1048,8 @@
         const webHits = state.webOnSend
           ? await runWebResearch(text)
           : ((global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function')
-              ? ((await global.ConstructUKnowledge.search(text, 'web')).results || [])
-              : []);
+            ? ((await global.ConstructUKnowledge.search(text, 'web')).results || [])
+            : []);
         if (webHits.length) {
           const summary = webHits.slice(0, 4).map((r) => `- ${r.title} (${r.url}): ${r.snippet}`).join('\n');
           state.contextItems.push({ kind: 'web', label: `Web: ${text.slice(0, 24)}`, content: summary });
@@ -978,9 +1063,9 @@
         : '';
       const userMessageContent = (imageItems.length && state.settings.provider === 'openai')
         ? [
-            { type: 'text', text: text + contextBlock },
-            ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
-          ]
+          { type: 'text', text: text + contextBlock },
+          ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
+        ]
         : (text + contextBlock);
 
       // Persist full vision image dataUrls in IndexedDB, keeping only lightweight refs in localStorage.
@@ -1043,9 +1128,9 @@
       const finalUserText = (dynamicPerTurnContext ? `${dynamicPerTurnContext.trim()}\n\n` : '') + promptToSend + contextBlock;
       const finalUserContent = (imageItems.length && state.settings.provider === 'openai')
         ? [
-            { type: 'text', text: finalUserText },
-            ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
-          ]
+          { type: 'text', text: finalUserText },
+          ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
+        ]
         : finalUserText;
       const rawPriorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
       const priorMsgs = (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.compressHistory === 'function')
@@ -1216,7 +1301,7 @@
       state.messages = [];
       state.contextItems = [];
       state.activeChatId = uid('chat');
-      try { localStorage.removeItem(STORAGE.activeChat); } catch (_e) {}
+      try { localStorage.removeItem(STORAGE.activeChat); } catch (_e) { }
       renderContextChips();
       dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
       dom.emptyState.classList.remove('hidden');
@@ -1229,7 +1314,7 @@
       const c = cm.getChat(chatId);
       if (!c) return false;
       state.activeChatId = c.id;
-      try { localStorage.setItem(STORAGE.activeChat, c.id); } catch (_e) {}
+      try { localStorage.setItem(STORAGE.activeChat, c.id); } catch (_e) { }
       state.messages = (c.messages || []).map((m) => {
         const entry = { role: m.role, content: m.content };
         if (Array.isArray(m.images) && m.images.length) entry.images = m.images.slice();
@@ -1249,7 +1334,7 @@
                 if (state.activeChatId === c.id && recs.length) {
                   renderUserBubble(bubble, m.content, recs);
                 }
-              }).catch(() => {})
+              }).catch(() => { })
             );
           }
         } else {
@@ -1263,7 +1348,7 @@
 
     async function restoreActiveChatOnBoot() {
       let savedId = '';
-      try { savedId = localStorage.getItem(STORAGE.activeChat) || ''; } catch (_e) {}
+      try { savedId = localStorage.getItem(STORAGE.activeChat) || ''; } catch (_e) { }
       const bo = global.ConstructUBodyOrgans;
       if (bo && typeof bo.shouldAutoAwaken === 'function' && bo.shouldAutoAwaken()) {
         return showAwakeningBannerIfNeeded();
@@ -1302,7 +1387,7 @@
           if (st && st.count > 0) {
             updateStatus(` · ${st.count} img (${formatBytes(st.totalBytes)})`);
           }
-        }).catch(() => {});
+        }).catch(() => { });
       }
       memListEl.innerHTML = mems.length ? mems.map((m) => `
         <div class="hist-mem-item" title="${escHtml(m.sourceTitle || '')}">

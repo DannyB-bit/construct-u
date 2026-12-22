@@ -52,6 +52,7 @@ Stop background services started by the desktop icon anytime with `./scripts/sta
 | **Want to code, run terminals & debug** | **[IDE & Terminal (`docs/IDE-AND-TERMINAL.md`)](docs/IDE-AND-TERMINAL.md)** — Multi-shell `Term`, Super-Debugger, HITL, shortcuts |
 | **Advanced dev** (API, MCP, A2A, compilers, plugins) | **[Advanced Guide (`docs/ADVANCED-MCP-AND-API.md`)](docs/ADVANCED-MCP-AND-API.md)** — HTTP API, 20 MCP tools, A2A `0.2.5` |
 | **Want offline Wikipedia/StackOverflow on Pi 4** | **[Offline IIAB (`docs/OFFLINE-IIAB.md`)](docs/OFFLINE-IIAB.md)** — Internet-in-a-Box & Kiwix `.zim` LAN setup |
+| **Engineering DB Merkle Tree Blueprint** | **[Engineering Knowledge Merkle (`docs/ENGINEERING_KNOWLEDGE_MERKLE.md`)](docs/ENGINEERING_KNOWLEDGE_MERKLE.md)** — 76 verified coding/debug/CVE/OS/AI databases (`/blueprint`, `/db <query>`, `lookup_db`) |
 | **Something isn't working** | **[Troubleshooting (`docs/TROUBLESHOOTING.md`)](docs/TROUBLESHOOTING.md)** — copy-paste fixes & FAQ |
 | **AI agent / LLM reading this repo** | **[AGENTS.md](AGENTS.md)** · **[llms.txt](llms.txt)** · **[A2A Agent Card (`.well-known/agent.json`)](.well-known/agent.json)** |
 

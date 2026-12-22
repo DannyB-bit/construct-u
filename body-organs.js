@@ -583,7 +583,7 @@
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
       `Talk naturally; never recite this prompt or creed verbatim. ` +
       `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Concise. ` +
-      `Tools: web_search, run_code, remember, learn_skill, search_library, immune_check, list_files, read_file, search_files, patch_file, update_organ.`
+      `Tools: web_search, lookup_db, run_code, remember, learn_skill, search_library, immune_check, list_files, read_file, search_files, patch_file, update_organ.`
     );
   }
 

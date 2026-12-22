@@ -1,0 +1,2508 @@
+{
+  "schema": "construct-u-engineering-merkle/v1",
+  "title": "Construct U — Software Engineering Knowledge Merkle Tree Blueprint",
+  "merkleAlgorithm": "sha256-binary-odd-duplicate",
+  "globalMerkleRoot": "7461915623970a224587c388baaf32b9abf53f78437203647b4fdf0137826e86",
+  "leafCount": 76,
+  "domainCount": 8,
+  "liveApiCount": 21,
+  "offlineFallbackCount": 5,
+  "allowlistedApiHosts": [
+    "api.duckduckgo.com",
+    "api.github.com",
+    "api.openalex.org",
+    "api.osv.dev",
+    "api.semanticscholar.org",
+    "api.stackexchange.com",
+    "azuresearch-usnc.nuget.org",
+    "crates.io",
+    "developer.mozilla.org",
+    "en.wikipedia.org",
+    "export.arxiv.org",
+    "hn.algolia.com",
+    "huggingface.co",
+    "pypi.org",
+    "registry.npmjs.org",
+    "rubygems.org",
+    "search.maven.org",
+    "services.nvd.nist.gov",
+    "wiki.archlinux.org"
+  ],
+  "groups": [
+    {
+      "id": "code_and_deps",
+      "label": "Code & Dependencies",
+      "domains": [
+        "languages_specs",
+        "package_registries"
+      ],
+      "rootHash": "e601e9fa1a4580ba4cf3b6fe28061b1e2a892c290d8824a05f4350a09ad56f0c"
+    },
+    {
+      "id": "debug_and_security",
+      "label": "Debug & White-Hat Security",
+      "domains": [
+        "debugging_qa",
+        "security_whitehat"
+      ],
+      "rootHash": "da739826a0fdae6ad81e5bf03fb23715e1b444ac3554680602a6092e9b66c972"
+    },
+    {
+      "id": "systems_and_ai",
+      "label": "Systems & AI Research",
+      "domains": [
+        "systems_cloud_os",
+        "ai_ml_inference"
+      ],
+      "rootHash": "4d346c1957ee2ebcacca90d06b7ad04956f0b2beb30a6b5671b114bacead61f3"
+    },
+    {
+      "id": "verify_and_offline",
+      "label": "Verify & Offline Resilience",
+      "domains": [
+        "testing_benchmarks",
+        "offline_local_fallbacks"
+      ],
+      "rootHash": "ab00ba12ba80106294fd09911f5fc96ffa8546edd704f7774f51f82ff8bf64b9"
+    }
+  ],
+  "domains": [
+    {
+      "id": "languages_specs",
+      "label": "Languages & Core Specifications",
+      "leafCount": 16,
+      "rootHash": "7acd437315020db6779a2388b1a2741b09d6b33d5b468a6e2863c6c1def0bacc",
+      "leafIds": [
+        "cppreference",
+        "go-docs",
+        "java-se-docs",
+        "kotlin-docs",
+        "mdn-web",
+        "postgres-docs",
+        "python-docs",
+        "react-docs",
+        "rust-book",
+        "rust-ref",
+        "rust-std",
+        "sqlite-docs",
+        "swift-docs",
+        "typescript-docs",
+        "wasm-spec",
+        "zig-ref"
+      ]
+    },
+    {
+      "id": "package_registries",
+      "label": "Package & Dependency Registries",
+      "leafCount": 10,
+      "rootHash": "8c8625e61318aa134c82fc4361833b176f7b198d0f61f363a99e35c944bd455b",
+      "leafIds": [
+        "conan-center",
+        "crates-io",
+        "docs-rs",
+        "maven-central",
+        "npm-registry",
+        "nuget",
+        "pkg-go-dev",
+        "pypi",
+        "rubygems",
+        "vcpkg"
+      ]
+    },
+    {
+      "id": "debugging_qa",
+      "label": "Debugging, Error Codes & Q&A",
+      "leafCount": 12,
+      "rootHash": "69401462d95bea912b391b8b1ba98bae12238d049226fefad34c38d7444cf10a",
+      "leafIds": [
+        "arch-wiki",
+        "chrome-devtools",
+        "gdb-docs",
+        "github-issues",
+        "github-repos",
+        "hackernews",
+        "lldb-docs",
+        "man7-pages",
+        "rust-error-index",
+        "sanitizers-wiki",
+        "serverfault",
+        "stackoverflow"
+      ]
+    },
+    {
+      "id": "security_whitehat",
+      "label": "White-Hat Security, CVEs & Standards",
+      "leafCount": 9,
+      "rootHash": "6745b090c9042a00ff4b7a025dd8f4a89465d931ffce5b6e34bfd9a8a8208a90",
+      "leafIds": [
+        "cwe-mitre",
+        "ghsa",
+        "mitre-attack-def",
+        "nvd-cve",
+        "osv-dev",
+        "owasp-cheatsheets",
+        "owasp-top10",
+        "rustsec",
+        "sei-cert"
+      ]
+    },
+    {
+      "id": "systems_cloud_os",
+      "label": "OS, Kernel, Networking & Cloud Specs",
+      "leafCount": 9,
+      "rootHash": "0a25f218cb78da50d3455c310565fac33d15f611da7b831c0926a733296511a2",
+      "leafIds": [
+        "android-dev",
+        "apple-dev",
+        "docker-docs",
+        "freebsd-handbook",
+        "k8s-docs",
+        "kernel-docs",
+        "ms-learn",
+        "rfc-editor",
+        "rpi-docs"
+      ]
+    },
+    {
+      "id": "ai_ml_inference",
+      "label": "AI, ML, Inference & Agent Protocols",
+      "leafCount": 10,
+      "rootHash": "2161dd4ce5add459701afbb296d6ba9d81941a6f0f5ae94063888e894236dd30",
+      "leafIds": [
+        "a2a-spec",
+        "arxiv-api",
+        "duckduckgo",
+        "huggingface-api",
+        "jax-docs",
+        "mcp-spec",
+        "openalex",
+        "pytorch-docs",
+        "semantic-scholar",
+        "wikipedia"
+      ]
+    },
+    {
+      "id": "testing_benchmarks",
+      "label": "Verification, Fuzzing & Profiling",
+      "leafCount": 4,
+      "rootHash": "1c3d7cdf51af275d8f268014ecd67e7b53f5e9168dd86686c957478d2c69cb91",
+      "leafIds": [
+        "flamegraph-perf",
+        "googletest",
+        "oss-fuzz",
+        "playwright-docs"
+      ]
+    },
+    {
+      "id": "offline_local_fallbacks",
+      "label": "Offline / Local & Zero-Internet Fallbacks",
+      "leafCount": 6,
+      "rootHash": "bb5c11154ad99f843abc99cbeb723f2f590601464f39fe548ffc01d296f481d0",
+      "leafIds": [
+        "devdocs-io",
+        "iiab-offline",
+        "local-brain-sqlite",
+        "local-lang-rag",
+        "local-rustdoc",
+        "zchain-ledger"
+      ]
+    }
+  ],
+  "leaves": [
+    {
+      "id": "cppreference",
+      "name": "cppreference (C & C++)",
+      "domain": "languages_specs",
+      "url": "https://en.cppreference.com/w/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "c++",
+        "cpp",
+        "c11",
+        "c20",
+        "c23",
+        "raii",
+        "stl",
+        "cmake",
+        "template",
+        "constexpr"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "local-lang-rag",
+        "devdocs-io"
+      ],
+      "notes": "",
+      "leafHash": "46baf33e8f7afe9f00383cdbcafbc3adac0474bb2ba28c3e020ad03ce9d4b3d9"
+    },
+    {
+      "id": "go-docs",
+      "name": "Go Language & Spec",
+      "domain": "languages_specs",
+      "url": "https://go.dev/doc/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "go",
+        "golang",
+        "goroutine",
+        "channel",
+        "context",
+        "race",
+        "mod"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "pkg-go-dev",
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "1ebd6d00e1cdea28850245285f5ad743f78c627654a67566db6f8d476983c2cd"
+    },
+    {
+      "id": "java-se-docs",
+      "name": "Java SE API Docs",
+      "domain": "languages_specs",
+      "url": "https://docs.oracle.com/en/java/javase/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding"
+      ],
+      "keywords": [
+        "java",
+        "jvm",
+        "gradle",
+        "maven",
+        "spring",
+        "javadoc"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "maven-central"
+      ],
+      "notes": "",
+      "leafHash": "20387dcfb4a8103ac31b9adab2332f5903e7ba285271042529c6f474940ac230"
+    },
+    {
+      "id": "kotlin-docs",
+      "name": "Kotlin Documentation",
+      "domain": "languages_specs",
+      "url": "https://kotlinlang.org/docs/home.html",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding"
+      ],
+      "keywords": [
+        "kotlin",
+        "coroutine",
+        "android",
+        "gradle"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "android-dev"
+      ],
+      "notes": "",
+      "leafHash": "0d83fcd4aae5c63d19c4836a8af2a9becf90a6372d8ac63f04895c23cb7db775"
+    },
+    {
+      "id": "mdn-web",
+      "name": "MDN Web Docs (JS/HTML/CSS/API)",
+      "domain": "languages_specs",
+      "url": "https://developer.mozilla.org/en-US/",
+      "apiTemplate": "https://developer.mozilla.org/api/v1/search?q={q}&locale=en-US&size=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "coding",
+        "debugging",
+        "research"
+      ],
+      "keywords": [
+        "javascript",
+        "js",
+        "html",
+        "css",
+        "dom",
+        "fetch",
+        "browser",
+        "web",
+        "cors",
+        "http",
+        "websocket"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "devdocs-io",
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "94d9a344bd34a727d2b39a58b5e4b2cb2daff89cd456c532f16865e73439e401"
+    },
+    {
+      "id": "postgres-docs",
+      "name": "PostgreSQL Documentation",
+      "domain": "languages_specs",
+      "url": "https://www.postgresql.org/docs/current/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "sql",
+        "postgres",
+        "postgresql",
+        "index",
+        "btree",
+        "explain",
+        "acid",
+        "mvcc"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "sqlite-docs"
+      ],
+      "notes": "",
+      "leafHash": "5b538d36006e7de5cdaaeb38aed852fe06cfcf8ffad97665b619230364d00cf6"
+    },
+    {
+      "id": "python-docs",
+      "name": "Python 3 Standard Docs",
+      "domain": "languages_specs",
+      "url": "https://docs.python.org/3/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "python",
+        "py",
+        "asyncio",
+        "typing",
+        "sqlite3",
+        "traceback",
+        "venv"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "devdocs-io",
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "8317aeec9d46ea7e0dd13ac5685d0892e34b2a039f712a0d57e1e1e3081e0e35"
+    },
+    {
+      "id": "react-docs",
+      "name": "React Official Docs",
+      "domain": "languages_specs",
+      "url": "https://react.dev/reference/react",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "react",
+        "jsx",
+        "tsx",
+        "hook",
+        "useeffect",
+        "usestate",
+        "hydration",
+        "component"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "mdn-web"
+      ],
+      "notes": "",
+      "leafHash": "2114553e830cd0addf75a2e4bff07f38ee761a5437505a16c0146d9edebcc9c6"
+    },
+    {
+      "id": "rust-book",
+      "name": "The Rust Programming Language",
+      "domain": "languages_specs",
+      "url": "https://doc.rust-lang.org/book/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "rust",
+        "ownership",
+        "borrow",
+        "lifetime",
+        "cargo",
+        "trait"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "local-rustdoc",
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "d3e020df1fceed68ba9648404d59b74962208cbb40c3e1326e233fbd7ded9ee1"
+    },
+    {
+      "id": "rust-ref",
+      "name": "The Rust Reference",
+      "domain": "languages_specs",
+      "url": "https://doc.rust-lang.org/reference/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "security"
+      ],
+      "keywords": [
+        "rust",
+        "unsafe",
+        "macro",
+        "abi",
+        "ffi",
+        "memory",
+        "ub"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "rust-std"
+      ],
+      "notes": "",
+      "leafHash": "c435d8f9a0af253d0dff0c85867cca606be7cdcce610052afea3b04025be7e1e"
+    },
+    {
+      "id": "rust-std",
+      "name": "Rust Standard Library Docs",
+      "domain": "languages_specs",
+      "url": "https://doc.rust-lang.org/std/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "rust",
+        "std",
+        "vec",
+        "option",
+        "result",
+        "slice",
+        "iter",
+        "async"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "docs-rs",
+        "local-rustdoc"
+      ],
+      "notes": "",
+      "leafHash": "aa88a7664e3f8c4ba2cc5b850535dc3eba5dd2300156650da09a1674d012a0d2"
+    },
+    {
+      "id": "sqlite-docs",
+      "name": "SQLite Docs & FTS5",
+      "domain": "languages_specs",
+      "url": "https://www.sqlite.org/docs.html",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "sqlite",
+        "fts5",
+        "bm25",
+        "wal",
+        "pragma",
+        "sql"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "40cc26be395c1642c7b0ecc2056ad03dc889852bf6f00db541ecafbdb6bdc84d"
+    },
+    {
+      "id": "swift-docs",
+      "name": "Swift Documentation",
+      "domain": "languages_specs",
+      "url": "https://docs.swift.org/swift-book/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding"
+      ],
+      "keywords": [
+        "swift",
+        "swiftui",
+        "ios",
+        "xcode",
+        "actor",
+        "concurrency"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "apple-dev"
+      ],
+      "notes": "",
+      "leafHash": "191488e45da0d441ffa01f6a8b01a015bd6e381055ae8e91843b892517c6c377"
+    },
+    {
+      "id": "typescript-docs",
+      "name": "TypeScript Handbook",
+      "domain": "languages_specs",
+      "url": "https://www.typescriptlang.org/docs/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "typescript",
+        "ts",
+        "tsconfig",
+        "generic",
+        "union",
+        "narrowing",
+        "type"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "mdn-web",
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "cbec648c2a1bcec75b71013df0a5a0ea03dd13a06143869d2658107de13cdf76"
+    },
+    {
+      "id": "wasm-spec",
+      "name": "WebAssembly Specification",
+      "domain": "languages_specs",
+      "url": "https://webassembly.github.io/spec/core/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "wasm",
+        "webassembly",
+        "wasi",
+        "bindgen"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "mdn-web"
+      ],
+      "notes": "",
+      "leafHash": "1131cb10d30cf9912bc4f5604f22264e61b64cf1b202bcc4197beba5e22d16b6"
+    },
+    {
+      "id": "zig-ref",
+      "name": "Zig Language Reference",
+      "domain": "languages_specs",
+      "url": "https://ziglang.org/documentation/master/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding"
+      ],
+      "keywords": [
+        "zig",
+        "comptime",
+        "allocator",
+        "build.zig"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "01cce7b5bf77425c46f6b34f05f816e0d81c3f069abd5d0d98cecf5e1aa3fc86"
+    },
+    {
+      "id": "conan-center",
+      "name": "Conan Center (C/C++)",
+      "domain": "package_registries",
+      "url": "https://conan.io/center",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "deps",
+        "coding"
+      ],
+      "keywords": [
+        "c++",
+        "cpp",
+        "c",
+        "conan",
+        "cmake",
+        "library"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "vcpkg",
+        "cppreference"
+      ],
+      "notes": "",
+      "leafHash": "32342e16783396af2b39a0164b6fcd9f24b50f9bca3395265b23bc1bf4138f74"
+    },
+    {
+      "id": "crates-io",
+      "name": "crates.io Registry API",
+      "domain": "package_registries",
+      "url": "https://crates.io/",
+      "apiTemplate": "https://crates.io/api/v1/crates?q={q}&per_page=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "deps",
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "rust",
+        "crate",
+        "cargo",
+        "cargo.toml",
+        "serde",
+        "tokio",
+        "dependency"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "docs-rs",
+        "rustsec"
+      ],
+      "notes": "Use User-Agent proxy via bridge /proxy/crates",
+      "leafHash": "76357a85dc4d11f836310ed7116ab2fd19a3925b5070d236c5c251ea71fdcfcb"
+    },
+    {
+      "id": "docs-rs",
+      "name": "docs.rs Rust Crate Docs",
+      "domain": "package_registries",
+      "url": "https://docs.rs/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "deps"
+      ],
+      "keywords": [
+        "rust",
+        "crate",
+        "api",
+        "docs.rs"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "crates-io"
+      ],
+      "notes": "",
+      "leafHash": "dfa8f7f70ad7b21db2278863cea9228409f4d1905e5aec337777c52ca06ac2ef"
+    },
+    {
+      "id": "maven-central",
+      "name": "Maven Central Search API",
+      "domain": "package_registries",
+      "url": "https://central.sonatype.com/",
+      "apiTemplate": "https://search.maven.org/solrsearch/select?q={q}&rows=5&wt=json",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "deps",
+        "coding"
+      ],
+      "keywords": [
+        "java",
+        "kotlin",
+        "maven",
+        "gradle",
+        "jar",
+        "pom.xml"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "java-se-docs"
+      ],
+      "notes": "",
+      "leafHash": "87e448bc8fcd21f1643f348adbc56d8b639432fadf735b62915cdb41e82e6d8e"
+    },
+    {
+      "id": "npm-registry",
+      "name": "npm Registry Search API",
+      "domain": "package_registries",
+      "url": "https://www.npmjs.com/",
+      "apiTemplate": "https://registry.npmjs.org/-/v1/search?text={q}&size=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "deps",
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "npm",
+        "node",
+        "javascript",
+        "typescript",
+        "react",
+        "package.json",
+        "dependency"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "osv-dev"
+      ],
+      "notes": "",
+      "leafHash": "2b803b945b6d17f0e0875f879d7b86269af86d54abe49e5daae785b27f645f91"
+    },
+    {
+      "id": "nuget",
+      "name": "NuGet Package Index",
+      "domain": "package_registries",
+      "url": "https://www.nuget.org/",
+      "apiTemplate": "https://azuresearch-usnc.nuget.org/query?q={q}&take=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "deps",
+        "coding"
+      ],
+      "keywords": [
+        "c#",
+        "csharp",
+        "dotnet",
+        ".net",
+        "nuget",
+        "csproj"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "ms-learn"
+      ],
+      "notes": "",
+      "leafHash": "dcb3bbf7ebaff5d5bb15360963413c3a6581d21610f3ed9ac0c0e06c0bc1d32f"
+    },
+    {
+      "id": "pkg-go-dev",
+      "name": "pkg.go.dev Module Index",
+      "domain": "package_registries",
+      "url": "https://pkg.go.dev/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "deps",
+        "coding"
+      ],
+      "keywords": [
+        "go",
+        "golang",
+        "go.mod",
+        "module"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "go-docs"
+      ],
+      "notes": "",
+      "leafHash": "94d58f09ed8a0ad7a8d3f3092ea83951b14644f06628457d09b25cf2bea71f1e"
+    },
+    {
+      "id": "pypi",
+      "name": "PyPI JSON API",
+      "domain": "package_registries",
+      "url": "https://pypi.org/",
+      "apiTemplate": "https://pypi.org/pypi/{q}/json",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "deps",
+        "coding"
+      ],
+      "keywords": [
+        "python",
+        "pip",
+        "pypi",
+        "wheel",
+        "requirements.txt",
+        "pyproject"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "osv-dev"
+      ],
+      "notes": "",
+      "leafHash": "2ed967be35e50bed7ea62ca425455bfe61f50cbe9903d8f4aafa7b0518e6542e"
+    },
+    {
+      "id": "rubygems",
+      "name": "RubyGems API",
+      "domain": "package_registries",
+      "url": "https://rubygems.org/",
+      "apiTemplate": "https://rubygems.org/api/v1/search.json?query={q}",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "deps"
+      ],
+      "keywords": [
+        "ruby",
+        "gem",
+        "rails",
+        "gemfile"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "osv-dev"
+      ],
+      "notes": "",
+      "leafHash": "63f008627d8ef18dd2b451db830a4b83d032db8caec45a404adf64330cdf11a0"
+    },
+    {
+      "id": "vcpkg",
+      "name": "vcpkg Registry (C/C++)",
+      "domain": "package_registries",
+      "url": "https://vcpkg.io/en/packages",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "deps",
+        "coding"
+      ],
+      "keywords": [
+        "c++",
+        "cpp",
+        "vcpkg",
+        "cmake",
+        "windows"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "conan-center"
+      ],
+      "notes": "",
+      "leafHash": "1137a1190955fbb56e66518b31940af101c0ae70424393bb6f3558e1bcf558ad"
+    },
+    {
+      "id": "arch-wiki",
+      "name": "Arch Linux Wiki",
+      "domain": "debugging_qa",
+      "url": "https://wiki.archlinux.org/",
+      "apiTemplate": "https://wiki.archlinux.org/api.php?action=query&list=search&srsearch={q}&format=json",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "debugging",
+        "systems"
+      ],
+      "keywords": [
+        "linux",
+        "systemd",
+        "audio",
+        "gpu",
+        "driver",
+        "network",
+        "ssh",
+        "bluetooth",
+        "kernel"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "man7-pages"
+      ],
+      "notes": "",
+      "leafHash": "9b0ee8ebfbd55f2eff5e36a7d4b9d3dc48f7b7f9d2efa78357c14b2f866c77dc"
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools Docs",
+      "domain": "debugging_qa",
+      "url": "https://developer.chrome.com/docs/devtools/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging",
+        "coding"
+      ],
+      "keywords": [
+        "devtools",
+        "profiler",
+        "network",
+        "dom",
+        "css",
+        "heap",
+        "browser",
+        "frontend"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "mdn-web"
+      ],
+      "notes": "",
+      "leafHash": "379d859bc5393690ad05c0c8656e6e4cfe4f6dbebbb9def803d0a9974b66409a"
+    },
+    {
+      "id": "gdb-docs",
+      "name": "GDB Debugger Manual",
+      "domain": "debugging_qa",
+      "url": "https://sourceware.org/gdb/documentation/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging"
+      ],
+      "keywords": [
+        "gdb",
+        "backtrace",
+        "breakpoint",
+        "segfault",
+        "core",
+        "c",
+        "c++",
+        "debug"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "lldb-docs"
+      ],
+      "notes": "",
+      "leafHash": "80a72d7cb114aec500d4eb203e1956bc2d18e7a260ac6d98906fd0493f57a054"
+    },
+    {
+      "id": "github-issues",
+      "name": "GitHub Issues Search API",
+      "domain": "debugging_qa",
+      "url": "https://github.com/issues",
+      "apiTemplate": "https://api.github.com/search/issues?q={q}&per_page=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "debugging",
+        "research"
+      ],
+      "keywords": [
+        "issue",
+        "bug",
+        "regression",
+        "workaround",
+        "panic",
+        "crash",
+        "error"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "unauth-10rpm",
+      "fallbacks": [
+        "stackoverflow"
+      ],
+      "notes": "",
+      "leafHash": "ccdf01c83063b7c1cfb2e75560188e5c144051e6dad3c9ec25b7f70dcccd2b89"
+    },
+    {
+      "id": "github-repos",
+      "name": "GitHub Repository Search API",
+      "domain": "debugging_qa",
+      "url": "https://github.com/",
+      "apiTemplate": "https://api.github.com/search/repositories?q={q}&sort=stars&per_page=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "coding",
+        "debugging",
+        "research"
+      ],
+      "keywords": [
+        "github",
+        "repo",
+        "library",
+        "example",
+        "implementation",
+        "open source"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "unauth-10rpm",
+      "fallbacks": [
+        "stackoverflow"
+      ],
+      "notes": "",
+      "leafHash": "b89410a7966ed78fa45f4437e12fccebe6af06216708f63136fdc5411b98bb0c"
+    },
+    {
+      "id": "hackernews",
+      "name": "Hacker News (Algolia API)",
+      "domain": "debugging_qa",
+      "url": "https://news.ycombinator.com/",
+      "apiTemplate": "https://hn.algolia.com/api/v1/search?query={q}&hitsPerPage=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research",
+        "debugging"
+      ],
+      "keywords": [
+        "benchmark",
+        "postmortem",
+        "news",
+        "release",
+        "discussion",
+        "architecture",
+        "performance"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "duckduckgo"
+      ],
+      "notes": "",
+      "leafHash": "465487f0aca56248e6a86f78b498531492fd52b58ce02e75c34b4eaf7e8fed8a"
+    },
+    {
+      "id": "lldb-docs",
+      "name": "LLDB Debugger Manual",
+      "domain": "debugging_qa",
+      "url": "https://lldb.llvm.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging"
+      ],
+      "keywords": [
+        "lldb",
+        "macos",
+        "xcode",
+        "swift",
+        "c++",
+        "rust",
+        "debug",
+        "backtrace"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "gdb-docs"
+      ],
+      "notes": "",
+      "leafHash": "364c1cb59116876e36da55d426d2fbb441e9aa25eb4e5adfcf51cc601560fffc"
+    },
+    {
+      "id": "man7-pages",
+      "name": "Linux man-pages (man7.org)",
+      "domain": "debugging_qa",
+      "url": "https://man7.org/linux/man-pages/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging",
+        "coding",
+        "systems"
+      ],
+      "keywords": [
+        "syscall",
+        "posix",
+        "mmap",
+        "pread",
+        "epoll",
+        "pthread",
+        "errno",
+        "signal",
+        "c",
+        "linux"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "local-man",
+        "kernel-docs"
+      ],
+      "notes": "",
+      "leafHash": "7f312f844b60a93495232a7110cc8bcfb0bf93a19215bdbc30a3d741bb3437e0"
+    },
+    {
+      "id": "rust-error-index",
+      "name": "Rust Compiler Error Index",
+      "domain": "debugging_qa",
+      "url": "https://doc.rust-lang.org/error_codes/error-index.html",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging",
+        "coding"
+      ],
+      "keywords": [
+        "e0308",
+        "e0382",
+        "e0502",
+        "e0433",
+        "e0277",
+        "rustc",
+        "borrow",
+        "mismatched",
+        "rust"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "rust-book",
+        "stackoverflow"
+      ],
+      "notes": "",
+      "leafHash": "f78373d776fcd04d5b055934c00b72aa3ebb5ed293b89268a5a6637fe29622ce"
+    },
+    {
+      "id": "sanitizers-wiki",
+      "name": "ASan / UBSan / TSan Docs",
+      "domain": "debugging_qa",
+      "url": "https://clang.llvm.org/docs/AddressSanitizer.html",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging",
+        "security"
+      ],
+      "keywords": [
+        "asan",
+        "ubsan",
+        "tsan",
+        "sanitizer",
+        "leak",
+        "overflow",
+        "use-after-free",
+        "race",
+        "c++",
+        "c"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "cppreference"
+      ],
+      "notes": "",
+      "leafHash": "3912fdb5c007f4d0e8e1f3555a3c811652ac47905a9184485e43d0bc253dac33"
+    },
+    {
+      "id": "serverfault",
+      "name": "Server Fault (Infra Q&A API)",
+      "domain": "debugging_qa",
+      "url": "https://serverfault.com/",
+      "apiTemplate": "https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=serverfault&q={q}&pagesize=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "debugging",
+        "systems"
+      ],
+      "keywords": [
+        "nginx",
+        "dns",
+        "tls",
+        "ssl",
+        "firewall",
+        "iptables",
+        "docker",
+        "systemd",
+        "port",
+        "proxy"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "stackoverflow"
+      ],
+      "notes": "",
+      "leafHash": "3a841c70795754f1df27964f5dfe11ffe018f95d123912de723dd8d9f21f8fee"
+    },
+    {
+      "id": "stackoverflow",
+      "name": "Stack Overflow (StackExchange API)",
+      "domain": "debugging_qa",
+      "url": "https://stackoverflow.com/",
+      "apiTemplate": "https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&q={q}&pagesize=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "debugging",
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "error",
+        "bug",
+        "exception",
+        "crash",
+        "fix",
+        "how",
+        "why",
+        "stacktrace",
+        "undefined",
+        "segfault"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "github-repos",
+        "duckduckgo"
+      ],
+      "notes": "",
+      "leafHash": "cd6ec4dcfb00d02fd1cb20f9a32bbe30b03c1b3f36fb72a693e9072a31ee3799"
+    },
+    {
+      "id": "cwe-mitre",
+      "name": "MITRE CWE Weakness Catalog",
+      "domain": "security_whitehat",
+      "url": "https://cwe.mitre.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "coding"
+      ],
+      "keywords": [
+        "cwe",
+        "xss",
+        "sqli",
+        "ssrf",
+        "csrf",
+        "injection",
+        "buffer",
+        "overflow",
+        "weakness"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "owasp-cheatsheets"
+      ],
+      "notes": "",
+      "leafHash": "60beb64ec53277b8194164c69e1bfa5a216a930dae7f2c7f4d7ae65d3401bae7"
+    },
+    {
+      "id": "ghsa",
+      "name": "GitHub Security Advisories",
+      "domain": "security_whitehat",
+      "url": "https://github.com/advisories",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "deps"
+      ],
+      "keywords": [
+        "ghsa",
+        "advisory",
+        "cve",
+        "dependabot",
+        "security",
+        "npm",
+        "pip",
+        "cargo"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "osv-dev",
+        "nvd-cve"
+      ],
+      "notes": "",
+      "leafHash": "c852c3bb13c393aa7d72e5ed00984917e4af0999bba64e1b6b5cb42c931ebf90"
+    },
+    {
+      "id": "mitre-attack-def",
+      "name": "MITRE ATT&CK (Defensive)",
+      "domain": "security_whitehat",
+      "url": "https://attack.mitre.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "research"
+      ],
+      "keywords": [
+        "threat-model",
+        "detection",
+        "hardening",
+        "defense",
+        "white-hat",
+        "incident"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "owasp-cheatsheets"
+      ],
+      "notes": "",
+      "leafHash": "d07fa07c61d164b95b6e22d2dc6bf3bb3fa5b84fb745fa72521981091b812e39"
+    },
+    {
+      "id": "nvd-cve",
+      "name": "NIST NVD CVE 2.0 API",
+      "domain": "security_whitehat",
+      "url": "https://nvd.nist.gov/",
+      "apiTemplate": "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch={q}&resultsPerPage=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "security",
+        "research"
+      ],
+      "keywords": [
+        "cve",
+        "cvss",
+        "nist",
+        "nvd",
+        "vulnerability",
+        "exploit",
+        "patch",
+        "security"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "unauth-5req-30s",
+      "fallbacks": [
+        "osv-dev",
+        "ghsa"
+      ],
+      "notes": "",
+      "leafHash": "c410201f5e4f7691e24f079a7552ca90549552cd3e28545a9f9823f77cd0ecff"
+    },
+    {
+      "id": "osv-dev",
+      "name": "OSV Vulnerability DB API",
+      "domain": "security_whitehat",
+      "url": "https://osv.dev/",
+      "apiTemplate": "https://api.osv.dev/v1/query",
+      "method": "POST",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "security",
+        "deps",
+        "debugging"
+      ],
+      "keywords": [
+        "cve",
+        "vulnerability",
+        "osv",
+        "advisory",
+        "audit",
+        "security",
+        "patch",
+        "supply-chain"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "nvd-cve",
+        "rustsec"
+      ],
+      "notes": "Matches Construct U local osv-scanner",
+      "leafHash": "7189386bedd7205edb4ff92eb202be29f4bebdc1e08103f9a371669c46d9d0a0"
+    },
+    {
+      "id": "owasp-cheatsheets",
+      "name": "OWASP Cheat Sheet Series",
+      "domain": "security_whitehat",
+      "url": "https://cheatsheetseries.owasp.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "coding"
+      ],
+      "keywords": [
+        "owasp",
+        "auth",
+        "jwt",
+        "oauth",
+        "csp",
+        "cors",
+        "xss",
+        "sql",
+        "csrf",
+        "ssrf",
+        "harden",
+        "password",
+        "secret"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "owasp-top10"
+      ],
+      "notes": "",
+      "leafHash": "7a96f04aac6d397a3e830a50def0ea640e38f9c8783d5b298145ab41cef4cfb2"
+    },
+    {
+      "id": "owasp-top10",
+      "name": "OWASP Top Ten",
+      "domain": "security_whitehat",
+      "url": "https://owasp.org/www-project-top-ten/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security"
+      ],
+      "keywords": [
+        "owasp",
+        "top10",
+        "security",
+        "audit",
+        "threat"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "owasp-cheatsheets"
+      ],
+      "notes": "",
+      "leafHash": "ae55a83859af8e2874d163cbda302f22a37f984702fb5db33b9512d174e5aaac"
+    },
+    {
+      "id": "rustsec",
+      "name": "RustSec Advisory Database",
+      "domain": "security_whitehat",
+      "url": "https://rustsec.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "deps"
+      ],
+      "keywords": [
+        "rust",
+        "rustsec",
+        "cargo-audit",
+        "advisory",
+        "cve",
+        "unsound"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "osv-dev"
+      ],
+      "notes": "",
+      "leafHash": "b2554cad17d968473781dac419952f836b60a951ba070d229eda0689537e3a89"
+    },
+    {
+      "id": "sei-cert",
+      "name": "SEI CERT Secure Coding",
+      "domain": "security_whitehat",
+      "url": "https://wiki.sei.cmu.edu/confluence/display/seccode",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "coding"
+      ],
+      "keywords": [
+        "cert",
+        "c",
+        "c++",
+        "java",
+        "secure",
+        "ub",
+        "overflow",
+        "static-analysis"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "cwe-mitre"
+      ],
+      "notes": "",
+      "leafHash": "bf4fdda351e61f9acb1523188f0a26ca0fbeff39bb3b1651ddd8a77785e5e543"
+    },
+    {
+      "id": "android-dev",
+      "name": "Android Developers",
+      "domain": "systems_cloud_os",
+      "url": "https://developer.android.com/docs",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "coding"
+      ],
+      "keywords": [
+        "android",
+        "ndk",
+        "jni",
+        "apk",
+        "termux",
+        "kotlin",
+        "jetpack"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "kotlin-docs"
+      ],
+      "notes": "",
+      "leafHash": "385246eed6d64869f866fa59d69d654f98a983e1b043bc4746d2d43fbb0468e0"
+    },
+    {
+      "id": "apple-dev",
+      "name": "Apple Developer Docs",
+      "domain": "systems_cloud_os",
+      "url": "https://developer.apple.com/documentation/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "coding"
+      ],
+      "keywords": [
+        "macos",
+        "ios",
+        "metal",
+        "swift",
+        "coreaudio",
+        "darwin",
+        "xcode",
+        "launchd"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "swift-docs"
+      ],
+      "notes": "",
+      "leafHash": "79bedc7ef67d7553b887f43e0e294073824ae96ff8b4be1e5ce4090e315a68c8"
+    },
+    {
+      "id": "docker-docs",
+      "name": "Docker Documentation",
+      "domain": "systems_cloud_os",
+      "url": "https://docs.docker.com/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "debugging"
+      ],
+      "keywords": [
+        "docker",
+        "dockerfile",
+        "container",
+        "compose",
+        "volume",
+        "image"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "k8s-docs"
+      ],
+      "notes": "",
+      "leafHash": "66bf1908c9fe2c3deb80c75f166709cc3677da6776a81a1ecd467866d4c15df3"
+    },
+    {
+      "id": "freebsd-handbook",
+      "name": "FreeBSD Handbook",
+      "domain": "systems_cloud_os",
+      "url": "https://docs.freebsd.org/en/books/handbook/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems"
+      ],
+      "keywords": [
+        "freebsd",
+        "bsd",
+        "zfs",
+        "jail",
+        "dtrace"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "man7-pages"
+      ],
+      "notes": "",
+      "leafHash": "461b2c0f98b5e0af5ad2e1fcd670a6a8966f1fb6814173496d3d197d90de79e0"
+    },
+    {
+      "id": "k8s-docs",
+      "name": "Kubernetes Documentation",
+      "domain": "systems_cloud_os",
+      "url": "https://kubernetes.io/docs/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "debugging"
+      ],
+      "keywords": [
+        "kubernetes",
+        "k8s",
+        "pod",
+        "helm",
+        "ingress",
+        "deployment",
+        "service"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "docker-docs"
+      ],
+      "notes": "",
+      "leafHash": "539a30dc196edd3b265a2e873d04fd7cb83d51e952173f7bebadaf74b98e3baf"
+    },
+    {
+      "id": "kernel-docs",
+      "name": "Linux Kernel Documentation",
+      "domain": "systems_cloud_os",
+      "url": "https://docs.kernel.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "debugging"
+      ],
+      "keywords": [
+        "kernel",
+        "linux",
+        "driver",
+        "spi",
+        "gpio",
+        "io_uring",
+        "ebpf",
+        "vm",
+        "pagecache"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "man7-pages"
+      ],
+      "notes": "",
+      "leafHash": "2ca21068eb2048a7cea81485898593f9d945b9dc8504249926ac50ff4119252a"
+    },
+    {
+      "id": "ms-learn",
+      "name": "Microsoft Learn (.NET/Win32)",
+      "domain": "systems_cloud_os",
+      "url": "https://learn.microsoft.com/en-us/docs/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "coding"
+      ],
+      "keywords": [
+        "windows",
+        "powershell",
+        "win32",
+        "wsl",
+        "winget",
+        "dotnet",
+        "c#"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "nuget"
+      ],
+      "notes": "",
+      "leafHash": "94e2793281cdbd2d1e05f83fe7cf9ae2eec7525e82f9d09a4acb0d1e1453504b"
+    },
+    {
+      "id": "rfc-editor",
+      "name": "IETF RFC Editor",
+      "domain": "systems_cloud_os",
+      "url": "https://www.rfc-editor.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "rfc",
+        "http",
+        "tls",
+        "tcp",
+        "udp",
+        "websocket",
+        "json",
+        "oauth",
+        "dns",
+        "smtp",
+        "quic"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "mdn-web"
+      ],
+      "notes": "",
+      "leafHash": "52af36da5748d9c1286e80ef4544ccb7d5cc3e33e0ddd6c02a0eefbb0316669d"
+    },
+    {
+      "id": "rpi-docs",
+      "name": "Raspberry Pi Documentation",
+      "domain": "systems_cloud_os",
+      "url": "https://www.raspberrypi.com/documentation/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "systems",
+        "coding"
+      ],
+      "keywords": [
+        "raspberry",
+        "pi",
+        "arm64",
+        "neon",
+        "gpio",
+        "spi",
+        "i2c",
+        "lora",
+        "edge"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "kernel-docs"
+      ],
+      "notes": "",
+      "leafHash": "cc635c660c48fb16a36a39d46735c1bbf0930e05aecf26387be50fe0ef2c38a5"
+    },
+    {
+      "id": "a2a-spec",
+      "name": "Agent2Agent (A2A) Protocol Spec",
+      "domain": "ai_ml_inference",
+      "url": "https://a2a-protocol.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "a2a",
+        "agent.json",
+        "agent-card",
+        "multi-agent",
+        "protocol"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "mcp-spec"
+      ],
+      "notes": "",
+      "leafHash": "415078f99500a1518f8357b0361ea55d0abe1dbd4135c184576db60155b1106d"
+    },
+    {
+      "id": "arxiv-api",
+      "name": "arXiv Preprint API",
+      "domain": "ai_ml_inference",
+      "url": "https://arxiv.org/",
+      "apiTemplate": "https://export.arxiv.org/api/query?search_query=all:{q}&max_results=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research"
+      ],
+      "keywords": [
+        "arxiv",
+        "paper",
+        "quantization",
+        "moe",
+        "transformer",
+        "attention",
+        "speculative",
+        "kv",
+        "deltanet",
+        "math"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "openalex",
+        "semantic-scholar"
+      ],
+      "notes": "",
+      "leafHash": "4af6a002317c31cf36d7f45cb349a7b9b5c5d3f57b403be5208a36e536d26ffd"
+    },
+    {
+      "id": "duckduckgo",
+      "name": "DuckDuckGo Instant Answer API",
+      "domain": "ai_ml_inference",
+      "url": "https://duckduckgo.com/",
+      "apiTemplate": "https://api.duckduckgo.com/?q={q}&format=json&no_html=1&skip_disambig=1",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research",
+        "debugging"
+      ],
+      "keywords": [
+        "search",
+        "web",
+        "lookup",
+        "latest",
+        "instant"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "wikipedia"
+      ],
+      "notes": "",
+      "leafHash": "7a024159dac17372d079d4aee8fc616a9372ec4fb2a1c41a40e954e8396a9c4b"
+    },
+    {
+      "id": "huggingface-api",
+      "name": "Hugging Face Hub API",
+      "domain": "ai_ml_inference",
+      "url": "https://huggingface.co/",
+      "apiTemplate": "https://huggingface.co/api/models?search={q}&limit=5&sort=downloads&direction=-1",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research",
+        "coding",
+        "deps"
+      ],
+      "keywords": [
+        "huggingface",
+        "hf",
+        "model",
+        "weights",
+        "safetensors",
+        "quant",
+        "gguf",
+        "qwen",
+        "gemma",
+        "llm"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "arxiv-api"
+      ],
+      "notes": "",
+      "leafHash": "1f98d8277f16767f8d6da505011ec72415cd90b313fc49548b0c7d3d2e83680d"
+    },
+    {
+      "id": "jax-docs",
+      "name": "JAX & Flax Documentation",
+      "domain": "ai_ml_inference",
+      "url": "https://jax.readthedocs.io/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "jax",
+        "flax",
+        "xla",
+        "tpu",
+        "jit",
+        "vmap",
+        "grad"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "pytorch-docs"
+      ],
+      "notes": "",
+      "leafHash": "9167c248ab94b7a984760eb26464c77a5ee44164ef026566806de9709694165e"
+    },
+    {
+      "id": "mcp-spec",
+      "name": "Model Context Protocol (MCP) Spec",
+      "domain": "ai_ml_inference",
+      "url": "https://modelcontextprotocol.io/docs/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "mcp",
+        "json-rpc",
+        "tool",
+        "stdio",
+        "websocket",
+        "agent"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "a2a-spec"
+      ],
+      "notes": "",
+      "leafHash": "7323249dc523bdcb1acc292b89ec488fafc4c45b086d9b7f81a652fb94637e99"
+    },
+    {
+      "id": "openalex",
+      "name": "OpenAlex Scholarly Graph API",
+      "domain": "ai_ml_inference",
+      "url": "https://openalex.org/",
+      "apiTemplate": "https://api.openalex.org/works?search={q}&per-page=5",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research"
+      ],
+      "keywords": [
+        "paper",
+        "citation",
+        "doi",
+        "academic",
+        "journal",
+        "study",
+        "algorithm"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "arxiv-api",
+        "wikipedia"
+      ],
+      "notes": "",
+      "leafHash": "71f5e30a7e34bdd86009907cf2b39474b77ac5aae2c24197857b91cca895e6af"
+    },
+    {
+      "id": "pytorch-docs",
+      "name": "PyTorch Documentation",
+      "domain": "ai_ml_inference",
+      "url": "https://pytorch.org/docs/stable/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "research"
+      ],
+      "keywords": [
+        "pytorch",
+        "torch",
+        "tensor",
+        "autograd",
+        "cuda",
+        "bf16",
+        "fp16"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "huggingface-api"
+      ],
+      "notes": "",
+      "leafHash": "b5c8150a004e80edc0131633e0a950341abd2dfb69bde4337eb0438da4ead5d7"
+    },
+    {
+      "id": "semantic-scholar",
+      "name": "Semantic Scholar API",
+      "domain": "ai_ml_inference",
+      "url": "https://www.semanticscholar.org/",
+      "apiTemplate": "https://api.semanticscholar.org/graph/v1/paper/search?query={q}&limit=5&fields=title,year,citationCount,url",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research"
+      ],
+      "keywords": [
+        "paper",
+        "survey",
+        "citation",
+        "benchmark",
+        "ml",
+        "ai"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "shared-public",
+      "fallbacks": [
+        "openalex",
+        "arxiv-api"
+      ],
+      "notes": "",
+      "leafHash": "5cfd475a5dfb9fcddad2d812763ae0f4619b295bed152db7299a2d680cec6f28"
+    },
+    {
+      "id": "wikipedia",
+      "name": "Wikipedia Search API",
+      "domain": "ai_ml_inference",
+      "url": "https://en.wikipedia.org/",
+      "apiTemplate": "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={q}&srlimit=5&format=json&origin=*",
+      "method": "GET",
+      "auth": "none",
+      "mode": "live-api",
+      "useFor": [
+        "research"
+      ],
+      "keywords": [
+        "what",
+        "definition",
+        "history",
+        "theorem",
+        "algorithm",
+        "math",
+        "physics",
+        "overview"
+      ],
+      "trustTier": "T2-community",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "duckduckgo",
+        "iiab-offline"
+      ],
+      "notes": "",
+      "leafHash": "5c3ef3c66f3dbb578dc2b76b2a5709e47429396db8406a9a97e6e16aca0b859e"
+    },
+    {
+      "id": "flamegraph-perf",
+      "name": "Linux perf & FlameGraph Guide",
+      "domain": "testing_benchmarks",
+      "url": "https://www.brendangregg.com/flamegraphs.html",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "debugging",
+        "systems"
+      ],
+      "keywords": [
+        "perf",
+        "profile",
+        "latency",
+        "cpu",
+        "flamegraph",
+        "benchmark",
+        "cache"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "kernel-docs"
+      ],
+      "notes": "",
+      "leafHash": "97fe19360856764080e4c70ab685cca487af35c2ece83320fa5f709489b75b7b"
+    },
+    {
+      "id": "googletest",
+      "name": "GoogleTest C++ Framework",
+      "domain": "testing_benchmarks",
+      "url": "https://google.github.io/googletest/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "gtest",
+        "googletest",
+        "unit-test",
+        "c++",
+        "ctest"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "cppreference"
+      ],
+      "notes": "",
+      "leafHash": "86cc72099eee6366bb40d88685db71d45cc7f11ea6ae4a621ddd2902d1937f29"
+    },
+    {
+      "id": "oss-fuzz",
+      "name": "OSS-Fuzz & Fuzzing Docs",
+      "domain": "testing_benchmarks",
+      "url": "https://google.github.io/oss-fuzz/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "security",
+        "debugging"
+      ],
+      "keywords": [
+        "fuzz",
+        "libfuzzer",
+        "cargo-fuzz",
+        "oss-fuzz",
+        "crash",
+        "security"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "sanitizers-wiki"
+      ],
+      "notes": "",
+      "leafHash": "3aff00c268a46c2e17fc58a2b44739e105cbb5b4f98cca8064067c9a1ed66105"
+    },
+    {
+      "id": "playwright-docs",
+      "name": "Playwright E2E Docs",
+      "domain": "testing_benchmarks",
+      "url": "https://playwright.dev/docs/intro",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "playwright",
+        "e2e",
+        "browser",
+        "headless",
+        "test",
+        "screenshot"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "chrome-devtools"
+      ],
+      "notes": "",
+      "leafHash": "85809cff1e80a3658aa944ac17ec3641ecf584e9c83ed2c3a52ca28b7201795e"
+    },
+    {
+      "id": "devdocs-io",
+      "name": "DevDocs Unified Docs (Offline PWA)",
+      "domain": "offline_local_fallbacks",
+      "url": "https://devdocs.io/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "offline",
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "devdocs",
+        "offline",
+        "cheatsheet",
+        "docs",
+        "reference"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [],
+      "notes": "",
+      "leafHash": "47b9c4926697b0fb3de3e8b84c5aa5b687959b733d9f1a268c806e77065043c8"
+    },
+    {
+      "id": "iiab-offline",
+      "name": "IIAB / Kiwix Offline ZIM Catalog",
+      "domain": "offline_local_fallbacks",
+      "url": "http://127.0.0.1:8766/iiab/search",
+      "apiTemplate": "http://127.0.0.1:8766/iiab/search?q={q}&limit=5",
+      "method": "GET",
+      "auth": "local",
+      "mode": "offline-local",
+      "useFor": [
+        "offline",
+        "research",
+        "debugging"
+      ],
+      "keywords": [
+        "offline",
+        "kiwix",
+        "iiab",
+        "zim",
+        "wikipedia",
+        "stackoverflow",
+        "no-internet"
+      ],
+      "trustTier": "T3-local",
+      "ratePolicy": "public-polite",
+      "fallbacks": [],
+      "notes": "",
+      "leafHash": "b1856b6ce4de81078602b5f1ec4798fc3e6f073e25ebaf879d795d0a623d1bf5"
+    },
+    {
+      "id": "local-brain-sqlite",
+      "name": "Construct U Brain SQLite FTS5 + H64",
+      "domain": "offline_local_fallbacks",
+      "url": "http://127.0.0.1:8766/brain/search",
+      "apiTemplate": "http://127.0.0.1:8766/brain/search?q={q}&limit=5",
+      "method": "GET",
+      "auth": "local",
+      "mode": "offline-local",
+      "useFor": [
+        "offline",
+        "research",
+        "coding"
+      ],
+      "keywords": [
+        "memory",
+        "book",
+        "library",
+        "notes",
+        "past",
+        "history",
+        "skill"
+      ],
+      "trustTier": "T3-local",
+      "ratePolicy": "public-polite",
+      "fallbacks": [],
+      "notes": "",
+      "leafHash": "0b35643e972d15a4499a84b8a007930a5384fc47ce33c1259c6c6f40269835b9"
+    },
+    {
+      "id": "local-lang-rag",
+      "name": "Construct U 81-Language Local RAG",
+      "domain": "offline_local_fallbacks",
+      "url": "local://lang-rag.js",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "local",
+      "mode": "offline-local",
+      "useFor": [
+        "offline",
+        "coding",
+        "debugging"
+      ],
+      "keywords": [
+        "offline",
+        "local",
+        "rag",
+        "idiom",
+        "rust",
+        "cpp",
+        "js",
+        "python",
+        "go"
+      ],
+      "trustTier": "T3-local",
+      "ratePolicy": "public-polite",
+      "fallbacks": [],
+      "notes": "",
+      "leafHash": "bfb2f87ffbed87e22c6676435e16f8603a82ebd62ad5ea834e6ab6620b3fb8f0"
+    },
+    {
+      "id": "local-rustdoc",
+      "name": "Local rustup doc (Offline)",
+      "domain": "offline_local_fallbacks",
+      "url": "local://rustup-doc",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "local",
+      "mode": "offline-local",
+      "useFor": [
+        "offline",
+        "coding"
+      ],
+      "keywords": [
+        "offline",
+        "rust",
+        "rustdoc",
+        "std"
+      ],
+      "trustTier": "T3-local",
+      "ratePolicy": "public-polite",
+      "fallbacks": [],
+      "notes": "",
+      "leafHash": "7594dea1ebaa3133dc6a29617bc733c6151d1b2a8320e06c1f8a2e03950d2581"
+    },
+    {
+      "id": "zchain-ledger",
+      "name": "Construct U ZChain Verified Ledger",
+      "domain": "offline_local_fallbacks",
+      "url": "http://127.0.0.1:8766/immune/audit",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "local",
+      "mode": "offline-local",
+      "useFor": [
+        "offline",
+        "security"
+      ],
+      "keywords": [
+        "zchain",
+        "merkle",
+        "audit",
+        "tamper",
+        "proof",
+        "integrity"
+      ],
+      "trustTier": "T3-local",
+      "ratePolicy": "public-polite",
+      "fallbacks": [],
+      "notes": "",
+      "leafHash": "0c0cddb60513fb34d71032586de1a61b573025fb7376539d587de93971792f9a"
+    }
+  ],
+  "updatedAt": "2026-12-22T19:15:08Z"
+}

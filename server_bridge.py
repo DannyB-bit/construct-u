@@ -27,6 +27,15 @@ from toolchain_installer import get_catalog as get_toolchain_catalog, install_to
 from updater import check_all as check_updates, apply_update
 from body_engine import BodyStore, ImmuneSystemBackend
 from brain_runtime import BrainDatabase, HeartbeatDaemon, WorkspaceSandbox, resurrect_feq_daemon
+from knowledge_merkle import (
+    BLUEPRINT_JSON as KNOWLEDGE_BP_JSON,
+    BLUEPRINT_MD as KNOWLEDGE_BP_MD,
+    allowlisted_fetch as knowledge_allowlisted_fetch,
+    get_inclusion_proof as knowledge_inclusion_proof,
+    load_blueprint as load_knowledge_blueprint,
+    route_query as knowledge_route_query,
+    verify_blueprint as verify_knowledge_blueprint,
+)
 
 HOST = "127.0.0.1"
 PORT = 8766
@@ -37,6 +46,54 @@ IMMUNE = ImmuneSystemBackend(BODY_STORE)
 BRAIN_DB = BrainDatabase(BODY_STORE.root / "brain.sqlite")
 WORKSPACE = WorkspaceSandbox(BODY_STORE, Path(__file__).resolve().parent)
 HEARTBEAT_DAEMON = HeartbeatDaemon(BODY_STORE, IMMUNE, WORKSPACE)
+
+
+def _load_verified_blueprint() -> tuple[dict | None, dict]:
+    try:
+        if not KNOWLEDGE_BP_JSON.is_file():
+            return None, {"valid": False, "error": f"Missing {KNOWLEDGE_BP_JSON.name}"}
+        bp = load_knowledge_blueprint(KNOWLEDGE_BP_JSON)
+        ver = verify_knowledge_blueprint(bp)
+        return bp, ver
+    except Exception as exc:
+        return None, {"valid": False, "error": str(exc)}
+
+
+def _anchor_knowledge_blueprint() -> dict:
+    bp, ver = _load_verified_blueprint()
+    if not bp or not ver.get("valid"):
+        return {"anchored": False, "error": ver.get("error")}
+    root_hash = ver["globalMerkleRoot"]
+    try:
+        nodes = BODY_STORE.zchain.load_nodes()
+        def _payload_root(node: dict) -> str:
+            p = node.get("payload")
+            if isinstance(p, str):
+                try:
+                    p = json.loads(p)
+                except ValueError:
+                    return ""
+            return p.get("globalMerkleRoot", "") if isinstance(p, dict) else ""
+
+        already = any(
+            n.get("kind") == "knowledge_anchor" and _payload_root(n) == root_hash
+            for n in nodes
+        )
+        if not already:
+            BODY_STORE.zchain.append(
+                "knowledge_anchor",
+                {
+                    "globalMerkleRoot": root_hash,
+                    "leafCount": bp.get("leafCount"),
+                    "domainCount": bp.get("domainCount"),
+                    "file": KNOWLEDGE_BP_JSON.name,
+                },
+                [12, 1, 2, 1, 5, 1],
+            )
+            return {"anchored": True, "newlyAdded": True, "globalMerkleRoot": root_hash}
+        return {"anchored": True, "newlyAdded": False, "globalMerkleRoot": root_hash}
+    except Exception as exc:
+        return {"anchored": False, "error": str(exc)}
 
 
 def _augment_path() -> None:
@@ -846,6 +903,52 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path == "/workspace/git_diff":
             self._send(200, WORKSPACE.git_diff())
             return
+        if parsed.path == "/knowledge/blueprint":
+            bp, ver = _load_verified_blueprint()
+            if not bp:
+                self._send(404, {"ok": False, "valid": False, "error": ver.get("error")})
+                return
+            self._send(200, {
+                "ok": bool(ver.get("valid")),
+                "valid": bool(ver.get("valid")),
+                "error": ver.get("error"),
+                "schema": bp.get("schema"),
+                "globalMerkleRoot": bp.get("globalMerkleRoot"),
+                "leafCount": bp.get("leafCount"),
+                "domainCount": bp.get("domainCount"),
+                "liveApiCount": bp.get("liveApiCount"),
+                "offlineFallbackCount": bp.get("offlineFallbackCount"),
+                "groups": bp.get("groups", []),
+                "domains": bp.get("domains", []),
+                "allowlistedApiHosts": bp.get("allowlistedApiHosts", []),
+                "markdownPath": f"docs/{KNOWLEDGE_BP_MD.name}",
+                "updatedAt": bp.get("updatedAt"),
+            })
+            return
+        if parsed.path == "/knowledge/route":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            intent = qs.get("intent", [""])[0] or None
+            try:
+                lim = max(1, min(12, int(qs.get("limit", ["6"])[0] or "6")))
+            except ValueError:
+                lim = 6
+            bp, ver = _load_verified_blueprint()
+            if not bp or not ver.get("valid"):
+                self._send(409, {"ok": False, "valid": False, "error": f"Blueprint integrity failed: {ver.get('error')}"})
+                return
+            self._send(200, knowledge_route_query(bp, q, intent=intent, limit=lim))
+            return
+        if parsed.path == "/knowledge/proof":
+            qs = parse_qs(parsed.query)
+            lid = qs.get("id", [""])[0].strip()
+            bp, ver = _load_verified_blueprint()
+            if not bp or not ver.get("valid"):
+                self._send(409, {"ok": False, "valid": False, "error": f"Blueprint integrity failed: {ver.get('error')}"})
+                return
+            pr = knowledge_inclusion_proof(bp, lid)
+            self._send(200 if pr.get("ok") else 404, pr)
+            return
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
@@ -859,6 +962,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/brain/skills/upsert", "/brain/skills/delete",
             "/workspace/list", "/workspace/read", "/workspace/search", "/workspace/patch",
             "/immune/scan", "/immune/heal",
+            "/knowledge/fetch",
         ):
             self._send(404, {"ok": False, "error": "Not found"})
             return
@@ -963,6 +1067,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if feq_res.get("spawnedPid"):
                     res.setdefault("actions", []).append(f"Resurrected FEQ server (PID {feq_res['spawnedPid']}, online={feq_res.get('online')})")
             self._send(200, res)
+            return
+        if self.path == "/knowledge/fetch":
+            bp, ver = _load_verified_blueprint()
+            if not bp or not ver.get("valid"):
+                self._send(409, {"ok": False, "valid": False, "error": f"Blueprint integrity failed: {ver.get('error')}"})
+                return
+            lid = str(data.get("id", "")).strip()
+            q = str(data.get("query", "")).strip()
+            res = knowledge_allowlisted_fetch(bp, lid, q)
+            self._send(200 if res.get("ok") else 403, res)
             return
         if self.path == "/debug/trace":
             self._send(200, trace_python(str(data.get("code", "")), data.get("breakpoints") or []))
@@ -1071,6 +1185,15 @@ def _self_test() -> int:
         blk = run_shell_exec("rm -rf /")
         assert not blk["ok"] and blk["exitCode"] == 126 and blk.get("blockedByImmune"), blk
     print("BODY_AND_IMMUNE_BRIDGE_TEST: PASS")
+    bp, bp_ver = _load_verified_blueprint()
+    assert bp and bp_ver["valid"], bp_ver
+    pr = knowledge_inclusion_proof(bp, "osv-dev")
+    assert pr["ok"] and pr["verified"], pr
+    rt = knowledge_route_query(bp, "rust E0308 mismatched types")
+    assert rt["ok"] and any(r["id"] == "rust-error-index" for r in rt["routes"]), rt
+    bad_fetch = knowledge_allowlisted_fetch(bp, "evil-unknown", "test")
+    assert not bad_fetch["ok"], bad_fetch
+    print(f"KNOWLEDGE_MERKLE_BRIDGE_TEST: PASS (leaves={bp['leafCount']}, root={bp_ver['globalMerkleRoot'][:16]}…)")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 
@@ -1078,6 +1201,9 @@ def _self_test() -> int:
 def main() -> None:
     if "--self-test" in sys.argv:
         raise SystemExit(_self_test())
+    anchor = _anchor_knowledge_blueprint()
+    if anchor.get("anchored"):
+        print(f"Knowledge Merkle Root anchored: {anchor['globalMerkleRoot'][:16]}… (new={anchor.get('newlyAdded')})")
     HEARTBEAT_DAEMON.start()
     print(f"Construct U Runner Bridge v{VERSION} listening on http://{HOST}:{PORT}")
     print("Toolchains:", detect_toolchains())
