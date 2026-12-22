@@ -2664,3 +2664,6 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
 .cu-tc-main { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .cu-tc-main strong { font-size: 0.76rem; }
 .cu-tc-main small { font-family: 'JetBrains Mono', monospace; font-size: 0.64rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-upd-btn { position: relative; width: 26px; height: 26px; }
+.cu-upd-dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.85); }
+.cu-tc-row.upd { border-color: rgba(245, 158, 11, 0.65); }
