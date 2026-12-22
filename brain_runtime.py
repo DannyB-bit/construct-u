@@ -641,7 +641,12 @@ class HeartbeatDaemon:
         hb = self.body.get_profile().get("heartbeat") or {}
         if not hb.get("enabled", True):
             return False
-        hour = (now_dt or datetime.now()).hour
+        dt = now_dt or datetime.now()
+        day_codes = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        days_off = {str(x).strip().lower()[:3] for x in (hb.get("daysOff") or []) if str(x).strip()}
+        if day_codes[dt.weekday()] in days_off:
+            return False
+        hour = dt.hour
         wake = int(hb.get("wakeHour", 8))
         sleep = int(hb.get("sleepHour", 22))
         if wake == sleep:

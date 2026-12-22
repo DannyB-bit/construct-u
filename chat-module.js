@@ -392,6 +392,7 @@
           interval: attr(attrs, 'interval'),
           wake: attr(attrs, 'wake'),
           sleep: attr(attrs, 'sleep'),
+          daysoff: attr(attrs, 'daysoff'),
           persistence: attr(attrs, 'persistence'),
           enabled: attr(attrs, 'enabled'),
           id: attr(attrs, 'id'),
@@ -593,15 +594,19 @@
           intervalMin: call.interval,
           wakeHour: call.wake,
           sleepHour: call.sleep,
+          daysOff: call.daysoff,
           persistence: call.persistence,
           enabled: call.enabled !== '' ? call.enabled : true,
         });
         hook('renderBodyPanel');
         const p = res.profile || {};
         const hb = p.heartbeat || {};
+        const is247 = Number(hb.wakeHour) === Number(hb.sleepHour);
+        const offStr = Array.isArray(hb.daysOff) && hb.daysOff.length ? ` · off ${hb.daysOff.join(',')}` : '';
+        const schedStr = !hb.enabled ? 'manual' : `every ${hb.intervalMin}m · ${is247 ? '24/7' : `${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00`}${offStr} · ${hb.persistence}`;
         return {
           title: `Awakened · ${p.aiName || 'Construct U'} (6 Organs Live)`,
-          text: `SOUL.md, BRAIN.md, HEARTBEAT.md (${hb.enabled ? `every ${hb.intervalMin}m · ${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00 · ${hb.persistence}` : 'manual'}), AGENTS.md, BODY.md, IMMUNE_SYSTEM.md forged & Merkle-anchored.`,
+          text: `SOUL.md, BRAIN.md, HEARTBEAT.md (${schedStr}), AGENTS.md, BODY.md, IMMUNE_SYSTEM.md forged & Merkle-anchored.`,
           error: false,
           needsFollowup: false,
         };

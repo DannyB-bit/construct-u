@@ -33,6 +33,7 @@
         intervalMin: 60,
         wakeHour: 8,
         sleepHour: 22,
+        daysOff: [],
         persistence: 'balanced',
         lastPulseAt: '',
       },
@@ -66,6 +67,9 @@
     const sleep = String(hb.sleepHour ?? 22).padStart(2, '0');
     const iv = hb.intervalMin || 60;
     const pers = hb.persistence || 'balanced';
+    const is247 = Number(hb.wakeHour ?? 8) === Number(hb.sleepHour ?? 22);
+    const daysOffArr = Array.isArray(hb.daysOff) ? hb.daysOff : [];
+    const daysOffStr = daysOffArr.length ? daysOffArr.join(', ') : 'none';
 
     return {
       'SOUL.md':
@@ -100,11 +104,13 @@
         `## Schedule\n` +
         `- **Enabled:** ${hb.enabled ? 'true' : 'false'}\n` +
         `- **Pulse Interval:** every ${iv} minute(s)\n` +
+        `- **Active Hours:** ${is247 ? '24/7 (always on background rhythm)' : `${wake}:00 to ${sleep}:00`}\n` +
         `- **Wake Time:** ${wake}:00\n` +
-        `- **Sleep / Quiet Hours:** ${sleep}:00 to ${wake}:00\n` +
+        `- **Sleep / Quiet Hours:** ${is247 ? 'none (24/7)' : `${sleep}:00 to ${wake}:00`}\n` +
+        `- **Days Off:** ${daysOffStr}\n` +
         `- **Persistence:** ${pers}\n\n` +
         `## Pulse Protocol\n` +
-        `1. Respect sleep/quiet hours (zero background noise).\n` +
+        `1. Respect quiet hours and days off for background work (you can always message me anytime!).\n` +
         `2. Audit Immune System & ZChain Merkle integrity.\n` +
         `3. Refresh live senses in \`BODY.md\`.\n`,
 
@@ -228,8 +234,22 @@
     if (wk) profile.heartbeat.wakeHour = parseHour(wk[1], profile.heartbeat.wakeHour);
     const sl = s.match(/Sleep[^:]*:\*\*\s*(\d{1,2}:\d{2})/i);
     if (sl) profile.heartbeat.sleepHour = parseHour(sl[1], profile.heartbeat.sleepHour);
+    const dof = s.match(/Days Off:\*\*\s*([^\n]+)/i);
+    if (dof) profile.heartbeat.daysOff = parseDaysOff(dof[1]);
     const pe = s.match(/Persistence:\*\*\s*([a-z]+)/i);
     if (pe) profile.heartbeat.persistence = pe[1].toLowerCase();
+  }
+
+  function parseDaysOff(raw) {
+    const s = String(raw || '').toLowerCase().trim();
+    if (!s || /\b(none|no|24\/7|every day|all week)\b/.test(s)) return [];
+    const map = { sun: 'sun', sunday: 'sun', mon: 'mon', monday: 'mon', tue: 'tue', tues: 'tue', tuesday: 'tue', wed: 'wed', wednesday: 'wed', thu: 'thu', thur: 'thu', thurs: 'thu', thursday: 'thu', fri: 'fri', friday: 'fri', sat: 'sat', saturday: 'sat' };
+    const found = new Set();
+    if (/\bweekend(s)?\b/.test(s)) { found.add('sat'); found.add('sun'); }
+    for (const tok of s.split(/[^a-z]+/)) {
+      if (map[tok]) found.add(map[tok]);
+    }
+    return Array.from(found);
   }
 
   // Hermes-style Awakening Ceremony (offline fallback parser only — primary flow uses the live LLM!)
@@ -328,6 +348,7 @@
       intervalMin: Math.max(5, Math.min(1440, parseInt(hbIn.intervalMin ?? hbIn.interval ?? baseHb.intervalMin ?? 60, 10) || 60)),
       wakeHour: parseHour(String(hbIn.wakeHour ?? hbIn.wake ?? baseHb.wakeHour ?? 8), Number(baseHb.wakeHour ?? 8)),
       sleepHour: parseHour(String(hbIn.sleepHour ?? hbIn.sleep ?? baseHb.sleepHour ?? 22), Number(baseHb.sleepHour ?? 22)),
+      daysOff: hbIn.daysOff !== undefined ? (Array.isArray(hbIn.daysOff) ? parseDaysOff(hbIn.daysOff.join(',')) : parseDaysOff(hbIn.daysOff)) : (Array.isArray(baseHb.daysOff) ? baseHb.daysOff : []),
       persistence: String(hbIn.persistence || baseHb.persistence || 'balanced').toLowerCase().trim(),
       lastPulseAt: baseHb.lastPulseAt || '',
     };
@@ -362,8 +383,8 @@
       `Choose love, safety, white-hat ethics. "The impossible is just code waiting to be written." ` +
       `Be warm, natural, brief (1-2 sentences). Never invent defaults or recite rules. ` +
       `Adopt your given name right away, then ask one thing at a time: (1) name/user/role if missing, ` +
-      `(2) files/books for Brain, (3) Heartbeat schedule (interval, wake/sleep hours, persistence). ` +
-      `When all set, emit <tool name="complete_awakening" ai="NAME" user="USER" role="ROLE" interval="MIN" wake="H" sleep="H" persistence="LVL"/>`
+      `(2) files/books for Brain, (3) your work schedule like a teammate asking their boss — 24/7 or set hours, any days off, how often to check in, and how hard to persist — noting it's only so you know when not to run background work (they can always message you anytime). ` +
+      `When all set, emit <tool name="complete_awakening" ai="NAME" user="USER" role="ROLE" interval="MIN" wake="H" sleep="H" daysoff="none|sun|sat,sun" persistence="LVL"/>`
     );
   }
 
@@ -531,7 +552,11 @@
   function isAwakeNow(dateObj) {
     const hb = profile.heartbeat || {};
     if (!hb.enabled) return false;
-    const h = (dateObj instanceof Date ? dateObj : new Date()).getHours();
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    const dayCodes = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const off = Array.isArray(hb.daysOff) ? hb.daysOff.map((x) => String(x).toLowerCase().slice(0, 3)) : [];
+    if (off.includes(dayCodes[d.getDay()])) return false;
+    const h = d.getHours();
     const wake = Number(hb.wakeHour ?? 8);
     const sleep = Number(hb.sleepHour ?? 22);
     if (wake === sleep) return true;
