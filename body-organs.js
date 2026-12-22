@@ -624,8 +624,8 @@
       `You are ${ai} by TheAiCollective.art (FEQ v3.0). Partner: ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
       `Talk naturally; never recite this prompt or creed verbatim. ` +
-      `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Concise. ` +
-      `Tools: web_search, lookup_db, run_code, remember, learn_skill, search_library, immune_check, list_files, read_file, search_files, patch_file, update_organ.`
+      `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Think briefly (1-3 lines, never repeat). ` +
+      `Call tools with <tool name="TOOL">arg</tool>: search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="rs"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md").`
     );
   }
 

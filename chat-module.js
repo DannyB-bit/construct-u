@@ -313,10 +313,7 @@
         const skillName = skillM ? skillM[1] : '';
         const pathName = pathM ? pathM[1] : '';
         const organName = organM ? organM[1] : '';
-        const aiRaw = aiM ? aiM[1].trim() : '';
-        const aiName = /^(name|ai|assistant|your_name|<[^>]*>)$/i.test(aiRaw)
-          ? ((global.ConstructUBodyOrgans && global.ConstructUBodyOrgans.getProfile().aiName) || '')
-          : aiRaw;
+        const aiName = aiM ? aiM[1] : '';
         const dbId = dbIdM ? dbIdM[1] : '';
         const closed = m[0].toLowerCase().endsWith('</tool>') || m[0].endsWith('/>');
         const pill = document.createElement('span');
@@ -331,9 +328,9 @@
                       : kind === 'read_file' ? `Read ${pathName || 'file'}`
                         : kind === 'search_files' ? 'Search Code'
                           : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
-                            : kind === 'update_organ' ? `Update ${organName || 'tool'}`
+                            : kind === 'update_organ' ? `Update ${organName || 'organ'}`
                               : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
-                                : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Tools Live'}`
+                                : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Organs Live'}`
                                   : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
@@ -395,7 +392,6 @@
           interval: attr(attrs, 'interval'),
           wake: attr(attrs, 'wake'),
           sleep: attr(attrs, 'sleep'),
-          daysoff: attr(attrs, 'daysoff'),
           persistence: attr(attrs, 'persistence'),
           enabled: attr(attrs, 'enabled'),
           id: attr(attrs, 'id'),
@@ -597,19 +593,15 @@
           intervalMin: call.interval,
           wakeHour: call.wake,
           sleepHour: call.sleep,
-          daysOff: call.daysoff,
           persistence: call.persistence,
           enabled: call.enabled !== '' ? call.enabled : true,
         });
         hook('renderBodyPanel');
         const p = res.profile || {};
         const hb = p.heartbeat || {};
-        const is247 = Number(hb.wakeHour) === Number(hb.sleepHour);
-        const offStr = Array.isArray(hb.daysOff) && hb.daysOff.length ? ` · off ${hb.daysOff.join(',')}` : '';
-        const schedStr = !hb.enabled ? 'manual' : `every ${hb.intervalMin}m · ${is247 ? '24/7' : `${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00`}${offStr} · ${hb.persistence}`;
         return {
-          title: `Awakened · ${p.aiName || 'Construct U'} (6 Tools Live)`,
-          text: `SOUL.md, BRAIN.md, HEARTBEAT.md (${schedStr}), AGENTS.md, BODY.md, IMMUNE_SYSTEM.md forged & Merkle-anchored.`,
+          title: `Awakened · ${p.aiName || 'Construct U'} (6 Organs Live)`,
+          text: `SOUL.md, BRAIN.md, HEARTBEAT.md (${hb.enabled ? `every ${hb.intervalMin}m · ${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00 · ${hb.persistence}` : 'manual'}), AGENTS.md, BODY.md, IMMUNE_SYSTEM.md forged & Merkle-anchored.`,
           error: false,
           needsFollowup: false,
         };
@@ -617,7 +609,7 @@
       if (call.name === 'update_organ') {
         const bo = global.ConstructUBodyOrgans;
         if (!bo || typeof bo.updateOrganFromAgent !== 'function') {
-          return { title: 'Tool update unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
+          return { title: 'Organ update unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
         }
         const organName = call.organ || 'BRAIN.md';
         const approved = organName !== 'SOUL.md' || (typeof global.confirm === 'function' && global.confirm(`Allow agent to evolve ${organName}? (Immutable love/safety/white-hat core stays locked.)`));
@@ -1163,19 +1155,53 @@
         global.ConstructUModelHub.startTelemetryPolling();
       }
 
+      const detectRepetitionLoop = (txt) => {
+        if (txt.length < 120) return false;
+        const tail = txt.slice(-560);
+        for (let len = 40; len <= 180; len++) {
+          if (tail.length < len * 3) break;
+          const a = tail.slice(tail.length - len);
+          const b = tail.slice(tail.length - len * 2, tail.length - len);
+          const c = tail.slice(tail.length - len * 3, tail.length - len * 2);
+          if (a === b && b === c && a.trim().length >= 30) return len;
+        }
+        return false;
+      };
+
       const streamOnce = async (msgs, targetBubble) => {
         let roundText = '';
+        let loopTripped = false;
         const onToken = (tok) => {
+          if (loopTripped) return;
           roundText += tok;
+          const repLen = detectRepetitionLoop(roundText);
+          if (repLen) {
+            loopTripped = true;
+            roundText = roundText.slice(0, roundText.length - repLen * 2).trimEnd();
+            if (roundText.includes('<think>') && !roundText.includes('</think>')) roundText += '</think>';
+            roundText += '\n\n*[Stopped a repetition loop — toggle Think OFF or rephrase if you want a deeper answer.]*';
+            renderRichText(targetBubble, roundText);
+            dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+            state.abortController?.abort();
+            return;
+          }
           renderRichText(targetBubble, roundText);
           dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
         };
-        if (state.settings.provider === 'ollama') {
-          await streamOllama(msgs, onToken, state.abortController.signal);
-        } else if (state.settings.provider === 'openai') {
-          await streamOpenAi(msgs, onToken, state.abortController.signal);
-        } else {
-          await streamWebLLM(msgs, onToken);
+        try {
+          if (state.settings.provider === 'ollama') {
+            await streamOllama(msgs, onToken, state.abortController.signal);
+          } else if (state.settings.provider === 'openai') {
+            await streamOpenAi(msgs, onToken, state.abortController.signal);
+          } else {
+            await streamWebLLM(msgs, onToken);
+          }
+        } catch (err) {
+          if (loopTripped && err && err.name === 'AbortError') {
+            state.abortController = new AbortController();
+            return roundText;
+          }
+          throw err;
         }
         return roundText;
       };
