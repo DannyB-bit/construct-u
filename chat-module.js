@@ -509,30 +509,37 @@
 
       const target = TARGETS.get(state.targetId);
       const activeIde = hook('getActiveIdeFile');
-      const activeLang = LANGS.resolveByFilename(activeIde ? activeIde.name : 'main.rs');
-      const langPack = LANG_RAG.getPack(activeLang.id);
-      const ragHits = LANG_RAG.query(activeLang.id, text, [], 2);
-      const ragContext = ragHits.length
-        ? `\n\n[Active ${activeLang.name} RAG Pack | Docs: ${langPack.docsUrl} | Test: ${langPack.testCmd} | Lint: ${langPack.lintCmd}]\n` + ragHits.map((h) => `- ${h.source}: ${h.text}`).join('\n')
-        : '';
-      const liveDiags = DEBUGGER && activeIde ? DEBUGGER.analyzeLive(activeLang.id, activeIde.content, SURGEON) : [];
-      const liveErrs = liveDiags.filter((d) => d.severity === 'error');
-      const liveWarns = liveDiags.filter((d) => d.severity === 'warning');
-      const liveBps = DEBUGGER && activeIde ? DEBUGGER.listBreakpoints(activeIde.name) : [];
-      const liveGreen = DEBUGGER && activeIde ? DEBUGGER.getLastGreen(activeIde.name) : null;
-      const ckptTop = AGENT_PORT ? AGENT_PORT.listCheckpoints()[0] : null;
-      const liveIdeBlock = activeIde ? [
-        `\n\n[LIVE IDE STATE — Construct U v1.23.0]`,
-        `Active File: ${activeIde.name} (${activeLang.name}) · Watch: ${state.watchMode ? 'ON' : 'OFF'} · Bridge: ${state.bridgeOnline ? 'LIVE' : 'OFF'}`,
-        `Diagnostics: ${liveErrs.length} err, ${liveWarns.length} warn` + (liveDiags.length ? ` -> ${liveDiags.slice(0, 4).map((d) => `L${d.line}: ${d.message}`).join(' | ')}` : ''),
-        `Breakpoints: ${liveBps.length ? liveBps.map((l) => `L${l}`).join(', ') : 'none'}`,
-        `Last Green Receipt: ${liveGreen ? `sha:${liveGreen.sha256.slice(0, 8)}` : 'none'}${ckptTop ? ` | Latest Checkpoint: ${ckptTop.label} (sha:${String(ckptTop.sha256 || '').slice(0, 8)})` : ''}`,
-        state.lastReaReport ? `Last REA Triage: ${state.lastReaReport.name} (${state.lastReaReport.format}, H=${state.lastReaReport.entropy})` : ''
-      ].filter(Boolean).join('\n') : '';
+      const ideOpen = Boolean(dom.panelRight && dom.panelRight.classList.contains('open'));
+      const codeIntent = /```|\b(code|bug|fix|error|file|ide|compile|build|run|test|debug|rust|c\+\+|cpp|js|ts|react|python|sql|function|struct|class|refactor|patch|breakpoint|diff|main\.rs)\b/i.test(text);
+      const includeIdeContext = Boolean(activeIde && (ideOpen || codeIntent || textItems.some((c) => c.kind === 'code')));
+      let ragContext = '';
+      let liveIdeBlock = '';
+      if (includeIdeContext) {
+        const activeLang = LANGS.resolveByFilename(activeIde.name || 'main.rs');
+        const langPack = LANG_RAG.getPack(activeLang.id);
+        const ragHits = LANG_RAG.query(activeLang.id, text, [], 2);
+        ragContext = ragHits.length
+          ? `\n\n[Active ${activeLang.name} RAG Pack | Docs: ${langPack.docsUrl} | Test: ${langPack.testCmd} | Lint: ${langPack.lintCmd}]\n` + ragHits.map((h) => `- ${h.source}: ${h.text}`).join('\n')
+          : '';
+        const liveDiags = DEBUGGER ? DEBUGGER.analyzeLive(activeLang.id, activeIde.content, SURGEON) : [];
+        const liveErrs = liveDiags.filter((d) => d.severity === 'error');
+        const liveWarns = liveDiags.filter((d) => d.severity === 'warning');
+        const liveBps = DEBUGGER ? DEBUGGER.listBreakpoints(activeIde.name) : [];
+        const liveGreen = DEBUGGER ? DEBUGGER.getLastGreen(activeIde.name) : null;
+        const ckptTop = AGENT_PORT ? AGENT_PORT.listCheckpoints()[0] : null;
+        liveIdeBlock = [
+          `\n\n[LIVE IDE STATE — Construct U v1.23.0]`,
+          `Active File: ${activeIde.name} (${activeLang.name}) · Watch: ${state.watchMode ? 'ON' : 'OFF'} · Bridge: ${state.bridgeOnline ? 'LIVE' : 'OFF'}`,
+          `Diagnostics: ${liveErrs.length} err, ${liveWarns.length} warn` + (liveDiags.length ? ` -> ${liveDiags.slice(0, 4).map((d) => `L${d.line}: ${d.message}`).join(' | ')}` : ''),
+          `Breakpoints: ${liveBps.length ? liveBps.map((l) => `L${l}`).join(', ') : 'none'}`,
+          `Last Green Receipt: ${liveGreen ? `sha:${liveGreen.sha256.slice(0, 8)}` : 'none'}${ckptTop ? ` | Latest Checkpoint: ${ckptTop.label} (sha:${String(ckptTop.sha256 || '').slice(0, 8)})` : ''}`,
+          state.lastReaReport ? `Last REA Triage: ${state.lastReaReport.name} (${state.lastReaReport.format}, H=${state.lastReaReport.entropy})` : ''
+        ].filter(Boolean).join('\n');
+      }
       const memBlock = global.ConstructUChatMemory ? global.ConstructUChatMemory.buildMemoryPrompt(text, chatId) : '';
       const priorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
       const apiMessages = [
-        { role: 'system', content: `You are Construct U by TheAiCollective.art — a Rust-first LLM chat interface and AI Operating Room for local (FEQ v3.0 / Qwen4-35B-A3B + 27L Vision, Ollama, LM Studio, vLLM) and cloud AI. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${memBlock}${ragContext}` },
+        { role: 'system', content: `You are Construct U by TheAiCollective.art — a concise Rust-first AI chat and coding assistant (local FEQ v3.0 + cloud AI). Prefer Rust, C++, TypeScript/React, C, Go, C#, Java, SQL, Swift, Kotlin; avoid Python unless asked. Target: ${target.name}. Use fenced markdown for code.${liveIdeBlock}${memBlock}${ragContext}` },
         ...priorMsgs,
         { role: 'user', content: userMessageContent }
       ];
@@ -544,6 +551,7 @@
 
       const aiBubble = createMessageRow('assistant');
       aiBubble.classList.add('streaming-cursor');
+      aiBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink !== false ? 'Thinking…' : 'Working…'}</span>`;
       let fullReply = '';
       state.abortController = new AbortController();
       setStreaming(true);
