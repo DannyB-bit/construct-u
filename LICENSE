@@ -1,0 +1,50 @@
+Proprietary Software License — Construct U
+
+Copyright (c) 2026 TheAiCollective.art (Autonomous Recycled Tech). All rights reserved.
+
+NOTICE: Construct U — including its source code, architecture, user interface,
+visual design, stylesheets, logos, brand assets, crests, scripts, workflows,
+documentation, and related materials contained in this repository (collectively,
+the "Software") — is the exclusive proprietary intellectual property of
+TheAiCollective.art (Autonomous Recycled Tech).
+
+1. Ownership.
+   All right, title, and interest in and to the Software, including all
+   associated copyrights, trademarks, trade secrets, and other intellectual
+   property rights, belong exclusively to TheAiCollective.art. No title or
+   ownership rights are transferred by this License.
+
+2. Restrictions.
+   Except with the express prior written permission of TheAiCollective.art, you
+   may not:
+   - copy, reproduce, publish, or redistribute the Software in whole or in part;
+   - modify, adapt, translate, or create derivative works of the Software;
+   - sell, rent, lease, sublicense, host as a commercial service, or otherwise
+     commercially exploit the Software;
+   - remove, alter, or obscure any copyright, trademark, attribution, or
+     proprietary notices contained in or displayed by the Software.
+
+3. Limited Viewing / Authorized Use.
+   Access to this repository is restricted solely to authorized collaborators
+   and licensees designated by TheAiCollective.art, strictly for the purposes
+   expressly authorized in writing by TheAiCollective.art.
+
+4. No Warranty & Limitation of Liability.
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+   THEAICOLLECTIVE.ART, ITS FOUNDERS, OR CONTRIBUTORS BE LIABLE FOR ANY CLAIM,
+   DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
+   OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
+   USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+5. Third-Party & Open-Source Notice.
+   This License governs only the original Construct U Software in this
+   repository. Optional external runtimes, libraries, tools, and model weights
+   that may be downloaded or connected separately — including Framework Engine
+   Quantized (FEQ) and Qwen4-35B-A3B — remain the property of their respective
+   authors and are governed solely by their own open-source licenses (such as
+   the Apache License 2.0).
+
+For licensing inquiries or written permissions, contact:
+TheAiCollective.art (Autonomous Recycled Tech)

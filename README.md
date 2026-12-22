@@ -1,6 +1,20 @@
 # Construct U
 
-A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed for speed, robustness, calm human-in-the-loop oversight, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** by default — designed for speed, robustness, calm human-in-the-loop oversight, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+
+## Quick Launch (Default: FEQ v3.0 + Qwen4-35B-A3B + 27L Vision)
+
+One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision) if missing, builds the native engine, and opens Construct U with live **`Exact K=8` / `Turbo K=6` / `CANP M=6`** routing, `<think>` toggle, and multimodal **27L Vision** image attach/paste/drop:
+
+```bash
+# macOS / Linux
+./scripts/start-feq-studio.sh
+
+# Windows PowerShell
+.\scripts\start-feq-studio.ps1
+```
+
+Already have local weights? Pass `--weights-dir /path/to/weights` (or `-WeightsDir`). See **[Connect AI (`docs/CONNECT-AI.md`)](docs/CONNECT-AI.md)** for full options.
 
 ## Documentation (Choose Your Level)
 
@@ -95,4 +109,10 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.21.0` (Private repository — Right-panel Auto-Update icon & approval-gated Update Center, Top-5 Priority & approval-gated toolchain installer, Chat History & Cross-Chat Memory + Purge Trash button, optional `debpalash/VoiceStudio` TTS/STT connector, inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `20` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine, fail-closed `pydantic/monty` & `google/osv-scanner`, 29 MCP/A2A tools, multi-shell terminal).
+- Version: `v1.22.0` (Private repository — Native **FEQ v3.0** default brain with auto-install/auto-download launchers, live `Exact K=8 / Turbo K=6 / CANP M=6` mode bar + telemetry HUD, `<think>` collapsible blocks, 27L Vision image attach/paste/drop, Right-panel Auto-Update icon & approval-gated Update Center, Top-5 Priority & approval-gated toolchain installer, Chat History & Cross-Chat Memory + Purge Trash button, optional `debpalash/VoiceStudio` TTS/STT connector, inline Composer Model Picker & Auto-Plugin Hub, `FrontEnd` Cult-UI 3D A2A portal, `20` Ecosystem Blueprints, IIAB/Kiwix offline knowledge engine, fail-closed `pydantic/monty` & `google/osv-scanner`, 29 MCP/A2A tools, multi-shell terminal).
+
+## License & Intellectual Property
+
+Copyright (c) 2026 **TheAiCollective.art** (*Autonomous Recycled Tech*). All rights reserved.
+
+Construct U — including its source code, architecture, UI/UX, brand assets, crests, scripts, and documentation — is proprietary intellectual property of **TheAiCollective.art**. See **[LICENSE](LICENSE)** for full terms. Optional external components such as **FEQ (Framework Engine Quantized)** and **Qwen4-35B-A3B** remain governed by their respective open-source licenses (Apache-2.0).

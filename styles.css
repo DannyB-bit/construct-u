@@ -2667,3 +2667,61 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
 .cu-upd-btn { position: relative; width: 26px; height: 26px; }
 .cu-upd-dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.85); }
 .cu-tc-row.upd { border-color: rgba(245, 158, 11, 0.65); }
+
+/* === FEQ v3.0 MODE BAR, 27L VISION THUMBS & <THINK> BLOCKS (v1.22.0) === */
+.feq-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 6px 10px; margin-bottom: 8px;
+  border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface); font-size: 0.72rem;
+}
+.feq-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-weight: 700; letter-spacing: 0.02em; padding: 2px 7px;
+  border-radius: 999px; border: 1px solid var(--border);
+  background: var(--code-bg); color: var(--text); white-space: nowrap;
+}
+.feq-badge.on { border-color: rgba(16, 185, 129, 0.55); }
+.feq-badge.off { border-color: rgba(245, 158, 11, 0.55); color: var(--muted); }
+.feq-modes {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--code-bg);
+}
+.feq-pill {
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 3px 8px; cursor: pointer;
+  font-size: 0.69rem; font-weight: 600; white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.feq-pill:hover { color: var(--text); border-color: rgba(14, 165, 233, 0.45); }
+.feq-pill.active {
+  background: linear-gradient(125deg, #0891b2, #db2777);
+  color: #fff; border-color: transparent;
+}
+.feq-pill.on {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--text);
+}
+.feq-telemetry {
+  margin-left: auto; font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem; color: var(--muted); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.composer-box.drag-over { outline: 2px dashed #0ea5e9; outline-offset: 2px; }
+.chip-thumb { width: 18px; height: 18px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.msg-img-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.msg-img-thumb { max-width: 180px; max-height: 140px; border-radius: 8px; border: 1px solid var(--border); object-fit: cover; }
+.file-preview-img { max-width: 100%; max-height: 220px; border-radius: 8px; display: block; margin: 0 auto; object-fit: contain; }
+.cu-think-block {
+  margin: 4px 0 8px; padding: 6px 10px;
+  border-radius: 10px; border: 1px solid var(--border);
+  background: var(--code-bg); font-size: 0.8rem;
+}
+.cu-think-block > summary { cursor: pointer; font-weight: 600; color: var(--muted); user-select: none; }
+.cu-think-body {
+  margin-top: 6px; white-space: pre-wrap; color: var(--muted);
+  font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; line-height: 1.45;
+  max-height: 240px; overflow-y: auto;
+}

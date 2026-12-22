@@ -1,14 +1,40 @@
 # Connect an AI Brain to Construct U
 
-Construct U is the **workbench**; an AI model is the **brain** that answers your messages. Pick whichever option fits you best:
+Construct U comes pre-wired with **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** as its **default local brain** — running a 35B MoE model + multimodal vision in **8 GiB RAM** with live mode switching (`Exact K=8` / `Turbo K=6` / `CANP M=6`), `<think>` reasoning toggle, and real-time telemetry HUD.
 
 | Option | Cost | Privacy | Best For |
 | :--- | :--- | :--- | :--- |
-| **A. Ollama (Local)** | Free forever | 100% on your PC (works offline!) | Beginners who want free, private AI |
+| **0. FEQ v3.0 — Default (`Qwen4-35B-A3B` + 27L Vision)** | Free forever | 100% local & offline | Built-in flagship brain (`8 GiB+` RAM, text + vision) |
+| **A. Ollama (Local)** | Free forever | 100% on your PC (works offline!) | Alternative lightweight local models |
 | **B. OpenAI-Compatible API** | Pay-per-use or free tier (depends on provider) | Sent to the provider you choose | Older/low-RAM laptops, or top cloud models |
 | **C. WebLLM (In-Browser)** | Free | 100% in your browser | Experimental GPU-in-browser setups |
 
-> **Zero lock-in:** You can switch between options anytime from the **Settings** gear icon (top-right corner).
+> **Zero lock-in:** You can switch between options anytime from the inline **Model Picker** pill inside the chat composer or the **Settings** gear icon (top-right corner).
+
+---
+
+## Option 0: FEQ v3.0 (Default Built-In Brain + 27L Vision)
+
+Run the 1-click launcher — it automatically installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision, resumable) if missing, builds the native engine, starts all local services (`8080`, `8766`, `8765`), and opens Construct U in app mode:
+
+- **macOS / Linux:**
+  ```bash
+  ./scripts/start-feq-studio.sh
+  # Optional flags: --mode exact|turbo|canp  --weights-dir /path/to/weights  --no-browser
+  ```
+- **Windows PowerShell:**
+  ```powershell
+  .\scripts\start-feq-studio.ps1
+  # Optional flags: -Mode exact|turbo|canp  -WeightsDir C:\path\to\weights  -NoBrowser
+  ```
+
+### Built-In FEQ Controls (Above the Composer)
+- **`Exact K=8`:** Baseline exact top-8 MoE routing.
+- **`Turbo K=6` (default):** EMNLP Eq. 4 token-alpha top-6 routing (`8/8` quality exam, faster decode, lower SSD I/O).
+- **`CANP M=6`:** Cache-aware tail routing (`M=6`) maximizing LRU cache hit rate.
+- **`Think ON / OFF`:** Toggle `<think>` reasoning (rendered inside collapsible **Thinking** cards and automatically stripped during Live Talk voice playback).
+- **`27L Vision`:** Click the button, paste a screenshot (`Ctrl/Cmd+V`), or drag-and-drop an image onto the chat composer to send images directly to FEQ's 27-layer Vision Tower + 3D M-RoPE.
+- **Live Telemetry:** Displays active tier (`NVQ2F-68`), `tok/s`, `LRU hit%`, and `NVMe GiB` after each turn.
 
 ---
 

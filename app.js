@@ -28,10 +28,12 @@
   const BRIDGE_URL = 'http://127.0.0.1:8766';
 
   const DEFAULT_SETTINGS = {
-    provider: 'ollama',
-    endpoint: 'http://localhost:11434/api/chat',
-    model: 'smollm2:135m',
-    apiKey: ''
+    provider: 'openai',
+    endpoint: 'http://127.0.0.1:8080/v1/chat/completions',
+    model: 'qwen4-35b-a3b',
+    apiKey: '',
+    feqMode: 'turbo',
+    feqThink: true
   };
 
   const DEFAULT_IDE_FILES = [
@@ -452,6 +454,13 @@
     state.contextItems.forEach((item, idx) => {
       const chip = document.createElement('span');
       chip.className = 'chip';
+      if (item.isImage && item.dataUrl) {
+        const thumb = document.createElement('img');
+        thumb.className = 'chip-thumb';
+        thumb.src = item.dataUrl;
+        thumb.alt = item.label || 'image';
+        chip.appendChild(thumb);
+      }
       const label = document.createElement('span');
       label.textContent = item.label;
       const remove = document.createElement('button');
@@ -474,8 +483,41 @@
     return `${(n / 1048576).toFixed(1)} MB`;
   }
 
-  async function ingestFiles(fileList) {
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Failed to read image'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function isImageFile(file) {
+    return Boolean((file.type && file.type.startsWith('image/')) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || ''));
+  }
+
+  async function ingestFiles(fileList, opts) {
+    const keepPanelClosed = Boolean(opts && opts.quiet);
     for (const file of fileList) {
+      if (isImageFile(file)) {
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          const entry = {
+            id: uid('file'),
+            name: file.name || `image-${Date.now()}.png`,
+            size: file.size || 0,
+            content: '[Image attached for 27L Vision]',
+            isImage: true,
+            dataUrl,
+            mimeType: file.type || 'image/png'
+          };
+          state.files.push(entry);
+          addContextItem({ kind: 'image', label: entry.name, isImage: true, dataUrl, content: '' });
+        } catch (err) {
+          console.warn(`Could not read image ${file.name}:`, err);
+        }
+        continue;
+      }
       let text = '';
       try {
         text = await file.text();
@@ -488,8 +530,10 @@
       addContextItem({ kind: 'file', label: file.name, content: text.slice(0, 16000) });
     }
     renderFileList();
-    setPanelOpen('left', true);
-    switchLeftTab('files');
+    if (!keepPanelClosed) {
+      setPanelOpen('left', true);
+      switchLeftTab('files');
+    }
   }
 
   function renderFileList() {
@@ -527,7 +571,16 @@
   function previewLocalFile(file) {
     state.activePreviewFileId = file.id;
     dom.filePreviewName.textContent = file.name;
-    dom.filePreviewBody.textContent = file.content.slice(0, 8000);
+    dom.filePreviewBody.innerHTML = '';
+    if (file.isImage && file.dataUrl) {
+      const img = document.createElement('img');
+      img.className = 'file-preview-img';
+      img.src = file.dataUrl;
+      img.alt = file.name;
+      dom.filePreviewBody.appendChild(img);
+    } else {
+      dom.filePreviewBody.textContent = file.content.slice(0, 8000);
+    }
     dom.filePreview.classList.remove('hidden');
   }
 
@@ -1165,8 +1218,7 @@
     return meta.ext?.[0] ? meta.ext[0].slice(1) : 'txt';
   }
 
-  function renderRichText(target, text) {
-    target.innerHTML = '';
+  function renderFencedBlocks(target, text) {
     const fence = /```([\w+-]*)\n?([\s\S]*?)```/g;
     let lastIndex = 0;
     let match;
@@ -1223,10 +1275,41 @@
     }
   }
 
+  function renderRichText(target, text) {
+    target.innerHTML = '';
+    const src = String(text || '');
+    const thinkRe = /<think>([\s\S]*?)(?:<\/think>|$)/g;
+    let cursor = 0;
+    let tm;
+    while ((tm = thinkRe.exec(src)) !== null) {
+      if (tm.index > cursor) {
+        renderFencedBlocks(target, src.slice(cursor, tm.index));
+      }
+      const isClosed = tm[0].endsWith('</think>');
+      const details = document.createElement('details');
+      details.className = 'cu-think-block';
+      if (!isClosed) details.open = true;
+      const summary = document.createElement('summary');
+      summary.textContent = isClosed ? 'Thinking' : 'Thinking…';
+      const body = document.createElement('div');
+      body.className = 'cu-think-body';
+      body.textContent = tm[1].trim();
+      details.append(summary, body);
+      target.appendChild(details);
+      cursor = thinkRe.lastIndex;
+    }
+    if (cursor < src.length) {
+      renderFencedBlocks(target, src.slice(cursor));
+    }
+  }
+
   /* LIVE TALK STREAMING (SpeechRecognition + SpeechSynthesis) */
   function speakText(text) {
     if (!state.ttsEnabled || !('speechSynthesis' in window)) return;
-    const clean = text.replace(/```[\s\S]*?```/g, ' code block shown in chat ').trim();
+    const clean = text
+      .replace(/<think>[\s\S]*?<\/think>/g, ' ')
+      .replace(/```[\s\S]*?```/g, ' code block shown in chat ')
+      .trim();
     if (!clean) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(clean);
@@ -1323,10 +1406,15 @@
   async function streamOpenAi(messages, onToken, signal) {
     const headers = { 'Content-Type': 'application/json' };
     if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
+    const body = { model: state.settings.model, messages, stream: true };
+    if (/:8080\b/.test(state.settings.endpoint || '') || /^qwen4-35b-a3b/i.test(state.settings.model || '')) {
+      body.think = state.settings.feqThink !== false;
+      body.mode = state.settings.feqMode || 'turbo';
+    }
     const res = await fetch(state.settings.endpoint, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model: state.settings.model, messages, stream: true }),
+      body: JSON.stringify(body),
       signal
     });
     if (!res.ok) throw new Error(`Endpoint HTTP ${res.status}`);
@@ -1363,16 +1451,34 @@
   }
 
   async function sendMessage(rawText) {
-    const text = rawText.trim();
-    if (!text) return;
+    const rawTrimmed = rawText.trim();
+    const pendingImages = state.contextItems.filter((c) => c.isImage && c.dataUrl);
+    if (!rawTrimmed && !pendingImages.length) return;
     if (state.isStreaming) {
       state.abortController?.abort();
       return;
     }
 
+    const text = rawTrimmed || 'Describe this image in detail.';
     stopVoiceInput();
     const userBubble = createMessageRow('user');
-    userBubble.textContent = text;
+    if (pendingImages.length) {
+      const imgRow = document.createElement('div');
+      imgRow.className = 'msg-img-row';
+      pendingImages.forEach((img) => {
+        const el = document.createElement('img');
+        el.className = 'msg-img-thumb';
+        el.src = img.dataUrl;
+        el.alt = img.label || 'attached image';
+        imgRow.appendChild(el);
+      });
+      userBubble.appendChild(imgRow);
+      const txtEl = document.createElement('div');
+      txtEl.textContent = text;
+      userBubble.appendChild(txtEl);
+    } else {
+      userBubble.textContent = text;
+    }
     dom.chatInput.value = '';
     autoResizeInput();
 
@@ -1384,9 +1490,17 @@
       }
     }
 
-    const contextBlock = state.contextItems.length
-      ? '\n\n[Attached Context]\n' + state.contextItems.map((c) => `--- ${c.label} ---\n${c.content}`).join('\n\n')
+    const imageItems = state.contextItems.filter((c) => c.isImage && c.dataUrl);
+    const textItems = state.contextItems.filter((c) => !c.isImage);
+    const contextBlock = textItems.length
+      ? '\n\n[Attached Context]\n' + textItems.map((c) => `--- ${c.label} ---\n${c.content}`).join('\n\n')
       : '';
+    const userMessageContent = (imageItems.length && state.settings.provider === 'openai')
+      ? [
+          { type: 'text', text: text + contextBlock },
+          ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
+        ]
+      : (text + contextBlock);
     const target = TARGETS.get(state.targetId);
     const activeIde = getActiveIdeFile();
     const activeLang = LANGS.resolveByFilename(activeIde ? activeIde.name : 'main.rs');
@@ -1413,7 +1527,7 @@
     const apiMessages = [
       { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${memBlock}${ragContext}` },
       ...state.messages,
-      { role: 'user', content: text + contextBlock }
+      { role: 'user', content: userMessageContent }
     ];
     state.messages.push({ role: 'user', content: text });
     state.contextItems = [];
@@ -1446,6 +1560,9 @@
         if (typeof renderHistoryPanel === 'function') renderHistoryPanel();
       }
       speakText(fullReply);
+      if (window.ConstructUModelHub && typeof window.ConstructUModelHub.fetchFeqStatus === 'function') {
+        window.ConstructUModelHub.fetchFeqStatus();
+      }
     } catch (err) {
       if (err.name === 'AbortError') {
         state.messages.push({ role: 'assistant', content: fullReply || '[Stopped]' });
@@ -1466,7 +1583,7 @@
     dom.apikeyField.classList.toggle('hidden', p !== 'openai');
     dom.webllmLoadBtn.style.display = p === 'webllm' ? 'inline-flex' : 'none';
     if (p === 'ollama' && !dom.endpointInput.value) dom.endpointInput.value = 'http://localhost:11434/api/chat';
-    if (p === 'openai' && dom.endpointInput.value.includes('11434')) dom.endpointInput.value = 'http://localhost:1234/v1/chat/completions';
+    if (p === 'openai' && (!dom.endpointInput.value || dom.endpointInput.value.includes('11434'))) dom.endpointInput.value = 'http://127.0.0.1:8080/v1/chat/completions';
   }
 
   function openSettings() {
@@ -1556,6 +1673,27 @@
         e.preventDefault();
         sendMessage(dom.chatInput.value);
       }
+    });
+    dom.chatInput.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const imgs = [];
+      for (const it of items) {
+        if (it.kind === 'file' && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) imgs.push(f);
+        }
+      }
+      if (imgs.length) ingestFiles(imgs, { quiet: true });
+    });
+    ['dragenter', 'dragover'].forEach((ev) => {
+      dom.composerForm.addEventListener(ev, (e) => { e.preventDefault(); dom.composerForm.classList.add('drag-over'); });
+    });
+    ['dragleave', 'drop'].forEach((ev) => {
+      dom.composerForm.addEventListener(ev, (e) => { e.preventDefault(); dom.composerForm.classList.remove('drag-over'); });
+    });
+    dom.composerForm.addEventListener('drop', (e) => {
+      if (e.dataTransfer?.files?.length) ingestFiles(e.dataTransfer.files, { quiet: true });
     });
 
     dom.attachBtn.addEventListener('click', () => dom.fileUpload.click());
@@ -3499,13 +3637,19 @@
     dom.webllmLoadBtn.addEventListener('click', loadWebLLMModel);
     dom.saveSettingsBtn.addEventListener('click', () => {
       state.settings = {
+        ...state.settings,
         provider: dom.providerSelect.value,
         endpoint: dom.endpointInput.value.trim(),
-        model: dom.modelInput.value.trim() || 'smollm2:135m',
-        apiKey: dom.apikeyInput.value.trim()
+        model: dom.modelInput.value.trim() || 'qwen4-35b-a3b',
+        apiKey: dom.apikeyInput.value.trim(),
+        feqMode: state.settings.feqMode || 'turbo',
+        feqThink: state.settings.feqThink !== false
       };
       localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
-      if (window.ConstructUModelHub) window.ConstructUModelHub.updatePill();
+      if (window.ConstructUModelHub) {
+        window.ConstructUModelHub.updatePill();
+        window.ConstructUModelHub.renderFeqBar?.();
+      }
       dom.settingsModal.classList.add('hidden');
     });
 
@@ -3528,14 +3672,35 @@
       getSettings: () => ({ ...state.settings }),
       applySettings: (next) => {
         state.settings = {
+          ...state.settings,
           provider: next.provider || state.settings.provider,
           endpoint: next.endpoint !== undefined ? next.endpoint : state.settings.endpoint,
           model: next.model || state.settings.model,
           apiKey: next.apiKey !== undefined ? next.apiKey : state.settings.apiKey,
+          feqMode: next.feqMode !== undefined ? next.feqMode : (state.settings.feqMode || 'turbo'),
+          feqThink: next.feqThink !== undefined ? next.feqThink : (state.settings.feqThink !== false),
         };
         localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       },
     });
+    // Auto-migrate untouched legacy Ollama default to FEQ v3.0 when FEQ server responds live.
+    if (
+      state.settings.provider === 'ollama' &&
+      state.settings.model === 'smollm2:135m' &&
+      state.settings.endpoint === 'http://localhost:11434/api/chat'
+    ) {
+      fetch('http://127.0.0.1:8080/v1/feq/status', { headers: { Accept: 'application/json' } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((st) => {
+          if (st && st.ok) {
+            state.settings = { ...DEFAULT_SETTINGS, feqMode: st.mode || 'turbo' };
+            localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
+            window.ConstructUModelHub.updatePill();
+            window.ConstructUModelHub.renderFeqBar?.();
+          }
+        })
+        .catch(() => {});
+    }
   }
   function renderHistoryPanel() {
     const cm = window.ConstructUChatMemory;

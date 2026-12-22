@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=45" />
+  <link rel="stylesheet" href="styles.css?v=46" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -37,7 +37,7 @@
           <label class="pill-btn small" for="file-upload-input" title="Add local files">+ Add</label>
           <input type="file" id="file-upload-input" multiple hidden />
         </div>
-        <div class="drop-zone" id="drop-zone">Drop files here or click <strong>+ Add</strong> to attach to chat context.</div>
+        <div class="drop-zone" id="drop-zone">Drop files or images here, or click <strong>+ Add</strong> to attach to chat / 27L Vision.</div>
         <ul class="file-list" id="file-list"></ul>
         <div class="file-preview hidden" id="file-preview">
           <div class="preview-head">
@@ -149,11 +149,12 @@
           <button class="text-btn" id="voice-stop-btn">Stop</button>
         </div>
         <div class="model-popover hidden" id="model-popover" role="dialog" aria-label="Model Picker and Auto-Connector"></div>
+        <div class="feq-bar hidden" id="feq-bar" role="region" aria-label="FEQ v3.0 Engine Controls"></div>
         <form class="composer-box" id="composer-form">
           <textarea id="chat-input" rows="1" placeholder="Message Construct U" autocomplete="off"></textarea>
           <div class="composer-actions">
             <div class="composer-left">
-              <button type="button" class="icon-btn" id="attach-btn" title="Attach file" aria-label="Attach file">
+              <button type="button" class="icon-btn" id="attach-btn" title="Attach file or image (27L Vision)" aria-label="Attach file or image (27L Vision)">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
               </button>
               <button type="button" class="icon-btn toggle-pill" id="web-toggle-btn" title="Live Web Research on send" aria-label="Toggle Web Research" aria-pressed="false">
@@ -574,11 +575,11 @@
         </label>
         <label class="field" id="endpoint-field">
           <span>Endpoint URL</span>
-          <input type="text" id="endpoint-input" placeholder="http://localhost:11434/api/chat" />
+          <input type="text" id="endpoint-input" placeholder="http://127.0.0.1:8080/v1/chat/completions" />
         </label>
         <label class="field">
           <span>Model</span>
-          <input type="text" id="model-input" placeholder="smollm2:135m" />
+          <input type="text" id="model-input" placeholder="qwen4-35b-a3b" />
         </label>
         <label class="field hidden" id="apikey-field">
           <span>API Key (stored locally in browser only)</span>
@@ -714,10 +715,10 @@
   <script src="ecosystem-blueprints.js?v=4"></script>
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
-  <script src="model-hub.js?v=2"></script>
+  <script src="model-hub.js?v=3"></script>
   <script src="chat-memory.js?v=1"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>

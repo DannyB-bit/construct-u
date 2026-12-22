@@ -1,9 +1,10 @@
-/* Construct U — Automatic Universal Model Hub & Inline Composer Picker (v1.17.0) */
+/* Construct U — Automatic Universal Model Hub, FEQ v3.0 Telemetry Bar & Composer Picker (v1.22.0) */
 (function (global) {
   'use strict';
 
   const PLUGINS_KEY = 'construct_u_model_plugins_v1';
   const PRESETS = [
+    { id: 'feq', name: 'FEQ v3.0 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'FEQ v3.0 · 8 GiB' },
     { id: 'ollama', name: 'Ollama (Local)', provider: 'ollama', modelsUrl: 'http://localhost:11434/api/tags', chatUrl: 'http://localhost:11434/api/chat', needsKey: false, defaultModel: 'qwen2.5-coder:1.5b', badge: 'Local Free' },
     { id: 'lmstudio', name: 'LM Studio (Local)', provider: 'openai', modelsUrl: 'http://localhost:1234/v1/models', chatUrl: 'http://localhost:1234/v1/chat/completions', needsKey: false, defaultModel: 'local-model', badge: 'Local Free' },
     { id: 'vllm', name: 'vLLM / llama.cpp', provider: 'openai', modelsUrl: 'http://localhost:8000/v1/models', chatUrl: 'http://localhost:8000/v1/chat/completions', needsKey: false, defaultModel: 'default', badge: 'Local' },
@@ -20,6 +21,7 @@
   let customPlugins = loadPlugins();
   let hostApi = null;
   let scanning = false;
+  let feqStatus = null;
   const listeners = new Set();
 
   function loadPlugins() {
@@ -80,6 +82,81 @@
     }
   }
 
+  function getFeqBaseUrl() {
+    const cur = hostApi ? hostApi.getSettings() : {};
+    const ep = String(cur.endpoint || '');
+    try {
+      if (ep) {
+        const u = new URL(ep);
+        if (u.port === '8080' || /^qwen4-35b-a3b/i.test(cur.model || '')) return `${u.protocol}//${u.host}`;
+      }
+    } catch (_e) {}
+    return 'http://127.0.0.1:8080';
+  }
+
+  function isFeqActive() {
+    const cur = hostApi ? hostApi.getSettings() : {};
+    if ((cur.provider || 'openai') !== 'openai') return false;
+    return /:8080\b/.test(cur.endpoint || '') || /^qwen4-35b-a3b/i.test(cur.model || '');
+  }
+
+  async function fetchFeqStatus() {
+    const base = getFeqBaseUrl();
+    try {
+      const data = await fetchJson(`${base}/v1/feq/status`, '', 2000);
+      if (data && data.ok) {
+        feqStatus = data;
+        if (hostApi && data.mode && ['exact', 'turbo', 'canp'].includes(data.mode)) {
+          const cur = hostApi.getSettings();
+          if (cur.feqMode !== data.mode) hostApi.applySettings({ feqMode: data.mode });
+        }
+      } else {
+        feqStatus = null;
+      }
+    } catch (_e) {
+      feqStatus = null;
+    }
+    renderFeqBar();
+    updatePill();
+    emit();
+    return feqStatus;
+  }
+
+  async function setFeqMode(mode) {
+    const clean = String(mode || '').trim().toLowerCase();
+    if (!['exact', 'turbo', 'canp'].includes(clean)) return null;
+    if (hostApi) hostApi.applySettings({ feqMode: clean });
+    renderFeqBar();
+    const base = getFeqBaseUrl();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2500);
+    try {
+      const r = await fetch(`${base}/v1/feq/mode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: clean }),
+        signal: ctrl.signal,
+      });
+      if (r.ok) {
+        const data = await r.json();
+        if (data && data.ok) feqStatus = data;
+      }
+    } catch (_e) {
+      // Keep desired mode locally so the next request applies it once FEQ is online.
+    } finally {
+      clearTimeout(timer);
+    }
+    renderFeqBar();
+    emit();
+    return feqStatus;
+  }
+
+  function setFeqThink(enabled) {
+    if (hostApi) hostApi.applySettings({ feqThink: !!enabled });
+    renderFeqBar();
+    emit();
+  }
+
   async function discoverAll() {
     if (scanning) return getSummary();
     scanning = true; emit();
@@ -98,18 +175,19 @@
     }
     discovered = [...results.flat(), ...extra];
     scanning = false;
-    emit();
+    await fetchFeqStatus();
     return getSummary();
   }
 
   function getSummary() {
     return {
       scanning,
-      active: hostApi ? hostApi.getSettings() : { provider: 'ollama', model: 'smollm2:135m', endpoint: '' },
+      active: hostApi ? hostApi.getSettings() : { provider: 'openai', model: 'qwen4-35b-a3b', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', feqMode: 'turbo', feqThink: true },
       discovered,
       customPlugins,
       probeStatus,
       presets: PRESETS,
+      feqStatus,
     };
   }
 
@@ -122,6 +200,8 @@
       apiKey: entry.apiKey !== undefined ? entry.apiKey : (hostApi.getSettings().apiKey || ''),
     });
     updatePill();
+    renderFeqBar();
+    if (isFeqActive()) fetchFeqStatus();
     emit();
   }
 
@@ -153,7 +233,61 @@
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  let popover = null, pickerBtn = null, searchQ = '', activePresetId = null, addOpen = false;
+  let popover = null, pickerBtn = null, feqBar = null, searchQ = '', activePresetId = null, addOpen = false;
+
+  function renderFeqBar() {
+    if (!feqBar || !hostApi) return;
+    if (!isFeqActive()) {
+      feqBar.classList.add('hidden');
+      feqBar.innerHTML = '';
+      return;
+    }
+    feqBar.classList.remove('hidden');
+    const s = hostApi.getSettings();
+    const online = !!(feqStatus && feqStatus.ok);
+    const activeMode = (online && feqStatus.mode) ? feqStatus.mode : (s.feqMode || 'turbo');
+    const thinkOn = s.feqThink !== false;
+    const tier = (online && feqStatus.tier) ? String(feqStatus.tier).toUpperCase() : 'NVQ2F-68';
+    const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
+    let telemetryText = 'Start with ./scripts/start-feq-studio.sh';
+    if (online) {
+      const parts = [tier];
+      const tps = Number(ls.decode_tps ?? ls.tok_s ?? 0);
+      if (tps > 0) parts.push(`${tps.toFixed(2)} tok/s`);
+      if (ls.lru_hit_pct !== undefined && ls.lru_hit_pct !== null && Number(ls.lru_hit_pct) >= 0 && Object.keys(ls).length) {
+        parts.push(`${Number(ls.lru_hit_pct).toFixed(0)}% LRU`);
+      }
+      if (ls.nvme_gib !== undefined && ls.nvme_gib !== null && Number(ls.nvme_gib) > 0) {
+        parts.push(`${Number(ls.nvme_gib).toFixed(2)} GiB`);
+      }
+      telemetryText = parts.length > 1 ? parts.join(' · ') : `${tier} · Ready`;
+    }
+    feqBar.innerHTML = `
+      <span class="feq-badge ${online ? 'on' : 'off'}" title="${online ? 'FEQ v3.0 engine connected' : 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0'}">
+        <span class="mp-dot ${online ? 'on' : ''}"></span>${online ? 'FEQ v3.0' : 'FEQ Offline'}
+      </span>
+      <div class="feq-modes" role="group" aria-label="FEQ Routing Mode">
+        <button type="button" class="feq-pill ${activeMode === 'exact' ? 'active' : ''}" data-feq-mode="exact" title="Exact top-8 MoE routing (baseline quality)">Exact K=8</button>
+        <button type="button" class="feq-pill ${activeMode === 'turbo' ? 'active' : ''}" data-feq-mode="turbo" title="EMNLP Eq. 4 token-alpha top-6 routing (8/8 exam, ~1.28x faster)">Turbo K=6</button>
+        <button type="button" class="feq-pill ${activeMode === 'canp' ? 'active' : ''}" data-feq-mode="canp" title="CANP-Route cache-aware tail routing (M=6, highest LRU hit rate)">CANP M=6</button>
+      </div>
+      <button type="button" class="feq-pill ${thinkOn ? 'on' : ''}" id="feq-think-btn" aria-pressed="${thinkOn}" title="Toggle Qwen4 <think> reasoning">Think ${thinkOn ? 'ON' : 'OFF'}</button>
+      <button type="button" class="feq-pill" id="feq-vision-btn" title="Attach an image for FEQ 27L Vision Tower + 3D M-RoPE">27L Vision</button>
+      <span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>
+    `;
+    feqBar.querySelectorAll('[data-feq-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setFeqMode(btn.dataset.feqMode));
+    });
+    const thinkBtn = feqBar.querySelector('#feq-think-btn');
+    if (thinkBtn) thinkBtn.addEventListener('click', () => setFeqThink(!thinkOn));
+    const visBtn = feqBar.querySelector('#feq-vision-btn');
+    if (visBtn) {
+      visBtn.addEventListener('click', () => {
+        const inp = document.getElementById('file-upload-input');
+        if (inp) inp.click();
+      });
+    }
+  }
 
   function updatePill() {
     if (!pickerBtn || !hostApi) return;
@@ -179,7 +313,7 @@
       </div>
       <div class="mp-body">
         ${liveMatches.length ? `<div class="mp-sec">Auto-Detected (${liveMatches.length})</div>
-          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
+          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning FEQ v3.0, Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
         ${plugMatches.length ? `<div class="mp-sec">Saved Model Plugins</div>
           ${plugMatches.map((p) => `<div class="mp-plug-row"><button type="button" class="mp-item ${s.model === p.model ? 'active' : ''}" data-plug="${esc(p.id)}"><span class="mp-dot custom"></span><span class="mp-item-main"><strong>${esc(p.name)}</strong><small>${esc(p.provider)} · ${esc(p.model)}</small></span></button><button type="button" class="mp-del" data-del-plug="${esc(p.id)}" title="Remove">×</button></div>`).join('')}` : ''}
         <div class="mp-sec">Auto-Connect Providers</div>
@@ -288,8 +422,10 @@
     hostApi = api;
     pickerBtn = document.getElementById('model-picker-btn');
     popover = document.getElementById('model-popover');
+    feqBar = document.getElementById('feq-bar');
     if (!pickerBtn || !popover) return;
     updatePill();
+    renderFeqBar();
     pickerBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (popover.classList.contains('hidden')) openPopover(); else closePopover();
@@ -305,7 +441,7 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.17.0',
+    VERSION: '1.22.0',
     PRESETS,
     bindHost,
     list: getSummary,
@@ -315,6 +451,11 @@
     registerPlugin,
     removePlugin,
     updatePill,
+    fetchFeqStatus,
+    setFeqMode,
+    setFeqThink,
+    renderFeqBar,
+    getFeqStatus: () => feqStatus,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };
 })(window);
