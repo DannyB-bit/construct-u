@@ -8,7 +8,9 @@ import re
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 
@@ -69,27 +71,33 @@ def _check_rust(fast: bool) -> dict:
 
 
 def _check_ts_npm(fast: bool) -> dict:
-    npm = shutil.which("npm")
     tsc = shutil.which("tsc")
-    if not npm:
-        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": False, "hasUpdate": False, "note": "npm not installed"}
-    rc_v, cur_v, _ = _run(["cmd", "/c", "tsc", "--version"] if os.name == "nt" else ["tsc", "--version"], timeout=5) if tsc else (127, "", "")
+    if not tsc:
+        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": False, "hasUpdate": False, "note": "tsc not installed", "command": "npm install -g typescript typescript-language-server"}
+    rc_v, cur_v, _ = _run(["cmd", "/c", "tsc", "--version"] if os.name == "nt" else ["tsc", "--version"], timeout=5)
+    cur_str = cur_v.strip()
     if fast:
-        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": bool(tsc), "current": cur_v.strip() or "node strip-types", "hasUpdate": False, "note": "Ready (click Check Now for npm check)", "command": "npm update -g typescript typescript-language-server"}
-    rc, out, _ = _run(["cmd", "/c", "npm", "outdated", "-g", "--json"] if os.name == "nt" else [npm, "outdated", "-g", "--json"], timeout=12)
-    outdated = {}
-    if out.strip().startswith("{"):
-        try:
-            outdated = json.loads(out)
-        except ValueError:
-            outdated = {}
-    hits = [k for k in ("typescript", "typescript-language-server") if k in outdated]
-    return {
-        "id": "ts", "name": "TypeScript / LSP (npm)", "installed": bool(tsc),
-        "current": cur_v.strip(), "hasUpdate": bool(hits),
-        "note": f"Outdated: {', '.join(hits)}" if hits else "Up to date",
-        "command": "npm update -g typescript typescript-language-server",
-    }
+        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": True, "current": cur_str, "hasUpdate": False, "note": "Ready (click Check Now for npm check)", "command": "npm update -g typescript typescript-language-server"}
+    # Fast direct npm registry check (<1s) instead of slow `npm outdated -g` subprocess (~21s)
+    m = re.search(r"(\d+\.\d+\.\d+)", cur_str)
+    cur_sem = m.group(1) if m else ""
+    try:
+        req = Request("https://registry.npmjs.org/typescript/latest", headers={"User-Agent": "ConstructU-Updater/1.21.0"})
+        with urlopen(req, timeout=4.0) as resp:
+            latest = str(json.loads(resp.read().decode("utf-8")).get("version", "")).strip()
+        has_upd = bool(cur_sem and latest and cur_sem != latest)
+        return {
+            "id": "ts", "name": "TypeScript / LSP (npm)", "installed": True,
+            "current": cur_str, "latest": latest, "hasUpdate": has_upd,
+            "note": f"Update available: {cur_sem} -> {latest}" if has_upd else f"Up to date ({latest or cur_str})",
+            "command": "npm update -g typescript typescript-language-server",
+        }
+    except Exception as exc:
+        return {
+            "id": "ts", "name": "TypeScript / LSP (npm)", "installed": True,
+            "current": cur_str, "hasUpdate": False, "note": f"Registry check skipped ({type(exc).__name__})",
+            "command": "npm update -g typescript typescript-language-server",
+        }
 
 
 def _check_cpp() -> dict:
@@ -101,7 +109,14 @@ def _check_cpp() -> dict:
 
 
 def check_all(fast: bool = False) -> dict:
-    items = [check_construct_u(fetch_remote=not fast), _check_rust(fast), _check_ts_npm(fast), _check_cpp()]
+    if fast:
+        items = [check_construct_u(fetch_remote=False), _check_rust(True), _check_ts_npm(True), _check_cpp()]
+    else:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_git = pool.submit(check_construct_u, True)
+            f_rs = pool.submit(_check_rust, False)
+            f_ts = pool.submit(_check_ts_npm, False)
+            items = [f_git.result(), f_rs.result(), f_ts.result(), _check_cpp()]
     updates_avail = sum(1 for i in items if i.get("hasUpdate"))
     return {"ok": True, "fast": fast, "updatesAvailable": updates_avail, "items": items, "checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 

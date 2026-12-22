@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
@@ -28,6 +28,24 @@ from updater import check_all as check_updates, apply_update
 HOST = "127.0.0.1"
 PORT = 8766
 VERSION = "1.21.0"
+
+
+def _augment_path() -> None:
+    """Ensure user-local Rust (.cargo/bin) and WinLibs MinGW bins are discoverable without shell restart."""
+    extra = [Path.home() / ".cargo" / "bin", Path(r"C:\mingw64\bin"), Path(r"C:\msys64\ucrt64\bin"), Path(r"C:\msys64\mingw64\bin")]
+    winget_root = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
+    if winget_root.is_dir():
+        for pkg in winget_root.glob("BrechtSanders.WinLibs*"):
+            for bdir in pkg.glob("**/mingw64/bin"):
+                extra.append(bdir)
+    cur = os.environ.get("PATH", "")
+    parts = cur.split(os.pathsep) if cur else []
+    add = [str(p) for p in extra if p.is_dir() and str(p) not in parts]
+    if add:
+        os.environ["PATH"] = os.pathsep.join(add + parts)
+
+
+_augment_path()
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -693,7 +711,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            pass
 
     def do_OPTIONS(self) -> None:
         self._send(200, {"ok": True})
@@ -880,7 +901,7 @@ def main() -> None:
         raise SystemExit(_self_test())
     print(f"Construct U Runner Bridge listening on http://{HOST}:{PORT}")
     print("Toolchains:", detect_toolchains())
-    server = HTTPServer((HOST, PORT), BridgeHandler)
+    server = ThreadingHTTPServer((HOST, PORT), BridgeHandler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

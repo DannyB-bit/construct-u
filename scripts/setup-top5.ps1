@@ -1,4 +1,4 @@
-﻿# Construct U — Interactive Top-5 Priority Languages Setup (Windows)
+# Construct U — Interactive Top-5 Priority Languages Setup (Windows)
 # Order: #1 Rust -> #2 C++ -> #3 React -> #4 Node.js -> #5 C
 # Always asks explicit confirmation before downloading any toolchain.
 
