@@ -1,10 +1,12 @@
-# Construct U + FEQ v3.0 (Qwen4-35B-A3B + 27L Vision) — 1-Click Launcher (Windows PowerShell)
+﻿# Construct U + FEQ v3.0 (Qwen4-35B-A3B + 27L Vision) — 1-Click Launcher (Windows PowerShell)
 param(
   [ValidateSet("exact", "turbo", "canp")]
   [string]$Mode = "turbo",
   [string]$WeightsDir = $env:QWEN4_ANYWHERE_DIR,
   [int]$Port = 8080,
   [int]$UiPort = 8765,
+  [int]$BridgePort = 8766,
+  [switch]$Detached,
   [switch]$NoBrowser
 )
 
@@ -14,6 +16,24 @@ $StudioDir = Split-Path -Parent $ScriptDir
 Set-Location $StudioDir
 
 $FeqRepoSpec = "feq[hub] @ git+https://github.com/DannyB-bit/Framework-Engine-Quantized.git"
+$StateDir = Join-Path $env:LOCALAPPDATA "ConstructU"
+$LogDir = Join-Path $StateDir "logs"
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+
+function Test-PortOpen([string]$HostName, [int]$TargetPort) {
+  try {
+    $client = New-Object System.Net.Sockets.TcpClient
+    $iar = $client.BeginConnect($HostName, $TargetPort, $null, $null)
+    $ok = $iar.AsyncWaitHandle.WaitOne(350, $false)
+    if ($ok -and $client.Connected) {
+      $client.EndConnect($iar)
+      $client.Close()
+      return $true
+    }
+    $client.Close()
+    return $false
+  } catch { return $false }
+}
 
 # 1. Locate Python
 $PythonBin = (Get-Command python -ErrorAction SilentlyContinue).Source
@@ -28,26 +48,37 @@ if (-not $PythonBin) {
 $FeqPy = $PythonBin
 $FeqArgsPrefix = @("-m", "feq")
 $FeqCmd = Get-Command feq -ErrorAction SilentlyContinue
-& $PythonBin -c "import feq" 2>$null
-if ($LASTEXITCODE -eq 0) {
-  if ($FeqCmd) { $FeqExe = $FeqCmd.Source; $FeqArgsPrefix = @() } else { $FeqExe = $PythonBin }
-} else {
-  $VenvDir = Join-Path $env:LOCALAPPDATA "ConstructU\venv"
-  $VenvPy = Join-Path $VenvDir "Scripts\python.exe"
-  if (-not (Test-Path $VenvPy)) {
-    Write-Host "[Construct U] Creating isolated environment at $VenvDir..."
-    New-Item -ItemType Directory -Force -Path (Split-Path $VenvDir) | Out-Null
-    & $PythonBin -m venv $VenvDir
+$VenvDir = Join-Path $StateDir "venv"
+$VenvPy = Join-Path $VenvDir "Scripts\python.exe"
+$VenvFeq = Join-Path $VenvDir "Scripts\feq.exe"
+
+if (Test-Path $VenvPy) {
+  & $VenvPy -c "import feq" 2>$null
+  if ($LASTEXITCODE -eq 0) {
+    $FeqPy = $VenvPy
+    if (Test-Path $VenvFeq) { $FeqExe = $VenvFeq; $FeqArgsPrefix = @() } else { $FeqExe = $FeqPy }
   }
-  $FeqPy = $VenvPy
-  & $FeqPy -c "import feq" 2>$null
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "[Construct U] Installing FEQ v3.0 library..."
-    & $FeqPy -m pip install --upgrade pip setuptools wheel
-    & $FeqPy -m pip install $FeqRepoSpec
+}
+
+if (-not $FeqExe) {
+  & $PythonBin -c "import feq" 2>$null
+  if ($LASTEXITCODE -eq 0) {
+    if ($FeqCmd) { $FeqExe = $FeqCmd.Source; $FeqArgsPrefix = @() } else { $FeqExe = $PythonBin }
+  } else {
+    if (-not (Test-Path $VenvPy)) {
+      Write-Host "[Construct U] Creating isolated environment at $VenvDir..."
+      New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+      & $PythonBin -m venv $VenvDir
+    }
+    $FeqPy = $VenvPy
+    & $FeqPy -c "import feq" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "[Construct U] Installing FEQ v3.0 library..."
+      & $FeqPy -m pip install --upgrade pip setuptools wheel
+      & $FeqPy -m pip install $FeqRepoSpec
+    }
+    if (Test-Path $VenvFeq) { $FeqExe = $VenvFeq; $FeqArgsPrefix = @() } else { $FeqExe = $FeqPy }
   }
-  $VenvFeq = Join-Path $VenvDir "Scripts\feq.exe"
-  if (Test-Path $VenvFeq) { $FeqExe = $VenvFeq; $FeqArgsPrefix = @() } else { $FeqExe = $FeqPy }
 }
 
 function Test-HasWeights([string]$Dir) {
@@ -73,26 +104,75 @@ if (-not (Test-HasWeights $WeightsDir)) {
   & $FeqExe @($FeqArgsPrefix + @("download", "--nvq2f68", "--dest", $WeightsDir))
 }
 
-# 4. Ensure native FEQ binary is compiled
-Write-Host "[Construct U] Verifying FEQ native engine build..."
-try { & $FeqExe @($FeqArgsPrefix + @("build")) } catch {}
+# 4. Ensure native FEQ binary is compiled (skip if server already running)
+if (-not (Test-PortOpen "127.0.0.1" $Port)) {
+  Write-Host "[Construct U] Verifying FEQ native engine build..."
+  try { & $FeqExe @($FeqArgsPrefix + @("build")) } catch {}
+}
 
-# 5. Start FEQ server, local bridge, and static UI server
+# 5. Start only missing services (idempotent for desktop shortcut clicks)
 $Procs = @()
+$WinStyle = if ($Detached) { "Hidden" } else { "Normal" }
 try {
-  Write-Host "[Construct U] Starting FEQ v3.0 server on http://127.0.0.1:$Port (mode=$Mode)..."
-  $feqProc = Start-Process -FilePath $FeqExe -ArgumentList ($FeqArgsPrefix + @("serve", "--weights-dir", $WeightsDir, "--mode", $Mode, "--port", "$Port")) -PassThru -NoNewWindow
-  $Procs += $feqProc
-
-  if (Test-Path (Join-Path $StudioDir "server_bridge.py")) {
-    Write-Host "[Construct U] Starting local runner bridge on http://127.0.0.1:8766..."
-    $bridgeProc = Start-Process -FilePath $PythonBin -ArgumentList @((Join-Path $StudioDir "server_bridge.py")) -PassThru -NoNewWindow
-    $Procs += $bridgeProc
+  if (Test-PortOpen "127.0.0.1" $Port) {
+    Write-Host "[Construct U] FEQ v3.0 server already listening on 127.0.0.1:$Port — reusing."
+  } else {
+    Write-Host "[Construct U] Starting FEQ v3.0 server on http://127.0.0.1:$Port (mode=$Mode)..."
+    $spArgs = @{
+      FilePath = $FeqExe
+      ArgumentList = ($FeqArgsPrefix + @("serve", "--weights-dir", $WeightsDir, "--mode", $Mode, "--port", "$Port"))
+      PassThru = $true
+      WindowStyle = $WinStyle
+    }
+    if ($Detached) {
+      $spArgs["RedirectStandardOutput"] = (Join-Path $LogDir "feq.out.log")
+      $spArgs["RedirectStandardError"] = (Join-Path $LogDir "feq.err.log")
+    } else {
+      $spArgs.Remove("WindowStyle")
+      $spArgs["NoNewWindow"] = $true
+    }
+    $Procs += (Start-Process @spArgs)
   }
 
-  Write-Host "[Construct U] Serving Construct U Studio on http://127.0.0.1:$UiPort/..."
-  $uiProc = Start-Process -FilePath $PythonBin -ArgumentList @("-m", "http.server", "$UiPort", "--bind", "127.0.0.1", "--directory", $StudioDir) -PassThru -NoNewWindow
-  $Procs += $uiProc
+  if (Test-PortOpen "127.0.0.1" $BridgePort) {
+    Write-Host "[Construct U] Local runner bridge already listening on 127.0.0.1:$BridgePort — reusing."
+  } elseif (Test-Path (Join-Path $StudioDir "server_bridge.py")) {
+    Write-Host "[Construct U] Starting local runner bridge on http://127.0.0.1:$BridgePort..."
+    $bArgs = @{
+      FilePath = $PythonBin
+      ArgumentList = @((Join-Path $StudioDir "server_bridge.py"))
+      PassThru = $true
+      WindowStyle = $WinStyle
+    }
+    if ($Detached) {
+      $bArgs["RedirectStandardOutput"] = (Join-Path $LogDir "bridge.out.log")
+      $bArgs["RedirectStandardError"] = (Join-Path $LogDir "bridge.err.log")
+    } else {
+      $bArgs.Remove("WindowStyle")
+      $bArgs["NoNewWindow"] = $true
+    }
+    $Procs += (Start-Process @bArgs)
+  }
+
+  if (Test-PortOpen "127.0.0.1" $UiPort) {
+    Write-Host "[Construct U] Studio UI already listening on 127.0.0.1:$UiPort — reusing."
+  } else {
+    Write-Host "[Construct U] Serving Construct U Studio on http://127.0.0.1:$UiPort/..."
+    $uArgs = @{
+      FilePath = $PythonBin
+      ArgumentList = @("-m", "http.server", "$UiPort", "--bind", "127.0.0.1", "--directory", $StudioDir)
+      PassThru = $true
+      WindowStyle = $WinStyle
+    }
+    if ($Detached) {
+      $uArgs["RedirectStandardOutput"] = (Join-Path $LogDir "ui.out.log")
+      $uArgs["RedirectStandardError"] = (Join-Path $LogDir "ui.err.log")
+    } else {
+      $uArgs.Remove("WindowStyle")
+      $uArgs["NoNewWindow"] = $true
+    }
+    $Procs += (Start-Process @uArgs)
+  }
 
   for ($i = 0; $i -lt 30; $i++) {
     try {
@@ -108,7 +188,6 @@ try {
   Write-Host "  UI:      $Url"
   Write-Host "  Model:   $WeightsDir"
   Write-Host "  Engine:  http://127.0.0.1:$Port/v1  (mode=$Mode)"
-  Write-Host "  Press Ctrl+C to stop all services."
   Write-Host "================================================================"
   Write-Host ""
 
@@ -120,12 +199,16 @@ try {
     else { Start-Process $Url }
   }
 
-  Wait-Process -Id ($Procs | ForEach-Object { $_.Id })
+  if (-not $Detached -and $Procs.Count -gt 0) {
+    Wait-Process -Id ($Procs | ForEach-Object { $_.Id })
+  }
 } finally {
-  Write-Host "`n[Construct U] Stopping services..."
-  foreach ($p in $Procs) {
-    if ($p -and -not $p.HasExited) {
-      Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  if (-not $Detached) {
+    Write-Host "`n[Construct U] Stopping services..."
+    foreach ($p in $Procs) {
+      if ($p -and -not $p.HasExited) {
+        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      }
     }
   }
 }

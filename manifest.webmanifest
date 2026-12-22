@@ -1,7 +1,7 @@
 {
   "name": "Construct U",
   "short_name": "Construct U",
-  "description": "3-column AI + Human-in-the-Loop Operating Room IDE",
+  "description": "3-column AI + Human-in-the-Loop Operating Room IDE (FEQ v3.0 · Qwen4-35B + 27L Vision)",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#020102",
@@ -14,7 +14,7 @@
       "purpose": "any maskable"
     },
     {
-      "src": "construct-u-favicon-256.png",
+      "src": "construct-u-collective-signature-256.png",
       "sizes": "256x256",
       "type": "image/png",
       "purpose": "any"
@@ -26,7 +26,7 @@
       "purpose": "any maskable"
     },
     {
-      "src": "construct-u-favicon-1024.png",
+      "src": "construct-u-collective-signature-1024.png",
       "sizes": "1024x1024",
       "type": "image/png",
       "purpose": "any"

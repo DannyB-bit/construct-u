@@ -25,8 +25,14 @@ Run the 1-click launcher — it automatically installs `feq[hub]`, downloads `Th
 - **Windows PowerShell:**
   ```powershell
   .\scripts\start-feq-studio.ps1
-  # Optional flags: -Mode exact|turbo|canp  -WeightsDir C:\path\to\weights  -NoBrowser
+  # Optional flags: -Mode exact|turbo|canp  -WeightsDir C:\path\to\weights  -Detached  -NoBrowser
   ```
+
+### Install Desktop App Icon (macOS / Windows / Linux)
+Want a double-click **Construct U** desktop icon using the official Signature crest logo?
+- **macOS / Linux:** `./scripts/install-desktop-icon.sh` (pass `--weights-dir /path/to/weights` if you already have weights; `--daemon` mode runs automatically when clicked; stop with `./scripts/start-feq-studio.sh --stop`).
+- **Windows:** `.\scripts\install-desktop-icon.ps1` (creates Desktop + Start Menu `Construct U.lnk` with `.ico` logo).
+- **Direct Python (any OS):** `python3 scripts/install_desktop_app.py` (pass `--uninstall` to remove).
 
 ### Built-In FEQ Controls (Above the Composer)
 - **`Exact K=8`:** Baseline exact top-8 MoE routing.

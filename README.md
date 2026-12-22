@@ -16,6 +16,21 @@ One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3
 
 Already have local weights? Pass `--weights-dir /path/to/weights` (or `-WeightsDir`). See **[Connect AI (`docs/CONNECT-AI.md`)](docs/CONNECT-AI.md)** for full options.
 
+### Install Native Desktop App Icon (All OS — Official Signature Logo)
+Creates a double-click **Construct U** app icon (macOS `Construct U.app` with Retina `.icns`, Windows `Construct U.lnk` with embedded `.ico`, Linux/FreeBSD/SteamOS/Pi `Construct U.desktop` with hicolor PNGs) that automatically starts FEQ v3.0, the bridge, and Construct U in app mode:
+
+```bash
+# macOS / Linux / SteamOS / Raspberry Pi
+./scripts/install-desktop-icon.sh
+# Optional: --weights-dir /path/to/weights  --mode turbo|exact|canp  --uninstall
+
+# Windows PowerShell
+.\scripts\install-desktop-icon.ps1
+# Optional: -WeightsDir C:\path\to\weights  -Mode turbo|exact|canp  -Uninstall
+```
+
+Stop background services started by the desktop icon anytime with `./scripts/start-feq-studio.sh --stop`.
+
 ## Documentation (Choose Your Level)
 
 | Who Are You? | Open This Guide |

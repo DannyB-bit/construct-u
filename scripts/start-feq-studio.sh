@@ -8,7 +8,13 @@ FEQ_PORT="8080"
 UI_PORT="8765"
 BRIDGE_PORT="8766"
 OPEN_BROWSER="1"
+DAEMON_MODE="0"
+STOP_MODE="0"
 FEQ_REPO_SPEC="feq[hub] @ git+https://github.com/DannyB-bit/Framework-Engine-Quantized.git"
+
+STATE_DIR="${HOME}/.cache/construct-u"
+LOG_DIR="${STATE_DIR}/logs"
+PID_FILE="${STATE_DIR}/pids"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -17,8 +23,10 @@ while [[ $# -gt 0 ]]; do
     --port) FEQ_PORT="${2:-8080}"; shift 2 ;;
     --ui-port) UI_PORT="${2:-8765}"; shift 2 ;;
     --no-browser) OPEN_BROWSER="0"; shift ;;
+    --daemon) DAEMON_MODE="1"; shift ;;
+    --stop) STOP_MODE="1"; shift ;;
     -h|--help)
-      echo "Usage: ./scripts/start-feq-studio.sh [--mode exact|turbo|canp] [--weights-dir DIR] [--port 8080] [--ui-port 8765] [--no-browser]"
+      echo "Usage: ./scripts/start-feq-studio.sh [--mode exact|turbo|canp] [--weights-dir DIR] [--port 8080] [--ui-port 8765] [--daemon] [--stop] [--no-browser]"
       exit 0
       ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
@@ -29,6 +37,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STUDIO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${STUDIO_DIR}"
 
+if [[ "${STOP_MODE}" == "1" ]]; then
+  if [[ -f "${PID_FILE}" ]]; then
+    while IFS= read -r pid; do
+      if [[ -n "${pid}" ]] && kill -0 "${pid}" >/dev/null 2>&1; then
+        kill "${pid}" >/dev/null 2>&1 || true
+      fi
+    done < "${PID_FILE}"
+    rm -f "${PID_FILE}"
+  fi
+  echo "[Construct U] Stopped background services."
+  exit 0
+fi
+
 # 1. Locate Python & ensure `feq` library is installed
 PYTHON_BIN="$(command -v python3 || command -v python)"
 if [[ -z "${PYTHON_BIN}" ]]; then
@@ -36,15 +57,23 @@ if [[ -z "${PYTHON_BIN}" ]]; then
   exit 1
 fi
 
+port_listening() {
+  local p="$1"
+  "${PYTHON_BIN}" -c "import socket, sys; s = socket.socket(); s.settimeout(0.35); ok = s.connect_ex(('127.0.0.1', int(sys.argv[1]))) == 0; s.close(); sys.exit(0 if ok else 1)" "${p}" >/dev/null 2>&1
+}
+
 FEQ_BIN=""
-if "${PYTHON_BIN}" -c "import feq" >/dev/null 2>&1; then
+VENV_DIR="${STATE_DIR}/venv"
+if [[ -x "${VENV_DIR}/bin/python" ]] && "${VENV_DIR}/bin/python" -c "import feq" >/dev/null 2>&1; then
+  FEQ_PY="${VENV_DIR}/bin/python"
+  FEQ_BIN="${VENV_DIR}/bin/feq"
+elif "${PYTHON_BIN}" -c "import feq" >/dev/null 2>&1; then
   FEQ_PY="${PYTHON_BIN}"
   FEQ_BIN="$(command -v feq || true)"
 else
-  VENV_DIR="${HOME}/.cache/construct-u/venv"
   if [[ ! -x "${VENV_DIR}/bin/python" ]]; then
     echo "[Construct U] Creating isolated environment at ${VENV_DIR}..."
-    mkdir -p "$(dirname "${VENV_DIR}")"
+    mkdir -p "${STATE_DIR}"
     "${PYTHON_BIN}" -m venv "${VENV_DIR}"
   fi
   FEQ_PY="${VENV_DIR}/bin/python"
@@ -88,38 +117,68 @@ if ! has_weights "${WEIGHTS_DIR}"; then
   run_feq download --nvq2f68 --dest "${WEIGHTS_DIR}"
 fi
 
-# 3. Ensure native C11 FEQ engine binary is built
-echo "[Construct U] Verifying FEQ native engine build..."
-run_feq build || true
-
-# 4. Launch FEQ server (8080), Construct U Bridge (8766), and Static UI (8765)
-PIDS=()
-cleanup() {
-  trap - INT TERM EXIT
-  echo ""
-  echo "[Construct U] Stopping services..."
-  for pid in "${PIDS[@]:-}"; do
-    if [[ -n "${pid}" ]] && kill -0 "${pid}" >/dev/null 2>&1; then
-      kill "${pid}" >/dev/null 2>&1 || true
-    fi
-  done
-  wait >/dev/null 2>&1 || true
-}
-trap cleanup INT TERM EXIT
-
-echo "[Construct U] Starting FEQ v3.0 server on http://127.0.0.1:${FEQ_PORT} (mode=${MODE})..."
-run_feq serve --weights-dir "${WEIGHTS_DIR}" --mode "${MODE}" --port "${FEQ_PORT}" &
-PIDS+=($!)
-
-if [[ -f "${STUDIO_DIR}/server_bridge.py" ]]; then
-  echo "[Construct U] Starting local runner bridge on http://127.0.0.1:${BRIDGE_PORT}..."
-  "${PYTHON_BIN}" "${STUDIO_DIR}/server_bridge.py" &
-  PIDS+=($!)
+# 3. Ensure native C11 FEQ engine binary is built (skip if FEQ server is already running)
+if ! port_listening "${FEQ_PORT}"; then
+  echo "[Construct U] Verifying FEQ native engine build..."
+  run_feq build || true
 fi
 
-echo "[Construct U] Serving Construct U Studio on http://127.0.0.1:${UI_PORT}/..."
-"${PYTHON_BIN}" -m http.server "${UI_PORT}" --bind 127.0.0.1 --directory "${STUDIO_DIR}" &
-PIDS+=($!)
+mkdir -p "${LOG_DIR}"
+PIDS=()
+if [[ "${DAEMON_MODE}" == "0" ]]; then
+  cleanup() {
+    trap - INT TERM EXIT
+    echo ""
+    echo "[Construct U] Stopping services..."
+    for pid in "${PIDS[@]:-}"; do
+      if [[ -n "${pid}" ]] && kill -0 "${pid}" >/dev/null 2>&1; then
+        kill "${pid}" >/dev/null 2>&1 || true
+      fi
+    done
+    wait >/dev/null 2>&1 || true
+  }
+  trap cleanup INT TERM EXIT
+fi
+
+start_service() {
+  local name="$1"
+  shift
+  if [[ "${DAEMON_MODE}" == "1" ]]; then
+    nohup "$@" >>"${LOG_DIR}/${name}.log" 2>&1 </dev/null &
+    local spid=$!
+    PIDS+=("${spid}")
+    echo "${spid}" >>"${PID_FILE}"
+  else
+    "$@" &
+    PIDS+=($!)
+  fi
+}
+
+# 4. Launch only missing services (idempotent for desktop app icon double-clicks)
+if port_listening "${FEQ_PORT}"; then
+  echo "[Construct U] FEQ v3.0 server already listening on 127.0.0.1:${FEQ_PORT} — reusing."
+else
+  echo "[Construct U] Starting FEQ v3.0 server on http://127.0.0.1:${FEQ_PORT} (mode=${MODE})..."
+  if [[ -n "${FEQ_BIN}" && -x "${FEQ_BIN}" ]]; then
+    start_service "feq" "${FEQ_BIN}" serve --weights-dir "${WEIGHTS_DIR}" --mode "${MODE}" --port "${FEQ_PORT}"
+  else
+    start_service "feq" "${FEQ_PY}" -m feq serve --weights-dir "${WEIGHTS_DIR}" --mode "${MODE}" --port "${FEQ_PORT}"
+  fi
+fi
+
+if port_listening "${BRIDGE_PORT}"; then
+  echo "[Construct U] Local runner bridge already listening on 127.0.0.1:${BRIDGE_PORT} — reusing."
+elif [[ -f "${STUDIO_DIR}/server_bridge.py" ]]; then
+  echo "[Construct U] Starting local runner bridge on http://127.0.0.1:${BRIDGE_PORT}..."
+  start_service "bridge" "${PYTHON_BIN}" "${STUDIO_DIR}/server_bridge.py"
+fi
+
+if port_listening "${UI_PORT}"; then
+  echo "[Construct U] Studio UI already listening on 127.0.0.1:${UI_PORT} — reusing."
+else
+  echo "[Construct U] Serving Construct U Studio on http://127.0.0.1:${UI_PORT}/..."
+  start_service "ui" "${PYTHON_BIN}" -m http.server "${UI_PORT}" --bind 127.0.0.1 --directory "${STUDIO_DIR}"
+fi
 
 # Wait briefly for FEQ /v1/feq/status
 for _ in $(seq 1 30); do
@@ -136,7 +195,11 @@ echo "  Construct U + FEQ v3.0 Ready!"
 echo "  UI:      ${URL}"
 echo "  Model:   ${WEIGHTS_DIR}"
 echo "  Engine:  http://127.0.0.1:${FEQ_PORT}/v1  (mode=${MODE})"
-echo "  Press Ctrl+C to stop all services."
+if [[ "${DAEMON_MODE}" == "1" ]]; then
+  echo "  Mode:    background (--stop to shut down)"
+else
+  echo "  Press Ctrl+C to stop all services."
+fi
 echo "================================================================"
 echo ""
 
@@ -162,4 +225,10 @@ if [[ "${OPEN_BROWSER}" == "1" ]]; then
   fi
 fi
 
-wait
+if [[ "${DAEMON_MODE}" == "1" ]]; then
+  exit 0
+fi
+
+if [[ ${#PIDS[@]} -gt 0 ]]; then
+  wait
+fi
