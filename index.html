@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="color">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Construct U</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=10" />
+</head>
+<body>
+  <div class="workspace" id="workspace">
+    <!-- LEFT SLIDE-IN PANEL: Files & Live Web Research -->
+    <aside class="side-panel panel-left" id="panel-left" aria-label="Files and Web Research">
+      <div class="panel-header">
+        <div class="panel-tabs" role="tablist">
+          <button class="tab-btn active" data-left-tab="files" role="tab" aria-selected="true">Files</button>
+          <button class="tab-btn" data-left-tab="research" role="tab" aria-selected="false">Web Research</button>
+        </div>
+        <button class="icon-btn" id="close-left-btn" title="Collapse left panel" aria-label="Collapse left panel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+
+      <div class="panel-body active" id="left-tab-files" role="tabpanel">
+        <div class="panel-toolbar">
+          <input type="text" id="file-search" class="panel-input" placeholder="Filter files..." />
+          <label class="pill-btn small" for="file-upload-input" title="Add local files">+ Add</label>
+          <input type="file" id="file-upload-input" multiple hidden />
+        </div>
+        <div class="drop-zone" id="drop-zone">Drop files here or click <strong>+ Add</strong> to attach to chat context.</div>
+        <ul class="file-list" id="file-list"></ul>
+        <div class="file-preview hidden" id="file-preview">
+          <div class="preview-head">
+            <span id="file-preview-name"></span>
+            <div class="preview-actions">
+              <button class="text-btn" id="file-open-ide-btn" title="Open in Code IDE">Edit in IDE →</button>
+              <button class="icon-btn tiny" id="file-preview-close" title="Close preview">&times;</button>
+            </div>
+          </div>
+          <pre id="file-preview-body"></pre>
+        </div>
+      </div>
+
+      <div class="panel-body" id="left-tab-research" role="tabpanel">
+        <div class="research-modes" role="group" aria-label="Search Mode">
+          <button type="button" class="theme-btn active" data-research-mode="web">Deep Web</button>
+          <button type="button" class="theme-btn" data-research-mode="code">Coding Truth</button>
+          <button type="button" class="theme-btn" data-research-mode="academic">Academic</button>
+        </div>
+        <form class="research-form" id="research-form">
+          <input type="text" id="research-query" class="panel-input" placeholder="Deep search 9 live sources with citations..." />
+          <button type="submit" class="pill-btn small primary">Search</button>
+        </form>
+        <div class="research-channels" id="research-channels"></div>
+        <div class="research-status" id="research-status">Ready · Wikipedia, DuckDuckGo, HackerNews, StackOverflow, GitHub, OpenAlex, MDN, crates.io, npm (RRF k=60).</div>
+        <div class="research-history" id="research-history"></div>
+        <div class="research-digest hidden" id="research-digest-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Grounded Answer Digest</span>
+            <button type="button" class="text-btn" id="research-send-all-btn">↗ Chat</button>
+          </div>
+          <pre class="research-digest-body" id="research-digest-body"></pre>
+        </div>
+        <div class="research-results" id="research-results"></div>
+      </div>
+    </aside>
+
+    <div class="resizer" id="resizer-left" title="Drag to resize left panel"></div>
+
+    <!-- CENTER COLUMN: Construct U Chat (stays intact) -->
+    <main class="center-column" id="center-column">
+      <header class="top-bar">
+        <div class="bar-group left">
+          <button class="icon-btn" id="toggle-left-btn" title="Toggle Files & Web Research (Ctrl+B)" aria-label="Toggle Files and Web Research">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </button>
+          <button class="icon-btn" id="new-chat-btn" title="New chat" aria-label="New chat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </button>
+        </div>
+
+        <h1 class="brand-title">Construct U</h1>
+
+        <div class="bar-group right">
+          <div class="theme-switcher" role="group" aria-label="Theme">
+            <button class="theme-btn" data-theme-choice="white" title="Pure White theme">White</button>
+            <button class="theme-btn" data-theme-choice="dark" title="Inverted Dark theme">Dark</button>
+            <button class="theme-btn active" data-theme-choice="color" title="TheAiCollective.art Color theme">Color</button>
+          </div>
+          <button class="icon-btn" id="settings-btn" title="AI Backend Settings" aria-label="AI Backend Settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.31.13.65.2 1 .2H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          </button>
+          <button class="icon-btn" id="toggle-right-btn" title="Toggle Code IDE (Ctrl+J)" aria-label="Toggle Code IDE">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="chat-stream" id="chat-stream" aria-live="polite">
+        <div class="empty-state" id="empty-state">
+          <div class="hero-wordmark">Construct U</div>
+        </div>
+      </section>
+
+      <div class="composer-area">
+        <div class="context-chips" id="context-chips"></div>
+        <div class="voice-indicator hidden" id="voice-indicator">
+          <span class="voice-dot"></span>
+          <span id="voice-status-text">Listening...</span>
+          <button class="text-btn" id="voice-stop-btn">Stop</button>
+        </div>
+        <form class="composer-box" id="composer-form">
+          <textarea id="chat-input" rows="1" placeholder="Message Construct U" autocomplete="off"></textarea>
+          <div class="composer-actions">
+            <div class="composer-left">
+              <button type="button" class="icon-btn" id="attach-btn" title="Attach file" aria-label="Attach file">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+              </button>
+              <button type="button" class="icon-btn toggle-pill" id="web-toggle-btn" title="Live Web Research on send" aria-label="Toggle Web Research" aria-pressed="false">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </button>
+              <button type="button" class="icon-btn toggle-pill" id="code-toggle-btn" title="Open Code IDE" aria-label="Open Code IDE">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              </button>
+            </div>
+            <div class="composer-right">
+              <button type="button" class="icon-btn toggle-pill" id="tts-toggle-btn" title="Read responses aloud (live voice)" aria-label="Toggle voice read-aloud" aria-pressed="false">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </button>
+              <button type="button" class="icon-btn toggle-pill" id="mic-btn" title="Live Talk (Speech-to-Text)" aria-label="Live Talk microphone">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              </button>
+              <button type="submit" class="send-btn" id="send-btn" title="Send message" aria-label="Send message">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <div class="resizer" id="resizer-right" title="Drag to resize code panel"></div>
+
+    <!-- RIGHT SLIDE-IN PANEL: Code IDE with manual intervention -->
+    <aside class="side-panel panel-right" id="panel-right" data-lang="rs" aria-label="Code IDE">
+      <div class="panel-header">
+        <button class="icon-btn" id="close-right-btn" title="Collapse code panel" aria-label="Collapse code panel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <div class="ide-title">Code IDE</div>
+        <div class="ide-actions">
+          <button class="text-btn" id="ide-new-btn" title="New code file">+ File</button>
+          <button class="text-btn" id="ide-open-dir-btn" title="Open local folder">Open</button>
+          <input type="file" id="ide-open-dir-input" webkitdirectory multiple hidden />
+          <button class="text-btn" id="ide-run-btn" title="Run / Preview active file">Run</button>
+          <button class="text-btn" id="ide-zip-btn" title="Export all IDE files as .zip">ZIP</button>
+          <button class="text-btn" id="ide-send-chat-btn" title="Attach selection or active file to chat">↗ Chat</button>
+          <button class="text-btn" id="ide-copy-btn" title="Copy code">Copy</button>
+          <button class="text-btn" id="ide-download-btn" title="Save file (Ctrl+S)">Save</button>
+        </div>
+      </div>
+
+      <nav class="or-mode-bar" role="tablist" aria-label="Operating Room Stations">
+        <button type="button" class="or-mode-btn active" data-or-tab="code" role="tab" aria-selected="true">Code</button>
+        <button type="button" class="or-mode-btn" data-or-tab="deps" role="tab" aria-selected="false">Deps <span class="or-badge hidden" id="or-deps-badge">0</span></button>
+        <button type="button" class="or-mode-btn" data-or-tab="nurses" role="tab" aria-selected="false">Nurses · RAG &amp; MCP</button>
+        <button type="button" class="or-mode-btn" data-or-tab="agents" role="tab" aria-selected="false">Agents · HITL</button>
+      </nav>
+
+      <div class="or-view active" id="or-view-code" role="tabpanel">
+      <div class="ide-tabs" id="ide-tabs"></div>
+
+      <div class="ide-meta-bar">
+        <button type="button" class="lang-badge clickable" id="ide-lang-badge" title="Open Language Plugin Port">RUST</button>
+        <input type="text" id="ide-filename" class="ide-filename-input" value="main.rs" aria-label="Active filename" />
+        <button class="text-btn" id="ide-undo-btn" title="Undo (Ctrl+Z)">↶</button>
+        <button class="text-btn" id="ide-redo-btn" title="Redo (Ctrl+Y)">↷</button>
+        <button class="text-btn" id="ide-tree-btn" title="Toggle project tree" aria-pressed="false">Tree</button>
+        <button class="text-btn" id="ide-langs-btn" title="Language Plugin Port (81 built-in + custom)">+Lang</button>
+        <button class="text-btn" id="ide-dup-btn" title="Duplicate file">Dup</button>
+        <button class="text-btn" id="ide-format-btn" title="Format code (JSON / smart indent)">Fmt</button>
+        <button class="text-btn" id="ide-find-toggle-btn" title="Find & Replace (Ctrl+F)">Find</button>
+        <button class="text-btn" id="ide-goto-btn" title="Go to line (Ctrl+G)">Ln</button>
+        <button class="text-btn" id="ide-wrap-btn" title="Toggle word wrap (Alt+Z)" aria-pressed="false">Wrap</button>
+        <button class="text-btn" id="ide-font-dec-btn" title="Decrease font size">A-</button>
+        <button class="text-btn" id="ide-font-inc-btn" title="Increase font size">A+</button>
+        <button class="text-btn" id="ide-ai-btn" title="Quick AI action on selection or file">AI ▾</button>
+        <button class="text-btn danger" id="ide-delete-btn" title="Close/Delete active file">Del</button>
+      </div>
+
+      <div class="ide-ai-bar hidden" id="ide-ai-bar">
+        <button type="button" class="pill-btn small" data-ai-action="explain">Explain</button>
+        <button type="button" class="pill-btn small" data-ai-action="fix">Fix Bug</button>
+        <button type="button" class="pill-btn small" data-ai-action="optimize">Optimize</button>
+        <button type="button" class="pill-btn small" data-ai-action="rust">Port → Rust</button>
+      </div>
+
+      <div class="ide-find-bar hidden" id="ide-find-bar">
+        <div class="ide-find-row">
+          <input type="text" id="ide-find-input" class="panel-input" placeholder="Find..." aria-label="Find text" />
+          <button type="button" class="text-btn" id="ide-find-case-btn" title="Match Case" aria-pressed="false">Aa</button>
+          <button type="button" class="text-btn" id="ide-find-regex-btn" title="Use Regex" aria-pressed="false">.*</button>
+          <span class="ide-find-count" id="ide-find-count">0/0</span>
+          <button class="text-btn" id="ide-find-prev-btn" title="Previous match">↑</button>
+          <button class="text-btn" id="ide-find-next-btn" title="Next match">↓</button>
+          <button class="icon-btn tiny" id="ide-find-close-btn" title="Close Find">&times;</button>
+        </div>
+        <div class="ide-find-row">
+          <input type="text" id="ide-replace-input" class="panel-input" placeholder="Replace with..." aria-label="Replace text" />
+          <button class="text-btn" id="ide-replace-btn" title="Replace current match">Replace</button>
+          <button class="text-btn" id="ide-replace-all-btn" title="Replace all matches">All</button>
+        </div>
+      </div>
+
+      <div class="ide-workspace-split">
+        <aside class="ide-tree hidden" id="ide-tree" aria-label="Project file tree"></aside>
+        <div class="ide-editor-wrap" id="ide-editor-wrap">
+          <div class="line-numbers" id="ide-lines" aria-hidden="true">1</div>
+          <div class="ide-code-stack">
+            <pre class="ide-highlight" id="ide-highlight" aria-hidden="true"></pre>
+            <textarea id="ide-editor" class="ide-editor" spellcheck="false" placeholder="// Write or edit code manually here, or click 'Edit in IDE ->' from any chat code block."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="ide-preview-resizer hidden" id="ide-preview-resizer" title="Drag to resize preview/console"></div>
+      <div class="ide-preview-wrap hidden" id="ide-preview-wrap">
+        <div class="preview-head">
+          <span id="ide-preview-title">Live Sandboxed Preview</span>
+          <button class="icon-btn tiny" id="ide-preview-close" title="Close preview">&times;</button>
+        </div>
+        <iframe id="ide-preview-frame" sandbox="allow-scripts" title="Code preview"></iframe>
+        <pre class="ide-console-out hidden" id="ide-console-out"></pre>
+      </div>
+      </div>
+
+      <!-- OR STATION 2: DEPENDENCIES & MANIFESTS -->
+      <section class="or-view" id="or-view-deps" role="tabpanel">
+        <div class="or-section-head">
+          <div>
+            <h3>Supply Cart · Self-Aware Dependencies</h3>
+            <p class="or-muted">Auto-detects missing crates, packages &amp; compilers across open files.</p>
+          </div>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small primary" id="or-auto-sync-btn">Auto-Sync Missing</button>
+            <button type="button" class="pill-btn small" id="or-deps-scan-btn">Rescan</button>
+            <button type="button" class="pill-btn small" id="or-gen-cargo-btn">Cargo.toml</button>
+            <button type="button" class="pill-btn small" id="or-gen-pkg-btn">package.json</button>
+            <button type="button" class="pill-btn small" id="or-gen-cmake-btn">CMake</button>
+          </div>
+        </div>
+        <div class="or-card" id="or-doctor-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Toolchain Doctor</span>
+            <span class="or-pill" id="or-doctor-status">Checking...</span>
+          </div>
+          <div class="or-muted small" id="or-doctor-body">Monitoring active language runtime &amp; local bridge.</div>
+        </div>
+        <div class="or-list" id="or-deps-list"></div>
+      </section>
+
+      <!-- OR STATION 3: SPECIALIST NURSES (TRINITY RAG, MCP, GUARD, CUSTOM PLUGINS) -->
+      <section class="or-view" id="or-view-nurses" role="tabpanel">
+        <div class="or-section-head">
+          <div>
+            <h3>Knowledge Nurses · RAG &amp; MCP</h3>
+            <p class="or-muted">Trinity Hybrid Retrieval (BM25 + TF-IDF Cosine + Symbol Graph · RRF k=60)</p>
+          </div>
+        </div>
+        <div class="or-nurse-roster" id="or-nurse-roster"></div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Nurse Trinity · Instant Knowledge</span>
+            <label class="or-check"><input type="checkbox" id="or-trinity-web-chk" /> + Web-Trinity</label>
+          </div>
+          <form class="research-form" id="or-trinity-form">
+            <input type="text" id="or-trinity-query" class="panel-input" placeholder="Search code, files, symbols, or web via RRF..." />
+            <button type="submit" class="pill-btn small primary">Retrieve</button>
+          </form>
+          <div class="or-muted small" id="or-trinity-status">Ready · indexes all IDE files, left-panel files &amp; web snippets.</div>
+          <div class="or-results" id="or-trinity-results"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Living Coding Library · Sources of Truth</span>
+            <span class="or-pill rrf">MDN · crates · npm · SO · GH</span>
+          </div>
+          <form class="research-form" id="or-truth-form">
+            <input type="text" id="or-truth-query" class="panel-input" placeholder="Look up official docs, crates, npm, StackOverflow..." />
+            <button type="submit" class="pill-btn small primary">Lookup</button>
+          </form>
+          <div class="or-muted small" id="or-truth-status">Live source-of-truth lookup feeds the center AI chat.</div>
+          <div class="or-results" id="or-truth-results"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-coral">Nurse Guard · Pre-Op Safety</span>
+            <button type="button" class="text-btn" id="or-guard-run-btn">Scan Active File</button>
+          </div>
+          <div class="or-results" id="or-guard-results"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-violet">Nurse MCP · Tool &amp; Server Port</span>
+            <button type="button" class="text-btn" id="or-mcp-export-btn">Export Config</button>
+          </div>
+          <form class="or-inline-form" id="or-mcp-form">
+            <input type="text" id="or-mcp-name" class="panel-input" placeholder="Server name" required />
+            <input type="text" id="or-mcp-url" class="panel-input" placeholder="http://127.0.0.1:..." required />
+            <button type="submit" class="pill-btn small primary">+ Plug MCP</button>
+          </form>
+          <div class="or-results" id="or-mcp-list"></div>
+        </div>
+
+        <form class="or-card or-inline-form" id="or-nurse-form">
+          <input type="text" id="or-nurse-id" class="panel-input" placeholder="Nurse id" required />
+          <input type="text" id="or-nurse-name" class="panel-input" placeholder="Name" required />
+          <input type="text" id="or-nurse-role" class="panel-input" placeholder="Specialty (RAG/QA/Docs)" />
+          <button type="submit" class="pill-btn small">+ Nurse</button>
+        </form>
+      </section>
+
+      <!-- OR STATION 4: OBSERVATION GALLERY (AI AGENTS & HITL LOG) -->
+      <section class="or-view" id="or-view-agents" role="tabpanel">
+        <div class="or-section-head">
+          <div>
+            <h3>Observation Gallery · Agents &amp; HITL</h3>
+            <p class="or-muted">Calm live view for human-in-the-loop oversight.</p>
+          </div>
+          <label class="or-check"><input type="checkbox" id="or-hitl-gate-chk" checked /> Require Diff Approval</label>
+        </div>
+
+        <form class="or-card or-inline-form" id="or-agent-form">
+          <input type="text" id="or-agent-id" class="panel-input" placeholder="agent-id" required />
+          <input type="text" id="or-agent-name" class="panel-input" placeholder="Agent Name" required />
+          <input type="text" id="or-agent-role" class="panel-input" placeholder="Role (Surgeon/Reviewer)" />
+          <button type="submit" class="pill-btn small primary">+ Connect</button>
+        </form>
+
+        <div class="or-list" id="or-agent-list"></div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span>Session Audit Log</span>
+            <div class="or-btn-row">
+              <button type="button" class="text-btn" id="or-log-export-btn">Export JSON</button>
+              <button type="button" class="text-btn" id="or-log-clear-btn">Clear</button>
+            </div>
+          </div>
+          <div class="or-log" id="or-log-list"></div>
+        </div>
+      </section>
+
+      <footer class="ide-statusbar" id="ide-statusbar">
+        <span id="ide-cursor-pos">Ln 1, Col 1</span>
+        <span id="ide-doc-stats">1 lines · 0 chars</span>
+        <span id="ide-status">Ready</span>
+        <span class="ide-status-right">
+          <button type="button" class="ide-target-btn" id="ide-bridge-btn" title="Check local runner bridge (127.0.0.1:8766)">Bridge: Off</button>
+          <button type="button" class="ide-target-btn" id="ide-target-btn" title="Select target OS / browser matrix">All OS</button>
+          <span id="ide-wrap-label">No Wrap</span>
+          <span>UTF-8</span>
+          <span class="ide-lang-dot-wrap"><i class="lang-dot" id="ide-lang-dot"></i><span id="ide-lang-name">Rust</span></span>
+        </span>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-label="AI Backend Settings">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Backend Settings</h2>
+        <button class="icon-btn" id="close-settings-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>Provider</span>
+          <select id="provider-select">
+            <option value="ollama">Ollama (Local Streaming)</option>
+            <option value="openai">OpenAI-Compatible (/v1/chat/completions)</option>
+            <option value="webllm">WebLLM (In-Browser, ../web-llm.js)</option>
+          </select>
+        </label>
+        <label class="field" id="endpoint-field">
+          <span>Endpoint URL</span>
+          <input type="text" id="endpoint-input" placeholder="http://localhost:11434/api/chat" />
+        </label>
+        <label class="field">
+          <span>Model</span>
+          <input type="text" id="model-input" placeholder="smollm2:135m" />
+        </label>
+        <label class="field hidden" id="apikey-field">
+          <span>API Key (stored locally in browser only)</span>
+          <input type="password" id="apikey-input" placeholder="Optional for local endpoints" autocomplete="off" />
+        </label>
+        <div class="modal-footer-actions">
+          <button class="pill-btn small" id="webllm-load-btn" style="display:none;">Load WebLLM Model</button>
+          <span class="settings-status" id="settings-status"></span>
+          <button class="pill-btn small primary" id="save-settings-btn">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Language Plugin Port Modal -->
+  <div class="modal-backdrop hidden" id="lang-modal" role="dialog" aria-modal="true" aria-label="Language Plugin Port">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2>Language Plugin Port <span class="lang-count-pill" id="lang-count-pill">81</span></h2>
+        <button class="icon-btn" id="close-lang-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form class="lang-form" id="lang-plugin-form">
+          <div class="lang-form-grid">
+            <input type="text" id="lp-id" placeholder="id (e.g. brainfuck)" required />
+            <input type="text" id="lp-name" placeholder="Display Name" required />
+            <input type="text" id="lp-ext" placeholder="Extensions (.bf, .b)" required />
+            <input type="text" id="lp-aliases" placeholder="Fence aliases (optional)" />
+            <div class="lp-color-row">
+              <input type="color" id="lp-color-picker" value="#44e5b5" aria-label="Pick color" />
+              <input type="text" id="lp-color" value="#44e5b5" placeholder="#44e5b5" required />
+              <span class="lp-contrast" id="lp-contrast">11.4:1</span>
+            </div>
+            <select id="lp-runner" aria-label="Preview runner">
+              <option value="none">Runner: Editor Only</option>
+              <option value="js">Runner: JS Console</option>
+              <option value="html">Runner: HTML Preview</option>
+              <option value="json">Runner: JSON Format</option>
+              <option value="md">Runner: Markdown Preview</option>
+            </select>
+          </div>
+          <div class="lang-form-actions">
+            <span class="settings-status" id="lp-status">Plugin any language via form, JSON, or window.ConstructULangs.register(...)</span>
+            <button type="button" class="pill-btn small" id="lp-import-btn">Import JSON</button>
+            <input type="file" id="lp-import-file" accept=".json,application/json" hidden />
+            <button type="button" class="pill-btn small" id="lp-export-btn">Export JSON</button>
+            <button type="submit" class="pill-btn small primary">+ Plug In</button>
+          </div>
+        </form>
+        <input type="text" id="lp-search" class="panel-input" placeholder="Search 81+ languages (Rust, C++, React, Node.js, ...)" />
+        <div class="lang-grid" id="lp-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OS & Browser Target Matrix Modal -->
+  <div class="modal-backdrop hidden" id="target-modal" role="dialog" aria-modal="true" aria-label="OS and Browser Target Matrix">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2>OS &amp; Browser Matrix <span class="lang-count-pill" id="target-count-pill">29 OS · 26 Browsers</span></h2>
+        <button class="icon-btn" id="close-target-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="build-hint-box">
+          <div class="build-hint-meta"><span id="build-hint-label">Rust → Universal (All OS)</span><button type="button" class="text-btn" id="build-hint-copy-btn">Copy</button></div>
+          <code id="build-hint-cmd">cargo build --release --target wasm32-unknown-unknown</code>
+        </div>
+        <div class="panel-tabs">
+          <button type="button" class="tab-btn active" id="tm-tab-os">OS &amp; Linux Distros</button>
+          <button type="button" class="tab-btn" id="tm-tab-browsers">Web Browsers &amp; Engines</button>
+        </div>
+        <input type="text" id="target-search" class="panel-input" placeholder="Search OS, Android, iOS, Ubuntu, Tails, Chrome, Safari, Tor..." />
+        <div class="lang-grid" id="target-grid"></div>
+        <form class="lang-form" id="target-plugin-form">
+          <div class="lang-form-grid">
+            <input type="text" id="tp-id" placeholder="custom os id (e.g. alpine)" required />
+            <input type="text" id="tp-name" placeholder="OS / Device Name" required />
+            <input type="text" id="tp-arch" placeholder="Arch (arm64 / riscv64 / x86_64)" />
+            <input type="text" id="tp-rust" placeholder="Rust target triple (optional)" />
+          </div>
+          <div class="lang-form-actions">
+            <span class="settings-status" id="tp-status">Plug in any OS or target via form or window.ConstructUTargets.register(...)</span>
+            <button type="submit" class="pill-btn small primary">+ Add OS Target</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Diff Approval Modal -->
+  <div class="modal-backdrop hidden" id="diff-modal" role="dialog" aria-modal="true" aria-label="Review Code Diff">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2>Review Changes: <span id="diff-filename"></span></h2>
+        <button class="icon-btn" id="close-diff-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="diff-summary" id="diff-summary"></div>
+        <pre class="diff-view" id="diff-view"></pre>
+        <div class="modal-footer-actions">
+          <button type="button" class="pill-btn small" id="diff-reject-btn">Reject</button>
+          <button type="button" class="pill-btn small" id="diff-new-btn">Open as New Copy</button>
+          <button type="button" class="pill-btn small primary" id="diff-accept-btn">Accept &amp; Save Undo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="languages.js?v=2"></script>
+  <script src="targets.js?v=1"></script>
+  <script src="ide-tools.js?v=1"></script>
+  <script src="or-suite.js?v=1"></script>
+  <script src="knowledge-engine.js?v=1"></script>
+  <script src="app.js?v=8"></script>
+</body>
+</html>

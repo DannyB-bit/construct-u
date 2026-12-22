@@ -1,0 +1,56 @@
+# Construct U
+
+A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed for speed, robustness, calm human-in-the-loop oversight, and pluggable AI agents.
+
+## Architecture
+
+- **Center Column (Chat — stays intact):** Minimal `Construct U` header & wordmark with feathered internal ambient light sweep (colors locked to the **TheAiCollective.art** palette: `#0aeddd` → `#0cc7e6` → `#d32444` → `#eaa71e` → `#ea5323`). Supports Ollama NDJSON streaming, OpenAI-compatible SSE endpoints, optional WebLLM (`../web-llm.js`), Live Talk (`SpeechRecognition` / `speechSynthesis`), and fenced code blocks with `Copy` & `Edit in IDE →`.
+- **Left Slide-In Panel (`Ctrl+B`):**
+  - **Files:** upload or drag-and-drop local files, preview, attach to chat context, or send to the IDE.
+  - **Web Research (9-Source RRF `k=60`):** live parallel search across **Wikipedia**, **DuckDuckGo**, **HackerNews**, **StackOverflow**, **GitHub**, **OpenAlex**, **MDN Docs**, **crates.io**, and **npm** (`Deep Web`, `Coding Truth`, and `Academic` modes), channel health chips with latency (`ms`), instant memory cache, research history, and **Grounded Answer Digest** with inline `[1]`..`[n]` citations.
+- **Right Slide-In Panel (`Ctrl+J`) — The Operating Room (`OR`):**
+  - **`Code` (Surgical Table):** **81 built-in languages** ranked by speed & robustness (**`#1` Rust → `#2` C++ → `#3` React → `#4` Node.js/JS → `#5` C → `#6` Go → `#7` TypeScript → `#8` Zig → `#9` C# → `#10` Java → `#11` Swift → `#12` Kotlin → … → `#99` Python last**), logo-colored token syntax highlighting, **29 OS targets + 26 browser engines** (`All OS` picker), Undo/Redo snapshot stack, string/comment-aware Formatter (`Fmt`), Find & Replace (`Aa` / `.*`), Project Tree, `Open` local folder & real disk `Save`, `ZIP` export (pure-JS PKZIP), resizable preview/console split, and **Unified Diff Approval Modal**.
+  - **`Deps` (Supply Cart):** self-aware import scanner & manifest auditor (`Cargo.toml`, `package.json`, `requirements.txt`, `go.mod`), live missing-count badge, one-click `Auto-Sync Missing`, install command copy, and **Toolchain Doctor**.
+  - **`Nurses · RAG & MCP`:** **Nurse Trinity** (real client-side Okapi BM25 + TF-IDF Cosine + Symbol Graph + RRF `k=60` hybrid retrieval + optional Web-Trinity), **Living Coding Library** (`MDN`/`crates.io`/`npm`/`StackOverflow`/`GitHub`/`HackerNews`), **Nurse Guard** (static pre-op audit for secrets, XSS, `eval()`, `TODO`, brace balance), **Nurse MCP** (HTTP/JSON-RPC server registry + ping + config export), and custom **`+ Nurse`** plugin form.
+  - **`Agents · HITL` (Observation Gallery):** plug-in port for external AI agents, `Require Diff Approval` gate (ON by default), and real timestamped Session Audit Log (`Export JSON` / `Clear`).
+
+## Themes
+Default theme is **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/rose/amber/coral + crisp white `#f7f7f7` composer), plus **`White`** (pure `#ffffff`) and **`Dark`** (inverted `#000000`).
+
+## Run Locally
+
+```bash
+# 1. Serve the studio UI (ES modules require HTTP, not file://)
+python -m http.server 8765 --bind 127.0.0.1
+# Open http://127.0.0.1:8765/
+
+# 2. Optional: local compiler/runner bridge (127.0.0.1:8766, 10s timeout)
+python server_bridge.py
+```
+
+Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative to this folder (or connect Ollama / any OpenAI-compatible endpoint in Settings).
+
+## Plugin & Agent APIs
+
+- **Languages:** `window.ConstructULangs` (`register`, `remove`, `list`, `resolveByFilename`, `resolveByFence`, `exportJson`, `importJson`, `onChange`)
+- **OS & Browser Targets:** `window.ConstructUTargets` (`list`, `get`, `listBrowsers`, `register`, `remove`, `buildHint`, `onChange`)
+- **Operating Room & Agents:** `window.ConstructUOR` (`scanDependencies`, `trinitySearch`, `webTrinitySearch`, `runGuardAudit`, `nurses`, `mcp`, `agents.register`, `agents.proposePatch`, `log`)
+- **Knowledge & Dep Doctor:** `window.ConstructUKnowledge` (`search`, `auditManifests`, `buildGroundedDigest`, `toolchainInstallHint`)
+- **IDE Utilities:** `window.ConstructUIdeTools` (`createHistory`, `smartFormat`, `computeDiff`, `highlightCode`, `buildJsPreviewDoc`, `buildZipBlob`)
+
+## Key Shortcuts
+`Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
+
+## Files
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `knowledge-engine.js` · `server_bridge.py`
+
+## Verification Self-Tests
+```bash
+node --check languages.js targets.js ide-tools.js or-suite.js knowledge-engine.js app.js
+python server_bridge.py --self-test
+```
+
+## Notes
+- Compiled languages (Rust, C++, Go, Swift, Kotlin, etc.) execute locally only when `server_bridge.py` is running and the compiler is installed on the host.
+- API keys entered in Settings are stored only in browser `localStorage` on your device.
+- Version: `v1.0.0` (Private repository).

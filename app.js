@@ -1,0 +1,2458 @@
+(() => {
+  'use strict';
+
+  const STORAGE = {
+    theme: 'cu-studio-theme-v2',
+    settings: 'cu-studio-settings',
+    ideFiles: 'cu-studio-ide-files-v2',
+    idePrefs: 'cu-studio-ide-prefs',
+    osTarget: 'cu-studio-os-target'
+  };
+
+  const LANGS = window.ConstructULangs;
+  const TARGETS = window.ConstructUTargets;
+  const TOOLS = window.ConstructUIdeTools;
+  const OR = window.ConstructUOR;
+  const KNOW = window.ConstructUKnowledge;
+  const history = TOOLS.createHistory();
+  const diskHandles = new Map();
+  const closedTabs = [];
+  const BRIDGE_URL = 'http://127.0.0.1:8766';
+
+  const DEFAULT_SETTINGS = {
+    provider: 'ollama',
+    endpoint: 'http://localhost:11434/api/chat',
+    model: 'smollm2:135m',
+    apiKey: ''
+  };
+
+  const DEFAULT_IDE_FILES = [
+    {
+      id: 'welcome-rs',
+      name: 'main.rs',
+      content: 'fn main() {\n    println!("Construct U // Rust ready");\n}\n'
+    }
+  ];
+
+  const state = {
+    theme: localStorage.getItem(STORAGE.theme) || 'color',
+    settings: loadJson(STORAGE.settings, DEFAULT_SETTINGS),
+    files: [],
+    activePreviewFileId: null,
+    contextItems: [],
+    ideFiles: [],
+    activeIdeId: null,
+    idePrefs: loadJson(STORAGE.idePrefs, { fontSize: 13, wrap: false }),
+    targetId: localStorage.getItem(STORAGE.osTarget) || 'universal',
+    targetTab: 'os',
+    findMatches: [],
+    findIdx: -1,
+    findCase: false,
+    findRegex: false,
+    pendingDiff: null,
+    bridgeOnline: false,
+    bridgeToolchains: {},
+    dirtyIds: new Set(),
+    researchMode: 'web',
+    researchHistory: [],
+    lastResearch: null,
+    messages: [],
+    webOnSend: false,
+    ttsEnabled: false,
+    recognition: null,
+    isListening: false,
+    isStreaming: false,
+    abortController: null,
+    webllmEngine: null
+  };
+  state.activeIdeId = state.ideFiles[0]?.id || null;
+
+  const $ = (id) => document.getElementById(id);
+  const dom = {
+    workspace: $('workspace'),
+    panelLeft: $('panel-left'),
+    panelRight: $('panel-right'),
+    resizerLeft: $('resizer-left'),
+    resizerRight: $('resizer-right'),
+    toggleLeft: $('toggle-left-btn'),
+    toggleRight: $('toggle-right-btn'),
+    closeLeft: $('close-left-btn'),
+    closeRight: $('close-right-btn'),
+    newChat: $('new-chat-btn'),
+    chatStream: $('chat-stream'),
+    emptyState: $('empty-state'),
+    composerForm: $('composer-form'),
+    chatInput: $('chat-input'),
+    contextChips: $('context-chips'),
+    attachBtn: $('attach-btn'),
+    webToggle: $('web-toggle-btn'),
+    codeToggle: $('code-toggle-btn'),
+    ttsToggle: $('tts-toggle-btn'),
+    micBtn: $('mic-btn'),
+    sendBtn: $('send-btn'),
+    voiceIndicator: $('voice-indicator'),
+    voiceStatus: $('voice-status-text'),
+    voiceStop: $('voice-stop-btn'),
+    fileSearch: $('file-search'),
+    fileUpload: $('file-upload-input'),
+    dropZone: $('drop-zone'),
+    fileList: $('file-list'),
+    filePreview: $('file-preview'),
+    filePreviewName: $('file-preview-name'),
+    filePreviewBody: $('file-preview-body'),
+    fileOpenIde: $('file-open-ide-btn'),
+    filePreviewClose: $('file-preview-close'),
+    researchForm: $('research-form'),
+    researchQuery: $('research-query'),
+    researchChannels: $('research-channels'),
+    researchStatus: $('research-status'),
+    researchHistory: $('research-history'),
+    researchDigestCard: $('research-digest-card'),
+    researchDigestBody: $('research-digest-body'),
+    researchSendAllBtn: $('research-send-all-btn'),
+    researchResults: $('research-results'),
+    ideTabs: $('ide-tabs'),
+    ideLangBadge: $('ide-lang-badge'),
+    ideFilename: $('ide-filename'),
+    ideStatus: $('ide-status'),
+    ideEditor: $('ide-editor'),
+    ideHighlight: $('ide-highlight'),
+    ideLines: $('ide-lines'),
+    ideTree: $('ide-tree'),
+    ideTreeBtn: $('ide-tree-btn'),
+    ideNew: $('ide-new-btn'),
+    ideOpenDirBtn: $('ide-open-dir-btn'),
+    ideOpenDirInput: $('ide-open-dir-input'),
+    ideZipBtn: $('ide-zip-btn'),
+    ideUndoBtn: $('ide-undo-btn'),
+    ideRedoBtn: $('ide-redo-btn'),
+    ideGotoBtn: $('ide-goto-btn'),
+    ideAiBtn: $('ide-ai-btn'),
+    ideAiBar: $('ide-ai-bar'),
+    ideLangsBtn: $('ide-langs-btn'),
+    ideDup: $('ide-dup-btn'),
+    ideFormat: $('ide-format-btn'),
+    ideFindToggle: $('ide-find-toggle-btn'),
+    ideFindCase: $('ide-find-case-btn'),
+    ideFindRegex: $('ide-find-regex-btn'),
+    ideWrapBtn: $('ide-wrap-btn'),
+    ideFontDec: $('ide-font-dec-btn'),
+    ideFontInc: $('ide-font-inc-btn'),
+    ideRun: $('ide-run-btn'),
+    ideSendChat: $('ide-send-chat-btn'),
+    ideCopy: $('ide-copy-btn'),
+    ideDownload: $('ide-download-btn'),
+    ideDelete: $('ide-delete-btn'),
+    ideFindBar: $('ide-find-bar'),
+    ideFindInput: $('ide-find-input'),
+    ideFindCount: $('ide-find-count'),
+    ideFindPrev: $('ide-find-prev-btn'),
+    ideFindNext: $('ide-find-next-btn'),
+    ideFindClose: $('ide-find-close-btn'),
+    ideReplaceInput: $('ide-replace-input'),
+    ideReplaceBtn: $('ide-replace-btn'),
+    ideReplaceAllBtn: $('ide-replace-all-btn'),
+    ideCursorPos: $('ide-cursor-pos'),
+    ideDocStats: $('ide-doc-stats'),
+    ideWrapLabel: $('ide-wrap-label'),
+    ideLangDot: $('ide-lang-dot'),
+    ideLangName: $('ide-lang-name'),
+    idePreviewResizer: $('ide-preview-resizer'),
+    idePreviewWrap: $('ide-preview-wrap'),
+    idePreviewTitle: $('ide-preview-title'),
+    idePreviewFrame: $('ide-preview-frame'),
+    ideConsoleOut: $('ide-console-out'),
+    idePreviewClose: $('ide-preview-close'),
+    ideBridgeBtn: $('ide-bridge-btn'),
+    diffModal: $('diff-modal'),
+    closeDiffBtn: $('close-diff-btn'),
+    diffFilename: $('diff-filename'),
+    diffSummary: $('diff-summary'),
+    diffView: $('diff-view'),
+    diffRejectBtn: $('diff-reject-btn'),
+    diffNewBtn: $('diff-new-btn'),
+    diffAcceptBtn: $('diff-accept-btn'),
+    settingsBtn: $('settings-btn'),
+    settingsModal: $('settings-modal'),
+    closeSettings: $('close-settings-btn'),
+    providerSelect: $('provider-select'),
+    endpointField: $('endpoint-field'),
+    endpointInput: $('endpoint-input'),
+    modelInput: $('model-input'),
+    apikeyField: $('apikey-field'),
+    apikeyInput: $('apikey-input'),
+    webllmLoadBtn: $('webllm-load-btn'),
+    settingsStatus: $('settings-status'),
+    saveSettingsBtn: $('save-settings-btn'),
+    langModal: $('lang-modal'),
+    closeLangBtn: $('close-lang-btn'),
+    langCountPill: $('lang-count-pill'),
+    langForm: $('lang-plugin-form'),
+    lpId: $('lp-id'),
+    lpName: $('lp-name'),
+    lpExt: $('lp-ext'),
+    lpAliases: $('lp-aliases'),
+    lpColorPicker: $('lp-color-picker'),
+    lpColor: $('lp-color'),
+    lpContrast: $('lp-contrast'),
+    lpRunner: $('lp-runner'),
+    lpStatus: $('lp-status'),
+    lpImportBtn: $('lp-import-btn'),
+    lpImportFile: $('lp-import-file'),
+    lpExportBtn: $('lp-export-btn'),
+    lpSearch: $('lp-search'),
+    lpGrid: $('lp-grid'),
+    ideTargetBtn: $('ide-target-btn'),
+    targetModal: $('target-modal'),
+    closeTargetBtn: $('close-target-btn'),
+    targetCountPill: $('target-count-pill'),
+    buildHintLabel: $('build-hint-label'),
+    buildHintCmd: $('build-hint-cmd'),
+    buildHintCopyBtn: $('build-hint-copy-btn'),
+    tmTabOs: $('tm-tab-os'),
+    tmTabBrowsers: $('tm-tab-browsers'),
+    targetSearch: $('target-search'),
+    targetGrid: $('target-grid'),
+    targetForm: $('target-plugin-form'),
+    tpId: $('tp-id'),
+    tpName: $('tp-name'),
+    tpArch: $('tp-arch'),
+    tpRust: $('tp-rust'),
+    tpStatus: $('tp-status'),
+    orViewCode: $('or-view-code'),
+    orViewDeps: $('or-view-deps'),
+    orViewNurses: $('or-view-nurses'),
+    orViewAgents: $('or-view-agents'),
+    orDepsScanBtn: $('or-deps-scan-btn'),
+    orGenCargoBtn: $('or-gen-cargo-btn'),
+    orGenPkgBtn: $('or-gen-pkg-btn'),
+    orGenCmakeBtn: $('or-gen-cmake-btn'),
+    orDepsList: $('or-deps-list'),
+    orDepsBadge: $('or-deps-badge'),
+    orAutoSyncBtn: $('or-auto-sync-btn'),
+    orDoctorStatus: $('or-doctor-status'),
+    orDoctorBody: $('or-doctor-body'),
+    orTruthForm: $('or-truth-form'),
+    orTruthQuery: $('or-truth-query'),
+    orTruthStatus: $('or-truth-status'),
+    orTruthResults: $('or-truth-results'),
+    orNurseRoster: $('or-nurse-roster'),
+    orTrinityForm: $('or-trinity-form'),
+    orTrinityQuery: $('or-trinity-query'),
+    orTrinityWebChk: $('or-trinity-web-chk'),
+    orTrinityStatus: $('or-trinity-status'),
+    orTrinityResults: $('or-trinity-results'),
+    orGuardRunBtn: $('or-guard-run-btn'),
+    orGuardResults: $('or-guard-results'),
+    orMcpForm: $('or-mcp-form'),
+    orMcpName: $('or-mcp-name'),
+    orMcpUrl: $('or-mcp-url'),
+    orMcpExportBtn: $('or-mcp-export-btn'),
+    orMcpList: $('or-mcp-list'),
+    orNurseForm: $('or-nurse-form'),
+    orNurseId: $('or-nurse-id'),
+    orNurseName: $('or-nurse-name'),
+    orNurseRole: $('or-nurse-role'),
+    orHitlGateChk: $('or-hitl-gate-chk'),
+    orAgentForm: $('or-agent-form'),
+    orAgentId: $('or-agent-id'),
+    orAgentName: $('or-agent-name'),
+    orAgentRole: $('or-agent-role'),
+    orAgentList: $('or-agent-list'),
+    orLogList: $('or-log-list'),
+    orLogExportBtn: $('or-log-export-btn'),
+    orLogClearBtn: $('or-log-clear-btn')
+  };
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? { ...fallback, ...JSON.parse(raw) } : structuredClone(fallback);
+    } catch (err) {
+      console.warn(`Failed reading ${key}:`, err);
+      return structuredClone(fallback);
+    }
+  }
+
+  function loadJsonArray(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : fallback;
+      return Array.isArray(parsed) && parsed.length ? parsed : structuredClone(fallback);
+    } catch (err) {
+      console.warn(`Failed reading ${key}:`, err);
+      return structuredClone(fallback);
+    }
+  }
+
+  // Fix array state if loaded from object spread
+  state.ideFiles = loadJsonArray(STORAGE.ideFiles, DEFAULT_IDE_FILES);
+  state.activeIdeId = state.ideFiles[0]?.id || null;
+
+  function uid(prefix = 'id') {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function setTheme(theme) {
+    const valid = ['white', 'dark', 'color'].includes(theme) ? theme : 'color';
+    state.theme = valid;
+    document.documentElement.setAttribute('data-theme', valid);
+    localStorage.setItem(STORAGE.theme, valid);
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.themeChoice === valid);
+    });
+  }
+
+  function setPanelOpen(side, open) {
+    const panel = side === 'left' ? dom.panelLeft : dom.panelRight;
+    const resizer = side === 'left' ? dom.resizerLeft : dom.resizerRight;
+    panel.classList.toggle('open', open);
+    resizer.classList.toggle('active', open);
+    if (side === 'right') dom.codeToggle.classList.toggle('active', open);
+  }
+
+  function togglePanel(side) {
+    const panel = side === 'left' ? dom.panelLeft : dom.panelRight;
+    setPanelOpen(side, !panel.classList.contains('open'));
+  }
+
+  function switchLeftTab(tabName) {
+    document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+      const active = btn.dataset.leftTab === tabName;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    $('left-tab-files').classList.toggle('active', tabName === 'files');
+    $('left-tab-research').classList.toggle('active', tabName === 'research');
+  }
+
+  function bindResizer(resizerEl, side) {
+    let dragging = false;
+    resizerEl.addEventListener('mousedown', (e) => {
+      dragging = true;
+      resizerEl.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const maxW = Math.min(680, Math.floor(window.innerWidth * 0.45));
+      const raw = side === 'left' ? e.clientX : window.innerWidth - e.clientX;
+      const clamped = Math.max(240, Math.min(maxW, raw));
+      const cssVar = side === 'left' ? '--panel-left-w' : '--panel-right-w';
+      document.documentElement.style.setProperty(cssVar, `${clamped}px`);
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      resizerEl.classList.remove('dragging');
+      document.body.style.userSelect = '';
+    });
+  }
+
+  /* CONTEXT CHIPS */
+  function addContextItem(item) {
+    if (state.contextItems.some((x) => x.label === item.label)) return;
+    state.contextItems.push(item);
+    renderContextChips();
+  }
+
+  function renderContextChips() {
+    dom.contextChips.innerHTML = '';
+    state.contextItems.forEach((item, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      const label = document.createElement('span');
+      label.textContent = item.label;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.title = 'Remove from context';
+      remove.addEventListener('click', () => {
+        state.contextItems.splice(idx, 1);
+        renderContextChips();
+      });
+      chip.append(label, remove);
+      dom.contextChips.appendChild(chip);
+    });
+  }
+
+  /* LEFT PANEL: FILES */
+  function formatBytes(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(1)} MB`;
+  }
+
+  async function ingestFiles(fileList) {
+    for (const file of fileList) {
+      let text = '';
+      try {
+        text = await file.text();
+      } catch (err) {
+        console.warn(`Could not read ${file.name}:`, err);
+        text = `[Binary or unreadable file: ${err.message}]`;
+      }
+      const entry = { id: uid('file'), name: file.name, size: file.size, content: text };
+      state.files.push(entry);
+      addContextItem({ kind: 'file', label: file.name, content: text.slice(0, 16000) });
+    }
+    renderFileList();
+    setPanelOpen('left', true);
+    switchLeftTab('files');
+  }
+
+  function renderFileList() {
+    const query = dom.fileSearch.value.trim().toLowerCase();
+    dom.fileList.innerHTML = '';
+    const filtered = state.files.filter((f) => f.name.toLowerCase().includes(query));
+    filtered.forEach((file) => {
+      const li = document.createElement('li');
+      li.className = 'file-item';
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'fname';
+      nameSpan.textContent = file.name;
+      const sizeSpan = document.createElement('span');
+      sizeSpan.className = 'fsize';
+      sizeSpan.textContent = formatBytes(file.size);
+      const delBtn = document.createElement('button');
+      delBtn.className = 'icon-btn tiny';
+      delBtn.textContent = '×';
+      delBtn.title = 'Remove file';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.files = state.files.filter((x) => x.id !== file.id);
+        if (state.activePreviewFileId === file.id) {
+          dom.filePreview.classList.add('hidden');
+          state.activePreviewFileId = null;
+        }
+        renderFileList();
+      });
+      li.append(nameSpan, sizeSpan, delBtn);
+      li.addEventListener('click', () => previewLocalFile(file));
+      dom.fileList.appendChild(li);
+    });
+  }
+
+  function previewLocalFile(file) {
+    state.activePreviewFileId = file.id;
+    dom.filePreviewName.textContent = file.name;
+    dom.filePreviewBody.textContent = file.content.slice(0, 8000);
+    dom.filePreview.classList.remove('hidden');
+  }
+
+  /* LEFT PANEL: DEEP 9-SOURCE RRF WEB RESEARCH (PERPLEXITY-STYLE CITATIONS) */
+  function renderResearchHistory() {
+    dom.researchHistory.innerHTML = '';
+    state.researchHistory.slice(0, 6).forEach((hq) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hist-chip';
+      btn.textContent = hq.length > 22 ? `${hq.slice(0, 22)}…` : hq;
+      btn.title = hq;
+      btn.addEventListener('click', () => runWebResearch(hq));
+      dom.researchHistory.appendChild(btn);
+    });
+  }
+
+  async function runWebResearch(query, modeOverride) {
+    const q = String(query || '').trim();
+    if (!q) return [];
+    const mode = modeOverride || state.researchMode || 'web';
+    setPanelOpen('left', true);
+    switchLeftTab('research');
+    dom.researchQuery.value = q;
+    dom.researchStatus.textContent = `Fan-out (${mode}) across live sources for "${q}"...`;
+    dom.researchResults.innerHTML = '';
+    dom.researchChannels.innerHTML = '';
+    dom.researchDigestCard.classList.add('hidden');
+
+    if (!state.researchHistory.includes(q)) {
+      state.researchHistory.unshift(q);
+      if (state.researchHistory.length > 8) state.researchHistory.pop();
+      renderResearchHistory();
+    }
+
+    const res = await KNOW.search(q, mode);
+    state.lastResearch = res;
+    renderResearchResults(res);
+    OR.log.add('web-trinity', 'deep-search', `"${q}" (${mode}) → ${res.results.length} fused${res.cached ? ' [cache]' : ''}`);
+    return res.results;
+  }
+
+  function renderResearchResults(payload) {
+    const { results, channels, digest, cached } = payload;
+    dom.researchChannels.innerHTML = '';
+    channels.forEach((c) => {
+      const chip = document.createElement('span');
+      chip.className = `ch-chip ${c.ok ? 'ok' : 'err'}`;
+      chip.textContent = c.ok ? `${c.name}: ${c.count} · ${c.ms}ms` : `${c.name}: ${c.error}`;
+      dom.researchChannels.appendChild(chip);
+    });
+
+    dom.researchResults.innerHTML = '';
+    if (!results.length) {
+      dom.researchStatus.textContent = 'No live results returned (check channel chips above).';
+      dom.researchDigestCard.classList.add('hidden');
+      return;
+    }
+
+    dom.researchStatus.textContent = `${results.length} RRF-fused result(s)${cached ? ' · instant cache' : ''} · k=${KNOW.RRF_K}`;
+    if (digest) {
+      dom.researchDigestBody.textContent = digest;
+      dom.researchDigestCard.classList.remove('hidden');
+    }
+
+    results.forEach((r) => {
+      const card = document.createElement('article');
+      card.className = 'research-card';
+      const head = document.createElement('div');
+      const cite = document.createElement('span');
+      cite.className = 'cite-num';
+      cite.textContent = `[${r.cite}]`;
+      const link = document.createElement('a');
+      link.href = r.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = r.title;
+      head.append(cite, link);
+      const body = document.createElement('p');
+      body.textContent = r.snippet;
+      const foot = document.createElement('div');
+      foot.className = 'research-card-foot';
+      const src = document.createElement('span');
+      src.textContent = `${r.sources.join(' + ')} · RRF ${r.rrf} · ${Math.round(r.confidence * 100)}%`;
+      const addBtn = document.createElement('button');
+      addBtn.className = 'text-btn';
+      addBtn.textContent = '+ Use in chat';
+      addBtn.addEventListener('click', () => {
+        addContextItem({ kind: 'web', label: `[${r.cite}] ${r.title.slice(0, 24)}`, content: `[${r.cite}] ${r.title} (${r.url})\n${r.snippet}` });
+      });
+      foot.append(src, addBtn);
+      card.append(head, body, foot);
+      dom.researchResults.appendChild(card);
+    });
+  }
+
+  /* RIGHT PANEL: CODE IDE */
+  function getActiveIdeFile() {
+    return state.ideFiles.find((f) => f.id === state.activeIdeId) || state.ideFiles[0] || null;
+  }
+
+  function saveIdeFiles() {
+    try {
+      localStorage.setItem(STORAGE.ideFiles, JSON.stringify(state.ideFiles));
+    } catch (err) {
+      console.warn('Could not persist IDE files:', err);
+    }
+  }
+
+  function syncHighlight() {
+    const active = getActiveIdeFile();
+    const meta = LANGS.resolveByFilename(active ? active.name : 'main.rs');
+    dom.ideHighlight.innerHTML = TOOLS.highlightCode(dom.ideEditor.value, meta);
+    dom.ideHighlight.scrollTop = dom.ideEditor.scrollTop;
+    dom.ideHighlight.scrollLeft = dom.ideEditor.scrollLeft;
+  }
+
+  function renderTree() {
+    if (dom.ideTree.classList.contains('hidden')) return;
+    dom.ideTree.innerHTML = '';
+    const groups = new Map();
+    state.ideFiles.forEach((file) => {
+      const parts = String(file.name).replace(/\\/g, '/').split('/');
+      const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '/';
+      if (!groups.has(folder)) groups.set(folder, []);
+      groups.get(folder).push({ file, base: parts[parts.length - 1] });
+    });
+    Array.from(groups.keys()).sort().forEach((folder) => {
+      const head = document.createElement('div');
+      head.className = 'tree-folder';
+      head.textContent = folder === '/' ? 'root' : `${folder}/`;
+      dom.ideTree.appendChild(head);
+      groups.get(folder).forEach(({ file, base }) => {
+        const meta = LANGS.resolveByFilename(file.name);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `tree-file${file.id === state.activeIdeId ? ' active' : ''}`;
+        btn.style.setProperty('--lang-color', meta.color);
+        const dot = document.createElement('i');
+        dot.className = 'lang-dot';
+        const nm = document.createElement('span');
+        nm.textContent = base;
+        btn.append(dot, nm);
+        btn.addEventListener('click', () => { state.activeIdeId = file.id; renderIde(); });
+        dom.ideTree.appendChild(btn);
+      });
+    });
+  }
+
+  function updateLineNumbers() {
+    const rawLines = dom.ideEditor.value.split('\n');
+    if (!state.idePrefs.wrap) {
+      const nums = [];
+      for (let i = 1; i <= Math.max(1, rawLines.length); i++) nums.push(i);
+      dom.ideLines.textContent = nums.join('\n');
+      return;
+    }
+    const width = Math.max(80, dom.ideEditor.clientWidth - 24);
+    const charW = Math.max(6, (Number(state.idePrefs.fontSize) || 13) * 0.61);
+    const maxCols = Math.max(10, Math.floor(width / charW));
+    const nums = [];
+    rawLines.forEach((line, idx) => {
+      const rows = Math.max(1, Math.ceil((line.length || 1) / maxCols));
+      nums.push(String(idx + 1));
+      for (let r = 1; r < rows; r++) nums.push('');
+    });
+    dom.ideLines.textContent = nums.join('\n');
+  }
+
+  function langKeyFromExt(ext) {
+    return LANGS.resolveByFence(ext).id;
+  }
+
+  function langKeyFromName(name) {
+    return LANGS.resolveByFilename(name).id;
+  }
+
+  function updateTargetUi() {
+    const t = TARGETS.get(state.targetId);
+    const active = getActiveIdeFile();
+    const lang = LANGS.resolveByFilename(active ? active.name : 'main.rs');
+    dom.ideTargetBtn.textContent = t.id === 'universal' ? 'All OS' : t.name;
+    dom.buildHintLabel.textContent = `${lang.name} → ${t.name} (${t.arch})`;
+    dom.buildHintCmd.textContent = TARGETS.buildHint(t.id, lang.id, active ? active.name : 'main.rs');
+  }
+
+  function applyIdeLang(name) {
+    const meta = LANGS.resolveByFilename(name);
+    dom.panelRight.setAttribute('data-lang', meta.id);
+    dom.panelRight.style.setProperty('--lang-color', meta.color);
+    dom.ideLangBadge.textContent = meta.name.toUpperCase();
+    dom.ideLangName.textContent = meta.name;
+    dom.ideLangDot.style.background = meta.color;
+    updateTargetUi();
+  }
+
+  function applyIdePrefs() {
+    const sz = Math.max(10, Math.min(24, Number(state.idePrefs.fontSize) || 13));
+    state.idePrefs.fontSize = sz;
+    dom.panelRight.style.setProperty('--ide-font-size', `${sz}px`);
+    const wrap = Boolean(state.idePrefs.wrap);
+    dom.ideEditor.classList.toggle('wrap', wrap);
+    dom.ideHighlight.classList.toggle('wrap', wrap);
+    dom.ideWrapBtn.classList.toggle('active', wrap);
+    dom.ideWrapBtn.setAttribute('aria-pressed', String(wrap));
+    dom.ideWrapLabel.textContent = wrap ? 'Wrap' : 'No Wrap';
+    localStorage.setItem(STORAGE.idePrefs, JSON.stringify(state.idePrefs));
+    updateLineNumbers();
+  }
+
+  function updateIdeStats() {
+    const val = dom.ideEditor.value;
+    const lines = Math.max(1, val.split('\n').length);
+    const pos = dom.ideEditor.selectionStart || 0;
+    const before = val.slice(0, pos).split('\n');
+    const ln = before.length;
+    const col = before[before.length - 1].length + 1;
+    dom.ideCursorPos.textContent = `Ln ${ln}, Col ${col}`;
+    dom.ideDocStats.textContent = `${lines} lines · ${val.length} chars`;
+  }
+
+  function closeIdeTab(fileId) {
+    if (state.ideFiles.length <= 1) { dom.ideStatus.textContent = 'Keep at least 1 file'; return; }
+    const target = state.ideFiles.find((f) => f.id === fileId);
+    if (!target) return;
+    if (state.dirtyIds.has(fileId) && !window.confirm(`Close "${target.name}"? (Use Ctrl+Shift+T to reopen.)`)) return;
+    closedTabs.push({ ...target });
+    state.dirtyIds.delete(fileId);
+    state.ideFiles = state.ideFiles.filter((f) => f.id !== fileId);
+    if (state.activeIdeId === fileId) state.activeIdeId = state.ideFiles[0].id;
+    saveIdeFiles();
+    renderIde();
+    dom.ideStatus.textContent = `Closed ${target.name} (Ctrl+Shift+T)`;
+  }
+
+  function renderIde() {
+    dom.ideTabs.innerHTML = '';
+    state.ideFiles.forEach((file) => {
+      const meta = LANGS.resolveByFilename(file.name);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ide-tab${file.id === state.activeIdeId ? ' active' : ''}`;
+      btn.setAttribute('data-lang', meta.id);
+      btn.style.setProperty('--lang-color', meta.color);
+      const dot = document.createElement('i');
+      dot.className = 'lang-dot';
+      const title = document.createElement('span');
+      title.textContent = file.name.split('/').pop();
+      btn.title = file.name;
+      const close = document.createElement('span');
+      close.className = 'tab-close';
+      close.textContent = '×';
+      close.title = 'Close file';
+      close.addEventListener('click', (e) => { e.stopPropagation(); closeIdeTab(file.id); });
+      btn.append(dot, title);
+      if (state.dirtyIds.has(file.id)) {
+        const dirty = document.createElement('i');
+        dirty.className = 'dirty-dot';
+        dirty.title = 'Modified';
+        btn.appendChild(dirty);
+      }
+      btn.appendChild(close);
+      btn.addEventListener('click', () => { state.activeIdeId = file.id; renderIde(); });
+      dom.ideTabs.appendChild(btn);
+    });
+    const active = getActiveIdeFile();
+    dom.ideFilename.value = active ? active.name : '';
+    dom.ideEditor.value = active ? active.content : '';
+    applyIdeLang(active ? active.name : '');
+    syncHighlight();
+    renderTree();
+    updateLineNumbers();
+    updateIdeStats();
+  }
+
+  function openDiffModal(existing, newContent) {
+    state.pendingDiff = { targetId: existing.id, name: existing.name, newContent };
+    dom.diffFilename.textContent = existing.name;
+    const diff = TOOLS.computeDiff(existing.content, newContent);
+    let adds = 0, dels = 0;
+    dom.diffView.innerHTML = '';
+    diff.forEach((d) => {
+      if (d.type === 'add') adds++;
+      else if (d.type === 'del') dels++;
+      const span = document.createElement('span');
+      span.className = `diff-line diff-${d.type}`;
+      span.textContent = `${d.type === 'add' ? '+' : d.type === 'del' ? '-' : ' '} ${d.line}`;
+      dom.diffView.appendChild(span);
+    });
+    dom.diffSummary.textContent = `+${adds} added · -${dels} removed`;
+    dom.diffModal.classList.remove('hidden');
+  }
+
+  function openCodeInIde(name, content, forceReplace = false) {
+    const existing = state.ideFiles.find((f) => f.name === name);
+    if (existing) {
+      if (!forceReplace && existing.content !== content && existing.content.trim().length > 0) {
+        setPanelOpen('right', true);
+        openDiffModal(existing, content);
+        return;
+      }
+      history.push(existing.id, existing.content);
+      existing.content = content;
+      state.activeIdeId = existing.id;
+      state.dirtyIds.add(existing.id);
+    } else {
+      const created = { id: uid('ide'), name: name || `snippet-${state.ideFiles.length + 1}.rs`, content };
+      history.push(created.id, content);
+      state.ideFiles.push(created);
+      state.activeIdeId = created.id;
+    }
+    saveIdeFiles();
+    renderIde();
+    setPanelOpen('right', true);
+    dom.ideStatus.textContent = 'Loaded';
+  }
+
+  function undoIde() {
+    const active = getActiveIdeFile();
+    if (!active) return;
+    const prev = history.undo(active.id, active.content);
+    if (prev === null) { dom.ideStatus.textContent = 'Nothing to undo'; return; }
+    active.content = prev;
+    dom.ideEditor.value = prev;
+    state.dirtyIds.add(active.id);
+    saveIdeFiles(); syncHighlight(); updateLineNumbers(); updateIdeStats();
+    dom.ideStatus.textContent = 'Undone';
+  }
+
+  function redoIde() {
+    const active = getActiveIdeFile();
+    if (!active) return;
+    const next = history.redo(active.id, active.content);
+    if (next === null) { dom.ideStatus.textContent = 'Nothing to redo'; return; }
+    active.content = next;
+    dom.ideEditor.value = next;
+    state.dirtyIds.add(active.id);
+    saveIdeFiles(); syncHighlight(); updateLineNumbers(); updateIdeStats();
+    dom.ideStatus.textContent = 'Redone';
+  }
+
+  function toggleComment() {
+    const active = getActiveIdeFile();
+    if (!active) return;
+    const meta = LANGS.resolveByFilename(active.name);
+    const prefix = meta.comment || '//';
+    if (prefix === '<!--' || prefix === '/*') return;
+    history.push(active.id, active.content);
+    const val = dom.ideEditor.value;
+    const s = dom.ideEditor.selectionStart;
+    const e = dom.ideEditor.selectionEnd;
+    const lineStart = val.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
+    const lineEndIdx = val.indexOf('\n', e);
+    const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
+    const lines = val.slice(lineStart, lineEnd).split('\n');
+    const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const allCommented = lines.every((l) => !l.trim() || new RegExp(`^\\s*${esc}`).test(l));
+    const updated = lines.map((l) => {
+      if (!l.trim()) return l;
+      return allCommented ? l.replace(new RegExp(`^(\\s*)${esc}\\s?`), '$1') : `${prefix} ${l}`;
+    }).join('\n');
+    dom.ideEditor.setRangeText(updated, lineStart, lineEnd, 'select');
+    dom.ideEditor.dispatchEvent(new Event('input'));
+  }
+
+  function formatIdeCode() {
+    const active = getActiveIdeFile();
+    if (!active) return;
+    const key = langKeyFromName(active.name);
+    try {
+      const res = TOOLS.smartFormat(active.content, key);
+      if (res.text === active.content) { dom.ideStatus.textContent = 'Already formatted'; return; }
+      history.push(active.id, active.content);
+      active.content = res.text;
+      dom.ideEditor.value = res.text;
+      state.dirtyIds.add(active.id);
+      saveIdeFiles(); syncHighlight(); updateLineNumbers(); updateIdeStats();
+      dom.ideStatus.textContent = key === 'json' ? 'Formatted JSON' : 'Formatted';
+    } catch (err) {
+      dom.ideStatus.textContent = `Format error: ${err.message}`;
+    }
+  }
+
+  function buildFindRegex(needle) {
+    if (!needle) return null;
+    const flags = state.findCase ? 'g' : 'gi';
+    if (state.findRegex) {
+      try { return new RegExp(needle, flags); } catch (err) { dom.ideStatus.textContent = `Regex error: ${err.message}`; return null; }
+    }
+    return new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  }
+
+  function updateFindMatches(jumpTo) {
+    const needle = dom.ideFindInput.value;
+    state.findMatches = [];
+    const re = buildFindRegex(needle);
+    if (!re) {
+      state.findIdx = -1;
+      dom.ideFindCount.textContent = '0/0';
+      return;
+    }
+    const hay = dom.ideEditor.value;
+    let m;
+    while ((m = re.exec(hay)) !== null) {
+      state.findMatches.push({ start: m.index, len: m[0].length });
+      if (m[0].length === 0) re.lastIndex++;
+    }
+    if (!state.findMatches.length) {
+      state.findIdx = -1;
+      dom.ideFindCount.textContent = '0/0';
+      return;
+    }
+    if (jumpTo === 'next') state.findIdx = (state.findIdx + 1) % state.findMatches.length;
+    else if (jumpTo === 'prev') state.findIdx = (state.findIdx - 1 + state.findMatches.length) % state.findMatches.length;
+    else state.findIdx = Math.max(0, Math.min(state.findIdx < 0 ? 0 : state.findIdx, state.findMatches.length - 1));
+    dom.ideFindCount.textContent = `${state.findIdx + 1}/${state.findMatches.length}`;
+    if (jumpTo) {
+      const hit = state.findMatches[state.findIdx];
+      dom.ideEditor.focus();
+      dom.ideEditor.setSelectionRange(hit.start, hit.start + hit.len);
+      const lineIdx = hay.slice(0, hit.start).split('\n').length - 1;
+      dom.ideEditor.scrollTop = Math.max(0, (lineIdx - 3) * (Number(state.idePrefs.fontSize) || 13) * 1.55);
+      syncHighlight();
+      updateIdeStats();
+    }
+  }
+
+  async function checkBridge(verbose = false) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 1400);
+      const res = await fetch(`${BRIDGE_URL}/health`, { signal: ctrl.signal });
+      clearTimeout(tid);
+      if (res.ok) {
+        const data = await res.json();
+        state.bridgeOnline = true;
+        state.bridgeToolchains = data.toolchains || {};
+        dom.ideBridgeBtn.textContent = 'Bridge: Live';
+        dom.ideBridgeBtn.classList.add('online');
+        if (verbose) dom.ideStatus.textContent = `Bridge live (${Object.entries(state.bridgeToolchains).filter(([,v]) => v).map(([k]) => k).join(', ') || 'none'})`;
+        return true;
+      }
+    } catch {
+      /* offline */
+    }
+    state.bridgeOnline = false;
+    state.bridgeToolchains = {};
+    dom.ideBridgeBtn.textContent = 'Bridge: Off';
+    dom.ideBridgeBtn.classList.remove('online');
+    if (verbose) dom.ideStatus.textContent = 'Start: python server_bridge.py';
+    return false;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderMarkdownSimple(src) {
+    return escapeHtml(src)
+      .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+      .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+      .replace(/^# (.*)$/gm, '<h1>$1</h1>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\n/g, '<br>');
+  }
+
+  async function runIdePreview() {
+    const active = getActiveIdeFile();
+    if (!active) return;
+    const meta = LANGS.resolveByFilename(active.name);
+    const isDark = state.theme !== 'white';
+    const bg = isDark ? '#090c14' : '#ffffff';
+    const fg = isDark ? '#f7f7f7' : '#0a0a0a';
+    const looksHtml = meta.runner === 'html' || /<\s*(html|body|div|script|style)/i.test(active.content);
+
+    const showConsole = (title, text) => {
+      dom.idePreviewTitle.textContent = title;
+      dom.idePreviewFrame.classList.add('hidden');
+      dom.ideConsoleOut.classList.remove('hidden');
+      dom.ideConsoleOut.textContent = text;
+      dom.idePreviewWrap.classList.remove('hidden');
+      dom.idePreviewResizer.classList.remove('hidden');
+    };
+    const showFrame = (title, doc) => {
+      dom.idePreviewTitle.textContent = title;
+      dom.ideConsoleOut.classList.add('hidden');
+      dom.idePreviewFrame.classList.remove('hidden');
+      dom.idePreviewFrame.srcdoc = doc;
+      dom.idePreviewWrap.classList.remove('hidden');
+      dom.idePreviewResizer.classList.remove('hidden');
+    };
+
+    if (looksHtml) {
+      showFrame('Live Sandboxed Preview', active.content);
+      dom.ideStatus.textContent = `Previewing ${meta.name}`;
+      return;
+    }
+    if (meta.runner === 'md') {
+      showFrame('Markdown Preview', `<!DOCTYPE html><html><head><style>body{margin:0;padding:16px;font-family:Inter,sans-serif;line-height:1.6;background:${bg};color:${fg};}code{background:${isDark ? '#141a28' : '#f1f3f5'};padding:2px 5px;border-radius:4px;}</style></head><body>${renderMarkdownSimple(active.content)}</body></html>`);
+      dom.ideStatus.textContent = 'Previewing Markdown';
+      return;
+    }
+    if (meta.runner === 'json') {
+      let pretty;
+      try { pretty = escapeHtml(JSON.stringify(JSON.parse(active.content), null, 2)); }
+      catch (e) { pretty = 'JSON Error: ' + escapeHtml(e.message); }
+      showFrame('JSON Preview', `<!DOCTYPE html><html><head><style>body{margin:0;padding:12px;font-family:'JetBrains Mono',monospace;font-size:12px;background:${bg};color:${meta.color};white-space:pre-wrap;}</style></head><body>${pretty}</body></html>`);
+      dom.ideStatus.textContent = 'Previewing JSON';
+      return;
+    }
+    if (state.bridgeOnline && state.bridgeToolchains[meta.id]) {
+      showConsole(`Running ${active.name} via Local Bridge...`, 'Executing...');
+      try {
+        const res = await fetch(`${BRIDGE_URL}/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lang: meta.id, filename: active.name.split('/').pop(), code: active.content })
+        });
+        const out = await res.json();
+        const combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
+        showConsole(`${meta.name} · exit ${out.exitCode} · ${out.durationMs}ms`, combined);
+        dom.ideStatus.textContent = out.ok ? `Ran OK (${out.durationMs}ms)` : `Exit ${out.exitCode}`;
+      } catch (err) {
+        showConsole('Bridge Error', err.message);
+        dom.ideStatus.textContent = 'Bridge error';
+      }
+      return;
+    }
+    if (meta.runner === 'js') {
+      showFrame('JS Sandboxed Console', TOOLS.buildJsPreviewDoc(active.content, isDark));
+      dom.ideStatus.textContent = 'Ran JS in sandbox';
+      return;
+    }
+    showConsole(`${meta.name} — Local Runner`, `No browser runner for ${meta.name}.\nRun: python server_bridge.py\nthen click "Bridge: Off" to execute natively if its compiler is installed.\n\nCross-compile hint:\n${TARGETS.buildHint(state.targetId, meta.id, active.name)}`);
+    dom.ideStatus.textContent = `Use Bridge for ${meta.name}`;
+  }
+
+  /* CHAT RENDERING */
+  function createMessageRow(role) {
+    dom.emptyState.classList.add('hidden');
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    row.appendChild(bubble);
+    dom.chatStream.appendChild(row);
+    dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+    return bubble;
+  }
+
+  function extForLang(lang) {
+    const meta = LANGS.resolveByFence(lang);
+    return meta.ext?.[0] ? meta.ext[0].slice(1) : 'txt';
+  }
+
+  function renderRichText(target, text) {
+    target.innerHTML = '';
+    const fence = /```([\w+-]*)\n?([\s\S]*?)```/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = fence.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        const span = document.createElement('span');
+        span.textContent = text.slice(lastIndex, match.index);
+        target.appendChild(span);
+      }
+      const lang = match[1] || 'text';
+      const meta = LANGS.resolveByFence(lang);
+      const code = match[2].replace(/\n$/, '');
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-code-block';
+      wrap.setAttribute('data-lang', meta.id);
+      wrap.style.setProperty('--lang-color', meta.color);
+      const head = document.createElement('div');
+      head.className = 'msg-code-head';
+      const langWrap = document.createElement('span');
+      langWrap.className = 'msg-code-lang-wrap';
+      const dot = document.createElement('i');
+      dot.className = 'lang-dot';
+      const langSpan = document.createElement('span');
+      langSpan.textContent = meta.name || lang;
+      langWrap.append(dot, langSpan);
+      const actions = document.createElement('div');
+      actions.className = 'msg-code-actions';
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'text-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(code).catch(() => {});
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+      });
+      const ideBtn = document.createElement('button');
+      ideBtn.className = 'text-btn';
+      ideBtn.textContent = 'Edit in IDE →';
+      ideBtn.addEventListener('click', () => {
+        openCodeInIde(`code-${Date.now().toString(36).slice(-4)}.${extForLang(lang)}`, code);
+      });
+      actions.append(copyBtn, ideBtn);
+      head.append(langWrap, actions);
+      const pre = document.createElement('pre');
+      pre.textContent = code;
+      wrap.append(head, pre);
+      target.appendChild(wrap);
+      lastIndex = fence.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      const span = document.createElement('span');
+      span.textContent = text.slice(lastIndex);
+      target.appendChild(span);
+    }
+  }
+
+  /* LIVE TALK STREAMING (SpeechRecognition + SpeechSynthesis) */
+  function speakText(text) {
+    if (!state.ttsEnabled || !('speechSynthesis' in window)) return;
+    const clean = text.replace(/```[\s\S]*?```/g, ' code block shown in chat ').trim();
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    window.speechSynthesis.speak(utter);
+  }
+
+  function startVoiceInput() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      const b = createMessageRow('assistant');
+      b.textContent = 'Live Talk speech recognition is not supported in this browser (try Chrome or Edge).';
+      return;
+    }
+    if (state.isListening) {
+      stopVoiceInput();
+      return;
+    }
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = 'en-US';
+    let finalText = dom.chatInput.value;
+    rec.onstart = () => {
+      state.isListening = true;
+      dom.micBtn.classList.add('active');
+      dom.voiceIndicator.classList.remove('hidden');
+      dom.voiceStatus.textContent = 'Listening...';
+    };
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const chunk = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += (finalText ? ' ' : '') + chunk;
+        else interim += chunk;
+      }
+      dom.chatInput.value = finalText + (interim ? ` ${interim}` : '');
+      autoResizeInput();
+      dom.voiceStatus.textContent = interim ? `Hearing: "${interim.slice(0, 42)}"` : 'Listening...';
+    };
+    rec.onerror = (e) => {
+      dom.voiceStatus.textContent = `Mic error: ${e.error}`;
+      stopVoiceInput();
+    };
+    rec.onend = () => stopVoiceInput();
+    state.recognition = rec;
+    rec.start();
+  }
+
+  function stopVoiceInput() {
+    if (state.recognition) {
+      try { state.recognition.stop(); } catch (err) { console.debug(err); }
+      state.recognition = null;
+    }
+    state.isListening = false;
+    dom.micBtn.classList.remove('active');
+    dom.voiceIndicator.classList.add('hidden');
+  }
+
+  /* REAL STREAMING BACKENDS */
+  function setStreaming(active) {
+    state.isStreaming = active;
+    dom.sendBtn.title = active ? 'Stop generating' : 'Send message';
+    dom.sendBtn.innerHTML = active
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+  }
+
+  async function streamOllama(messages, onToken, signal) {
+    const res = await fetch(state.settings.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: state.settings.model, messages, stream: true }),
+      signal
+    });
+    if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const json = JSON.parse(line);
+        const token = json.message?.content || '';
+        if (token) onToken(token);
+      }
+    }
+  }
+
+  async function streamOpenAi(messages, onToken, signal) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
+    const res = await fetch(state.settings.endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model: state.settings.model, messages, stream: true }),
+      signal
+    });
+    if (!res.ok) throw new Error(`Endpoint HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload === '[DONE]') return;
+        const json = JSON.parse(payload);
+        const token = json.choices?.[0]?.delta?.content || '';
+        if (token) onToken(token);
+      }
+    }
+  }
+
+  async function streamWebLLM(messages, onToken) {
+    if (!state.webllmEngine) {
+      throw new Error('WebLLM model not loaded yet. Open Settings -> Load WebLLM Model.');
+    }
+    const stream = await state.webllmEngine.chat.completions.create({ messages, stream: true });
+    for await (const chunk of stream) {
+      const token = chunk.choices?.[0]?.delta?.content || '';
+      if (token) onToken(token);
+    }
+  }
+
+  async function sendMessage(rawText) {
+    const text = rawText.trim();
+    if (!text) return;
+    if (state.isStreaming) {
+      state.abortController?.abort();
+      return;
+    }
+
+    stopVoiceInput();
+    const userBubble = createMessageRow('user');
+    userBubble.textContent = text;
+    dom.chatInput.value = '';
+    autoResizeInput();
+
+    if (state.webOnSend) {
+      const webHits = await runWebResearch(text);
+      if (webHits.length) {
+        const summary = webHits.slice(0, 4).map((r) => `- ${r.title} (${r.url}): ${r.snippet}`).join('\n');
+        state.contextItems.push({ kind: 'web', label: `Web: ${text.slice(0, 24)}`, content: summary });
+      }
+    }
+
+    const contextBlock = state.contextItems.length
+      ? '\n\n[Attached Context]\n' + state.contextItems.map((c) => `--- ${c.label} ---\n${c.content}`).join('\n\n')
+      : '';
+    const target = TARGETS.get(state.targetId);
+    const apiMessages = [
+      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.` },
+      ...state.messages,
+      { role: 'user', content: text + contextBlock }
+    ];
+    state.messages.push({ role: 'user', content: text });
+    state.contextItems = [];
+    renderContextChips();
+
+    const aiBubble = createMessageRow('assistant');
+    aiBubble.classList.add('streaming-cursor');
+    let fullReply = '';
+    state.abortController = new AbortController();
+    setStreaming(true);
+
+    const onToken = (tok) => {
+      fullReply += tok;
+      renderRichText(aiBubble, fullReply);
+      dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+    };
+
+    try {
+      if (state.settings.provider === 'ollama') {
+        await streamOllama(apiMessages, onToken, state.abortController.signal);
+      } else if (state.settings.provider === 'openai') {
+        await streamOpenAi(apiMessages, onToken, state.abortController.signal);
+      } else {
+        await streamWebLLM(apiMessages, onToken);
+      }
+      state.messages.push({ role: 'assistant', content: fullReply });
+      speakText(fullReply);
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        state.messages.push({ role: 'assistant', content: fullReply || '[Stopped]' });
+      } else {
+        aiBubble.textContent = `Could not reach ${state.settings.provider} backend (${err.message}). Open the Settings gear (top right) to configure Ollama, an OpenAI-compatible endpoint, or WebLLM.`;
+      }
+    } finally {
+      aiBubble.classList.remove('streaming-cursor');
+      setStreaming(false);
+      state.abortController = null;
+    }
+  }
+
+  /* SETTINGS MODAL */
+  function syncSettingsFields() {
+    const p = dom.providerSelect.value;
+    dom.endpointField.classList.toggle('hidden', p === 'webllm');
+    dom.apikeyField.classList.toggle('hidden', p !== 'openai');
+    dom.webllmLoadBtn.style.display = p === 'webllm' ? 'inline-flex' : 'none';
+    if (p === 'ollama' && !dom.endpointInput.value) dom.endpointInput.value = 'http://localhost:11434/api/chat';
+    if (p === 'openai' && dom.endpointInput.value.includes('11434')) dom.endpointInput.value = 'http://localhost:1234/v1/chat/completions';
+  }
+
+  function openSettings() {
+    dom.providerSelect.value = state.settings.provider;
+    dom.endpointInput.value = state.settings.endpoint;
+    dom.modelInput.value = state.settings.model;
+    dom.apikeyInput.value = state.settings.apiKey || '';
+    dom.settingsStatus.textContent = '';
+    syncSettingsFields();
+    dom.settingsModal.classList.remove('hidden');
+  }
+
+  async function loadWebLLMModel() {
+    dom.settingsStatus.textContent = 'Importing ../web-llm.js...';
+    try {
+      const webllm = await import('../web-llm.js');
+      const modelId = dom.modelInput.value.trim() || 'SmolLM2-135M-Instruct-q4f16_1-MLC';
+      state.webllmEngine = await webllm.CreateMLCEngine(modelId, {
+        initProgressCallback: (info) => {
+          dom.settingsStatus.textContent = info.text || 'Loading model...';
+        }
+      });
+      dom.settingsStatus.textContent = `Loaded ${modelId}`;
+    } catch (err) {
+      dom.settingsStatus.textContent = `WebLLM error: ${err.message}`;
+    }
+  }
+
+  function autoResizeInput() {
+    dom.chatInput.style.height = 'auto';
+    dom.chatInput.style.height = `${Math.min(180, dom.chatInput.scrollHeight)}px`;
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setTheme(btn.dataset.themeChoice));
+    });
+    dom.toggleLeft.addEventListener('click', () => togglePanel('left'));
+    dom.closeLeft.addEventListener('click', () => setPanelOpen('left', false));
+    dom.toggleRight.addEventListener('click', () => togglePanel('right'));
+    dom.closeRight.addEventListener('click', () => setPanelOpen('right', false));
+    dom.codeToggle.addEventListener('click', () => togglePanel('right'));
+
+    document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchLeftTab(btn.dataset.leftTab));
+    });
+
+    bindResizer(dom.resizerLeft, 'left');
+    bindResizer(dom.resizerRight, 'right');
+
+    dom.newChat.addEventListener('click', () => {
+      state.messages = [];
+      state.contextItems = [];
+      renderContextChips();
+      dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
+      dom.emptyState.classList.remove('hidden');
+    });
+
+    dom.composerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (state.isStreaming) { state.abortController?.abort(); return; }
+      sendMessage(dom.chatInput.value);
+    });
+    dom.chatInput.addEventListener('input', autoResizeInput);
+    dom.chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage(dom.chatInput.value);
+      }
+    });
+
+    dom.attachBtn.addEventListener('click', () => dom.fileUpload.click());
+    dom.fileUpload.addEventListener('change', (e) => {
+      if (e.target.files?.length) ingestFiles(e.target.files);
+      e.target.value = '';
+    });
+    dom.fileSearch.addEventListener('input', renderFileList);
+    dom.filePreviewClose.addEventListener('click', () => dom.filePreview.classList.add('hidden'));
+    dom.fileOpenIde.addEventListener('click', () => {
+      const f = state.files.find((x) => x.id === state.activePreviewFileId);
+      if (f) openCodeInIde(f.name, f.content);
+    });
+
+    ['dragenter', 'dragover'].forEach((ev) => {
+      dom.dropZone.addEventListener(ev, (e) => { e.preventDefault(); dom.dropZone.classList.add('drag-over'); });
+    });
+    ['dragleave', 'drop'].forEach((ev) => {
+      dom.dropZone.addEventListener(ev, (e) => { e.preventDefault(); dom.dropZone.classList.remove('drag-over'); });
+    });
+    dom.dropZone.addEventListener('drop', (e) => {
+      if (e.dataTransfer?.files?.length) ingestFiles(e.dataTransfer.files);
+    });
+
+    dom.webToggle.addEventListener('click', () => {
+      state.webOnSend = !state.webOnSend;
+      dom.webToggle.classList.toggle('active', state.webOnSend);
+      dom.webToggle.setAttribute('aria-pressed', String(state.webOnSend));
+      if (state.webOnSend) { setPanelOpen('left', true); switchLeftTab('research'); }
+    });
+    dom.researchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runWebResearch(dom.researchQuery.value);
+    });
+
+    dom.ttsToggle.addEventListener('click', () => {
+      state.ttsEnabled = !state.ttsEnabled;
+      dom.ttsToggle.classList.toggle('active', state.ttsEnabled);
+      dom.ttsToggle.setAttribute('aria-pressed', String(state.ttsEnabled));
+      if (!state.ttsEnabled) window.speechSynthesis?.cancel();
+    });
+    dom.micBtn.addEventListener('click', startVoiceInput);
+    dom.voiceStop.addEventListener('click', stopVoiceInput);
+
+    // IDE events
+    const saveActiveFile = async () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      const handle = diskHandles.get(active.id);
+      if (handle) {
+        try {
+          const w = await handle.createWritable();
+          await w.write(active.content);
+          await w.close();
+          state.dirtyIds.delete(active.id);
+          renderIde();
+          dom.ideStatus.textContent = `Saved to disk: ${active.name}`;
+          return;
+        } catch (err) {
+          dom.ideStatus.textContent = `Disk write failed: ${err.message}`;
+        }
+      }
+      const blob = new Blob([active.content], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = active.name.split('/').pop();
+      a.click();
+      URL.revokeObjectURL(a.href);
+      state.dirtyIds.delete(active.id);
+      renderIde();
+      dom.ideStatus.textContent = 'Downloaded';
+    };
+
+    const gotoLine = () => {
+      const raw = window.prompt('Go to line number:');
+      const n = parseInt(raw, 10);
+      if (!Number.isFinite(n) || n < 1) return;
+      const lines = dom.ideEditor.value.split('\n');
+      const clamped = Math.min(n, lines.length);
+      let pos = 0;
+      for (let i = 0; i < clamped - 1; i++) pos += lines[i].length + 1;
+      dom.ideEditor.focus();
+      dom.ideEditor.setSelectionRange(pos, pos);
+      dom.ideEditor.scrollTop = Math.max(0, (clamped - 4) * (Number(state.idePrefs.fontSize) || 13) * 1.55);
+      syncHighlight(); updateIdeStats();
+    };
+
+    const reopenClosedTab = () => {
+      if (!closedTabs.length) { dom.ideStatus.textContent = 'No closed tabs'; return; }
+      const restored = closedTabs.pop();
+      state.ideFiles.push(restored);
+      state.activeIdeId = restored.id;
+      saveIdeFiles(); renderIde();
+      dom.ideStatus.textContent = `Reopened ${restored.name}`;
+    };
+
+    let lastSnapAt = 0;
+    let depScanTimer = null;
+    dom.ideEditor.addEventListener('input', () => {
+      const active = getActiveIdeFile();
+      if (active) {
+        if (Date.now() - lastSnapAt > 600) { history.push(active.id, active.content); lastSnapAt = Date.now(); }
+        active.content = dom.ideEditor.value;
+        state.dirtyIds.add(active.id);
+        saveIdeFiles();
+        dom.ideStatus.textContent = 'Edited';
+        const tabDirty = dom.ideTabs.querySelector('.ide-tab.active .dirty-dot');
+        if (!tabDirty) renderIde();
+      }
+      syncHighlight();
+      updateLineNumbers();
+      updateIdeStats();
+      if (!dom.ideFindBar.classList.contains('hidden')) updateFindMatches();
+      clearTimeout(depScanTimer);
+      depScanTimer = setTimeout(() => dom.orDepsScanBtn?.click(), 450);
+    });
+    ['click', 'keyup'].forEach((ev) => dom.ideEditor.addEventListener(ev, updateIdeStats));
+    dom.ideEditor.addEventListener('scroll', () => {
+      dom.ideLines.scrollTop = dom.ideEditor.scrollTop;
+      dom.ideHighlight.scrollTop = dom.ideEditor.scrollTop;
+      dom.ideHighlight.scrollLeft = dom.ideEditor.scrollLeft;
+    });
+
+    const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+    dom.ideEditor.addEventListener('keydown', (e) => {
+      const ed = dom.ideEditor;
+      const s = ed.selectionStart, end = ed.selectionEnd;
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          const val = ed.value;
+          const ls = val.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
+          const leRaw = val.indexOf('\n', end);
+          const le = leRaw === -1 ? val.length : leRaw;
+          const out = val.slice(ls, le).split('\n').map((l) => l.replace(/^  /, '')).join('\n');
+          ed.setRangeText(out, ls, le, 'select');
+        } else if (s !== end && ed.value.slice(s, end).includes('\n')) {
+          const val = ed.value;
+          const ls = val.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
+          const leRaw = val.indexOf('\n', end);
+          const le = leRaw === -1 ? val.length : leRaw;
+          const out = val.slice(ls, le).split('\n').map((l) => `  ${l}`).join('\n');
+          ed.setRangeText(out, ls, le, 'select');
+        } else {
+          ed.setRangeText('  ', s, end, 'end');
+        }
+        ed.dispatchEvent(new Event('input'));
+      } else if (e.key === 'Enter' && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const ls = ed.value.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
+        const line = ed.value.slice(ls, s);
+        const indent = (line.match(/^\s*/) || [''])[0];
+        const extra = /[{\[(:]\s*$/.test(line) ? '  ' : '';
+        ed.setRangeText(`\n${indent}${extra}`, s, end, 'end');
+        ed.dispatchEvent(new Event('input'));
+      } else if (PAIRS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        const sel = ed.value.slice(s, end);
+        ed.setRangeText(`${e.key}${sel}${PAIRS[e.key]}`, s, end, 'end');
+        ed.setSelectionRange(s + 1, s + 1 + sel.length);
+        ed.dispatchEvent(new Event('input'));
+      } else if (e.ctrlKey && e.key === '/') {
+        e.preventDefault(); toggleComment();
+      } else if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        e.preventDefault(); saveActiveFile();
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        dom.ideFindBar.classList.remove('hidden');
+        dom.ideFindInput.focus();
+        updateFindMatches();
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault(); gotoLine();
+      } else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault(); undoIde();
+      } else if ((e.ctrlKey && e.key.toLowerCase() === 'y') || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z')) {
+        e.preventDefault(); redoIde();
+      } else if (e.altKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        state.idePrefs.wrap = !state.idePrefs.wrap;
+        applyIdePrefs();
+      }
+    });
+
+    dom.ideUndoBtn.addEventListener('click', undoIde);
+    dom.ideRedoBtn.addEventListener('click', redoIde);
+    dom.ideGotoBtn.addEventListener('click', gotoLine);
+    dom.ideTreeBtn.addEventListener('click', () => {
+      const hidden = dom.ideTree.classList.toggle('hidden');
+      dom.ideTreeBtn.classList.toggle('active', !hidden);
+      dom.ideTreeBtn.setAttribute('aria-pressed', String(!hidden));
+      if (!hidden) renderTree();
+      updateLineNumbers();
+    });
+    dom.ideAiBtn.addEventListener('click', () => dom.ideAiBar.classList.toggle('hidden'));
+    dom.ideAiBar.querySelectorAll('[data-ai-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const active = getActiveIdeFile();
+        if (!active) return;
+        const sel = dom.ideEditor.value.slice(dom.ideEditor.selectionStart, dom.ideEditor.selectionEnd);
+        const snippet = sel.trim() ? sel : active.content;
+        const prompts = {
+          explain: `Explain this ${active.name} code clearly and concisely:`,
+          fix: `Find and fix any bugs or edge cases in ${active.name}:`,
+          optimize: `Optimize ${active.name} for speed, memory safety, and robustness:`,
+          rust: `Port this ${active.name} code to clean, idiomatic Rust:`
+        };
+        addContextItem({ kind: 'code', label: `IDE: ${active.name}`, content: snippet.slice(0, 16000) });
+        dom.chatInput.value = prompts[btn.dataset.aiAction] || prompts.explain;
+        dom.ideAiBar.classList.add('hidden');
+        dom.chatInput.focus();
+      });
+    });
+
+    dom.ideOpenDirBtn.addEventListener('click', async () => {
+      if (window.showDirectoryPicker) {
+        try {
+          const dir = await window.showDirectoryPicker();
+          let loaded = 0;
+          for await (const [name, entry] of dir.entries()) {
+            if (entry.kind !== 'file' || loaded >= 30) continue;
+            const file = await entry.getFile();
+            if (file.size > 250000) continue;
+            const content = await file.text();
+            const existing = state.ideFiles.find((f) => f.name === name);
+            if (existing) { existing.content = content; diskHandles.set(existing.id, entry); }
+            else {
+              const rec = { id: uid('ide'), name, content };
+              state.ideFiles.push(rec);
+              diskHandles.set(rec.id, entry);
+              state.activeIdeId = rec.id;
+            }
+            loaded++;
+          }
+          saveIdeFiles(); renderIde();
+          dom.ideTree.classList.remove('hidden');
+          dom.ideTreeBtn.classList.add('active');
+          renderTree();
+          dom.ideStatus.textContent = `Opened ${loaded} file(s) from disk`;
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+        }
+      }
+      dom.ideOpenDirInput.click();
+    });
+    dom.ideOpenDirInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []).slice(0, 30);
+      for (const f of files) {
+        if (f.size > 250000) continue;
+        const name = f.webkitRelativePath || f.name;
+        const content = await f.text();
+        state.ideFiles.push({ id: uid('ide'), name, content });
+        state.activeIdeId = state.ideFiles[state.ideFiles.length - 1].id;
+      }
+      saveIdeFiles(); renderIde();
+      dom.ideTree.classList.remove('hidden');
+      renderTree();
+      dom.ideStatus.textContent = `Imported ${files.length} file(s)`;
+      e.target.value = '';
+    });
+
+    dom.ideZipBtn.addEventListener('click', () => {
+      const blob = TOOLS.buildZipBlob(state.ideFiles);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'construct-u-project.zip';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      dom.ideStatus.textContent = `Exported ${state.ideFiles.length} file(s) .zip`;
+    });
+
+    dom.ideBridgeBtn.addEventListener('click', () => checkBridge(true));
+
+    // Preview/Console vertical resizer
+    {
+      let dragging = false;
+      dom.idePreviewResizer.addEventListener('mousedown', (e) => { dragging = true; document.body.style.userSelect = 'none'; e.preventDefault(); });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const rect = dom.panelRight.getBoundingClientRect();
+        const pct = Math.max(15, Math.min(72, ((rect.bottom - e.clientY - 26) / rect.height) * 100));
+        dom.panelRight.style.setProperty('--ide-preview-h', `${pct.toFixed(1)}%`);
+      });
+      window.addEventListener('mouseup', () => { if (dragging) { dragging = false; document.body.style.userSelect = ''; updateLineNumbers(); } });
+    }
+
+    // Diff Modal buttons
+    const closeDiff = () => { state.pendingDiff = null; dom.diffModal.classList.add('hidden'); };
+    dom.closeDiffBtn.addEventListener('click', closeDiff);
+    dom.diffRejectBtn.addEventListener('click', () => { dom.ideStatus.textContent = 'Diff rejected'; closeDiff(); });
+    dom.diffNewBtn.addEventListener('click', () => {
+      if (!state.pendingDiff) return;
+      const { name, newContent } = state.pendingDiff;
+      const dot = name.lastIndexOf('.');
+      const copyName = dot > 0 ? `${name.slice(0, dot)}-ai${name.slice(dot)}` : `${name}-ai`;
+      closeDiff();
+      openCodeInIde(copyName, newContent, true);
+    });
+    dom.diffAcceptBtn.addEventListener('click', () => {
+      if (!state.pendingDiff) return;
+      const { name, newContent } = state.pendingDiff;
+      closeDiff();
+      openCodeInIde(name, newContent, true);
+      dom.ideStatus.textContent = 'Changes accepted (Ctrl+Z to undo)';
+    });
+    dom.diffModal.addEventListener('click', (e) => { if (e.target === dom.diffModal) closeDiff(); });
+
+    dom.ideFindCase.addEventListener('click', () => {
+      state.findCase = !state.findCase;
+      dom.ideFindCase.classList.toggle('active', state.findCase);
+      dom.ideFindCase.setAttribute('aria-pressed', String(state.findCase));
+      updateFindMatches();
+    });
+    dom.ideFindRegex.addEventListener('click', () => {
+      state.findRegex = !state.findRegex;
+      dom.ideFindRegex.classList.toggle('active', state.findRegex);
+      dom.ideFindRegex.setAttribute('aria-pressed', String(state.findRegex));
+      updateFindMatches();
+    });
+    dom.ideFilename.addEventListener('input', () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      active.name = dom.ideFilename.value.trim() || 'untitled.txt';
+      saveIdeFiles();
+      const meta = LANGS.resolveByFilename(active.name);
+      applyIdeLang(active.name);
+      const activeTab = dom.ideTabs.querySelector('.ide-tab.active');
+      if (activeTab) {
+        activeTab.setAttribute('data-lang', meta.id);
+        activeTab.style.setProperty('--lang-color', meta.color);
+        const span = activeTab.querySelector('span:not(.tab-close)');
+        if (span) span.textContent = active.name;
+      }
+    });
+    dom.ideDup.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      const dot = active.name.lastIndexOf('.');
+      const copyName = dot > 0 ? `${active.name.slice(0, dot)}-copy${active.name.slice(dot)}` : `${active.name}-copy`;
+      const copy = { id: uid('ide'), name: copyName, content: active.content };
+      state.ideFiles.push(copy);
+      state.activeIdeId = copy.id;
+      saveIdeFiles(); renderIde();
+      dom.ideStatus.textContent = 'Duplicated';
+    });
+    dom.ideFormat.addEventListener('click', formatIdeCode);
+    dom.ideFindToggle.addEventListener('click', () => {
+      const hidden = dom.ideFindBar.classList.toggle('hidden');
+      if (!hidden) { dom.ideFindInput.focus(); updateFindMatches(); }
+    });
+    dom.ideFindClose.addEventListener('click', () => dom.ideFindBar.classList.add('hidden'));
+    dom.ideFindInput.addEventListener('input', () => updateFindMatches());
+    dom.ideFindInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); updateFindMatches(e.shiftKey ? 'prev' : 'next'); }
+    });
+    dom.ideFindNext.addEventListener('click', () => updateFindMatches('next'));
+    dom.ideFindPrev.addEventListener('click', () => updateFindMatches('prev'));
+    dom.ideReplaceBtn.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      const needle = dom.ideFindInput.value;
+      if (!active || !needle || state.findIdx < 0 || !state.findMatches.length) return;
+      history.push(active.id, active.content);
+      const hit = state.findMatches[state.findIdx];
+      dom.ideEditor.setRangeText(dom.ideReplaceInput.value, hit.start, hit.start + hit.len, 'end');
+      dom.ideEditor.dispatchEvent(new Event('input'));
+      updateFindMatches('next');
+    });
+    dom.ideReplaceAllBtn.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      const re = buildFindRegex(dom.ideFindInput.value);
+      if (!active || !re) return;
+      history.push(active.id, active.content);
+      dom.ideEditor.value = dom.ideEditor.value.replace(re, dom.ideReplaceInput.value);
+      dom.ideEditor.dispatchEvent(new Event('input'));
+      dom.ideStatus.textContent = 'Replaced all';
+    });
+    dom.ideWrapBtn.addEventListener('click', () => { state.idePrefs.wrap = !state.idePrefs.wrap; applyIdePrefs(); });
+    dom.ideFontDec.addEventListener('click', () => { state.idePrefs.fontSize -= 1; applyIdePrefs(); });
+    dom.ideFontInc.addEventListener('click', () => { state.idePrefs.fontSize += 1; applyIdePrefs(); });
+    dom.ideNew.addEventListener('click', () => {
+      const file = { id: uid('ide'), name: `file-${state.ideFiles.length + 1}.rs`, content: '' };
+      state.ideFiles.push(file);
+      state.activeIdeId = file.id;
+      saveIdeFiles();
+      renderIde();
+      dom.ideEditor.focus();
+    });
+    dom.ideRun.addEventListener('click', runIdePreview);
+    dom.idePreviewClose.addEventListener('click', () => {
+      dom.idePreviewWrap.classList.add('hidden');
+      dom.idePreviewResizer.classList.add('hidden');
+    });
+    dom.ideSendChat.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      const sel = dom.ideEditor.value.slice(dom.ideEditor.selectionStart, dom.ideEditor.selectionEnd);
+      const snippet = sel.trim() ? sel : active.content;
+      const tag = sel.trim() ? `IDE Selection: ${active.name}` : `IDE: ${active.name}`;
+      addContextItem({ kind: 'code', label: tag, content: snippet.slice(0, 16000) });
+      dom.ideStatus.textContent = sel.trim() ? 'Selection attached' : 'File attached';
+    });
+    dom.ideCopy.addEventListener('click', () => {
+      navigator.clipboard?.writeText(dom.ideEditor.value).catch(() => {});
+      dom.ideStatus.textContent = 'Copied';
+    });
+    dom.ideDownload.addEventListener('click', saveActiveFile);
+    dom.ideDelete.addEventListener('click', () => closeIdeTab(state.activeIdeId));
+
+    // Language Plugin Port events
+    const updateLpContrast = () => {
+      const hex = dom.lpColor.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(hex)) {
+        dom.lpColorPicker.value = hex;
+        const r = LANGS.contrastOnDark(hex);
+        dom.lpContrast.textContent = `${r}:1`;
+        dom.lpContrast.style.color = r >= 4.5 ? '#5fd38d' : '#ea5323';
+      } else {
+        dom.lpContrast.textContent = 'invalid';
+        dom.lpContrast.style.color = '#ea5323';
+      }
+    };
+
+    const renderLangGrid = () => {
+      const q = dom.lpSearch.value.trim().toLowerCase();
+      const all = LANGS.list();
+      dom.langCountPill.textContent = String(all.length);
+      dom.lpGrid.innerHTML = '';
+      const hits = all.filter((l) => !q || l.name.toLowerCase().includes(q) || l.id.includes(q) || (l.ext || []).some((e) => e.includes(q)) || (l.aliases || []).some((a) => a.includes(q)));
+      hits.forEach((l) => {
+        const card = document.createElement('div');
+        card.className = 'lang-card';
+        card.style.setProperty('--lang-color', l.color);
+        card.title = `Click to create new ${l.name} file`;
+        const top = document.createElement('div');
+        top.className = 'lang-card-top';
+        const dot = document.createElement('i');
+        dot.className = 'lang-dot';
+        const nm = document.createElement('span');
+        nm.textContent = l.name;
+        top.append(dot, nm);
+        if (l.tier === 'core' || l.tier === 'least-used') {
+          const tag = document.createElement('span');
+          tag.className = `lang-tier-tag ${l.tier}`;
+          tag.textContent = l.tier === 'core' ? `#${l.priority} core` : 'least';
+          top.appendChild(tag);
+        }
+        if (l.custom) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'lang-card-del';
+          del.textContent = '×';
+          del.title = 'Remove custom language plugin';
+          del.addEventListener('click', (e) => { e.stopPropagation(); LANGS.remove(l.id); dom.lpStatus.textContent = `Removed ${l.name}`; });
+          top.appendChild(del);
+        }
+        if (l.tier === 'least-used') card.classList.add('least-used');
+        const meta = document.createElement('div');
+        meta.className = 'lang-card-meta';
+        meta.textContent = `${(l.ext || []).join(' ') || l.id}${l.custom ? ' · plugin' : ''}`;
+        card.append(top, meta);
+        card.addEventListener('click', () => {
+          const ext = l.ext?.[0] || `.${l.id}`;
+          const fname = (l.filenames?.[0]) || (l.id === 'rs' ? 'main.rs' : l.id === 'cpp' ? 'main.cpp' : l.id === 'react' ? 'App.tsx' : l.id === 'js' ? 'index.js' : `untitled${ext}`);
+          openCodeInIde(fname, l.starter || (l.comment ? `${l.comment} ${l.name}\n` : ''));
+          dom.langModal.classList.add('hidden');
+        });
+        dom.lpGrid.appendChild(card);
+      });
+    };
+
+    const openLangModal = () => {
+      updateLpContrast();
+      renderLangGrid();
+      dom.langModal.classList.remove('hidden');
+      dom.lpSearch.focus();
+    };
+
+    dom.ideLangsBtn.addEventListener('click', openLangModal);
+    dom.ideLangBadge.addEventListener('click', openLangModal);
+    dom.closeLangBtn.addEventListener('click', () => dom.langModal.classList.add('hidden'));
+    dom.langModal.addEventListener('click', (e) => { if (e.target === dom.langModal) dom.langModal.classList.add('hidden'); });
+    dom.lpSearch.addEventListener('input', renderLangGrid);
+    dom.lpColorPicker.addEventListener('input', () => { dom.lpColor.value = dom.lpColorPicker.value; updateLpContrast(); });
+    dom.lpColor.addEventListener('input', updateLpContrast);
+    dom.langForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const reg = LANGS.register({
+          id: dom.lpId.value,
+          name: dom.lpName.value,
+          ext: dom.lpExt.value,
+          aliases: dom.lpAliases.value,
+          color: dom.lpColor.value,
+          runner: dom.lpRunner.value
+        });
+        dom.lpStatus.textContent = `Plugged in ${reg.name} (${reg.ext.join(', ')})`;
+        dom.langForm.reset();
+        dom.lpColor.value = '#44e5b5';
+        updateLpContrast();
+      } catch (err) {
+        dom.lpStatus.textContent = `Error: ${err.message}`;
+      }
+    });
+    dom.lpImportBtn.addEventListener('click', () => dom.lpImportFile.click());
+    dom.lpImportFile.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const added = LANGS.importJson(await f.text());
+        dom.lpStatus.textContent = `Imported ${added.length} language plugin(s)`;
+      } catch (err) {
+        dom.lpStatus.textContent = `Import error: ${err.message}`;
+      }
+      e.target.value = '';
+    });
+    dom.lpExportBtn.addEventListener('click', () => {
+      const blob = new Blob([LANGS.exportJson()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'construct-u-lang-plugins.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      dom.lpStatus.textContent = 'Exported custom plugins JSON';
+    });
+    LANGS.onChange(() => { renderIde(); renderLangGrid(); });
+
+    // OS & Browser Target Matrix events
+    const renderTargetGrid = () => {
+      const q = dom.targetSearch.value.trim().toLowerCase();
+      const osList = TARGETS.list();
+      const brList = TARGETS.listBrowsers();
+      dom.targetCountPill.textContent = `${osList.length} OS · ${brList.length} Browsers`;
+      dom.tmTabOs.classList.toggle('active', state.targetTab === 'os');
+      dom.tmTabBrowsers.classList.toggle('active', state.targetTab === 'browsers');
+      dom.targetGrid.innerHTML = '';
+
+      if (state.targetTab === 'os') {
+        osList.filter((t) => !q || t.name.toLowerCase().includes(q) || t.group.toLowerCase().includes(q) || t.arch.toLowerCase().includes(q) || (t.notes || '').toLowerCase().includes(q))
+          .forEach((t) => {
+            const card = document.createElement('div');
+            card.className = `lang-card target-card${t.id === state.targetId ? ' active' : ''}`;
+            const top = document.createElement('div');
+            top.className = 'lang-card-top';
+            const nm = document.createElement('span');
+            nm.textContent = t.name;
+            const grp = document.createElement('span');
+            grp.className = 'lang-tier-tag';
+            grp.textContent = t.group;
+            top.append(nm, grp);
+            if (t.custom) {
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'lang-card-del';
+              del.textContent = '×';
+              del.title = 'Remove custom OS target';
+              del.addEventListener('click', (e) => {
+                e.stopPropagation();
+                TARGETS.remove(t.id);
+                if (state.targetId === t.id) { state.targetId = 'universal'; localStorage.setItem(STORAGE.osTarget, 'universal'); updateTargetUi(); }
+              });
+              top.appendChild(del);
+            }
+            const meta = document.createElement('div');
+            meta.className = 'lang-card-meta';
+            meta.textContent = `${t.arch} · ${t.pkg}`;
+            card.title = t.notes || t.name;
+            card.append(top, meta);
+            card.addEventListener('click', () => {
+              state.targetId = t.id;
+              localStorage.setItem(STORAGE.osTarget, t.id);
+              updateTargetUi();
+              renderTargetGrid();
+              dom.ideStatus.textContent = `Target: ${t.name}`;
+            });
+            dom.targetGrid.appendChild(card);
+          });
+      } else {
+        brList.filter((b) => !q || b.name.toLowerCase().includes(q) || b.engine.toLowerCase().includes(q) || b.tier.toLowerCase().includes(q) || b.notes.toLowerCase().includes(q))
+          .forEach((b) => {
+            const card = document.createElement('div');
+            card.className = 'lang-card';
+            const top = document.createElement('div');
+            top.className = 'lang-card-top';
+            const nm = document.createElement('span');
+            nm.textContent = b.name;
+            const tag = document.createElement('span');
+            tag.className = 'lang-tier-tag';
+            tag.textContent = b.tier;
+            top.append(nm, tag);
+            const meta = document.createElement('div');
+            meta.className = 'lang-card-meta';
+            meta.textContent = `${b.engine} — ${b.notes}`;
+            card.title = `${b.engine}: ${b.notes}`;
+            card.append(top, meta);
+            dom.targetGrid.appendChild(card);
+          });
+      }
+    };
+
+    const openTargetModal = () => {
+      updateTargetUi();
+      renderTargetGrid();
+      dom.targetModal.classList.remove('hidden');
+      dom.targetSearch.focus();
+    };
+
+    dom.ideTargetBtn.addEventListener('click', openTargetModal);
+    dom.closeTargetBtn.addEventListener('click', () => dom.targetModal.classList.add('hidden'));
+    dom.targetModal.addEventListener('click', (e) => { if (e.target === dom.targetModal) dom.targetModal.classList.add('hidden'); });
+    dom.tmTabOs.addEventListener('click', () => { state.targetTab = 'os'; renderTargetGrid(); });
+    dom.tmTabBrowsers.addEventListener('click', () => { state.targetTab = 'browsers'; renderTargetGrid(); });
+    dom.targetSearch.addEventListener('input', renderTargetGrid);
+    dom.buildHintCopyBtn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(dom.buildHintCmd.textContent).catch(() => {});
+      dom.buildHintCopyBtn.textContent = 'Copied';
+      setTimeout(() => { dom.buildHintCopyBtn.textContent = 'Copy'; }, 1200);
+    });
+    dom.targetForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const added = TARGETS.register({
+          id: dom.tpId.value,
+          name: dom.tpName.value,
+          arch: dom.tpArch.value || 'arm64 / x86_64',
+          rustTarget: dom.tpRust.value,
+          group: 'Custom'
+        });
+        state.targetId = added.id;
+        localStorage.setItem(STORAGE.osTarget, added.id);
+        dom.tpStatus.textContent = `Added OS target: ${added.name}`;
+        dom.targetForm.reset();
+        updateTargetUi();
+        renderTargetGrid();
+      } catch (err) {
+        dom.tpStatus.textContent = `Error: ${err.message}`;
+      }
+    });
+    TARGETS.onChange(() => { updateTargetUi(); renderTargetGrid(); });
+
+    // OPERATING ROOM (OR) STATIONS: Code | Deps | Nurses (RAG/MCP/Guard) | Agents (HITL)
+    const switchOrTab = (tab) => {
+      document.querySelectorAll('[data-or-tab]').forEach((b) => {
+        const active = b.dataset.orTab === tab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      dom.orViewCode.classList.toggle('active', tab === 'code');
+      dom.orViewDeps.classList.toggle('active', tab === 'deps');
+      dom.orViewNurses.classList.toggle('active', tab === 'nurses');
+      dom.orViewAgents.classList.toggle('active', tab === 'agents');
+      if (tab === 'deps') renderOrDeps();
+      if (tab === 'nurses') { renderOrNurses(); renderOrGuard(); renderOrMcp(); }
+      if (tab === 'agents') { renderOrAgents(); renderOrLog(); }
+      if (tab === 'code') updateLineNumbers();
+    };
+
+    const jumpToIdeLocation = (filename, lineNum) => {
+      const target = state.ideFiles.find((f) => f.name === filename);
+      if (target) state.activeIdeId = target.id;
+      switchOrTab('code');
+      renderIde();
+      const lines = dom.ideEditor.value.split('\n');
+      const clamped = Math.max(1, Math.min(lineNum || 1, lines.length));
+      let pos = 0;
+      for (let i = 0; i < clamped - 1; i++) pos += lines[i].length + 1;
+      dom.ideEditor.focus();
+      dom.ideEditor.setSelectionRange(pos, pos);
+      dom.ideEditor.scrollTop = Math.max(0, (clamped - 3) * (Number(state.idePrefs.fontSize) || 13) * 1.55);
+      syncHighlight(); updateIdeStats();
+    };
+
+    const renderOrDeps = () => {
+      const deps = OR.scanDependencies(state.ideFiles);
+      const audit = KNOW.auditManifests(state.ideFiles, deps);
+      const missCount = audit.missing.length;
+      dom.orDepsBadge.textContent = String(missCount);
+      dom.orDepsBadge.classList.toggle('hidden', missCount === 0);
+
+      // Toolchain Doctor (self-aware active compiler + bridge status)
+      const active = getActiveIdeFile();
+      const lang = LANGS.resolveByFilename(active ? active.name : 'main.rs');
+      if (state.bridgeOnline && state.bridgeToolchains[lang.id]) {
+        dom.orDoctorStatus.textContent = 'Ready';
+        dom.orDoctorStatus.className = 'or-pill std';
+        dom.orDoctorBody.textContent = `${lang.name} compiler/runtime is live via local Bridge (127.0.0.1:8766).`;
+      } else if (['html', 'js', 'json', 'md'].includes(lang.runner)) {
+        dom.orDoctorStatus.textContent = 'Browser Ready';
+        dom.orDoctorStatus.className = 'or-pill std';
+        dom.orDoctorBody.textContent = `${lang.name} runs directly inside the sandboxed preview. ${state.bridgeOnline ? '' : 'Start server_bridge.py for native execution.'}`;
+      } else {
+        dom.orDoctorStatus.textContent = state.bridgeOnline ? 'Missing Compiler' : 'Bridge Off';
+        dom.orDoctorStatus.className = 'or-pill miss';
+        dom.orDoctorBody.textContent = state.bridgeOnline
+          ? `Install ${lang.name}: ${KNOW.toolchainInstallHint(lang.id)}`
+          : `Run: python server_bridge.py · Install hint: ${KNOW.toolchainInstallHint(lang.id)}`;
+      }
+
+      dom.orDepsList.innerHTML = '';
+      if (!deps.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted';
+        empty.textContent = 'All clear — no external dependencies imported yet.';
+        dom.orDepsList.appendChild(empty);
+        return;
+      }
+      const missingSet = new Set(audit.missing.map((m) => `${m.lang}:${m.name}`));
+      deps.forEach((d) => {
+        const isMiss = missingSet.has(`${d.lang}:${d.name}`);
+        const missItem = isMiss ? audit.missing.find((m) => m.lang === d.lang && m.name === d.name) : null;
+        const row = document.createElement('div');
+        row.className = `or-item${isMiss ? ' guard-critical' : ''}`;
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const title = document.createElement('span');
+        title.className = 'or-item-title';
+        title.textContent = d.name;
+        const badge = document.createElement('span');
+        badge.className = `or-pill ${isMiss ? 'miss' : (d.kind === 'external' ? 'ext' : 'std')}`;
+        badge.textContent = isMiss ? `${d.lang.toUpperCase()} · MISSING` : `${d.lang.toUpperCase()} · ${d.kind}`;
+        head.append(title, badge);
+        const files = document.createElement('div');
+        files.className = 'or-muted small';
+        files.textContent = missItem ? `in: ${d.files.join(', ')} · fix: ${missItem.installCmd}` : `in: ${d.files.join(', ')}`;
+        if (missItem) {
+          const copyFix = document.createElement('button');
+          copyFix.type = 'button'; copyFix.className = 'text-btn'; copyFix.textContent = 'Copy Fix';
+          copyFix.addEventListener('click', () => {
+            navigator.clipboard?.writeText(missItem.installCmd).catch(() => {});
+            dom.ideStatus.textContent = `Copied: ${missItem.installCmd}`;
+          });
+          head.appendChild(copyFix);
+        }
+        row.append(head, files);
+        dom.orDepsList.appendChild(row);
+      });
+    };
+
+    const autoSyncMissingDeps = () => {
+      const deps = OR.scanDependencies(state.ideFiles);
+      const audit = KNOW.auditManifests(state.ideFiles, deps);
+      if (!audit.missing.length) { dom.ideStatus.textContent = 'All dependencies already declared'; return; }
+      const rsMiss = audit.missing.filter((d) => d.lang === 'rs');
+      const jsMiss = audit.missing.filter((d) => ['js', 'ts', 'react'].includes(d.lang));
+      if (rsMiss.length) {
+        const cargo = OR.generateManifest(deps, 'cargo');
+        openCodeInIde(cargo.name, cargo.content);
+        OR.log.add('dep-doctor', 'auto-sync', `Cargo.toml (${rsMiss.map((d) => d.name).join(', ')})`);
+      } else if (jsMiss.length) {
+        const pkg = OR.generateManifest(deps, 'package');
+        openCodeInIde(pkg.name, pkg.content);
+        OR.log.add('dep-doctor', 'auto-sync', `package.json (${jsMiss.map((d) => d.name).join(', ')})`);
+      } else {
+        dom.ideStatus.textContent = `Install manually: ${audit.missing[0].installCmd}`;
+      }
+      renderOrDeps();
+    };
+
+    const runTruthLookup = async (query) => {
+      const q = String(query || '').trim();
+      if (!q) return;
+      dom.orTruthStatus.textContent = `Querying MDN, crates.io, npm, StackOverflow, GitHub & HN for "${q}"...`;
+      dom.orTruthResults.innerHTML = '';
+      const res = await KNOW.search(q, 'code');
+      dom.orTruthStatus.textContent = `${res.results.length} official result(s)${res.cached ? ' · instant cache' : ''} · ${res.channels.map((c) => `${c.name}:${c.ok ? c.count : 'err'}`).join(' · ')}`;
+      OR.log.add('living-library', 'source-lookup', `"${q}" → ${res.results.length} hits`);
+      res.results.slice(0, 10).forEach((r) => {
+        const card = document.createElement('div');
+        card.className = 'or-item';
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const link = document.createElement('a');
+        link.href = r.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.className = 'or-item-title'; link.style.color = '#0cc7e6'; link.textContent = r.title;
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button'; addBtn.className = 'text-btn'; addBtn.textContent = '+ Chat';
+        addBtn.addEventListener('click', () => addContextItem({ kind: 'truth', label: `Docs: ${r.title.slice(0, 24)}`, content: `[${r.sources.join('+')}] ${r.title} (${r.url})\n${r.snippet}` }));
+        head.append(link, addBtn);
+        const meta = document.createElement('div');
+        meta.className = 'or-muted small';
+        meta.textContent = `${r.sources.join(' + ')} · ${r.snippet}`;
+        card.append(head, meta);
+        dom.orTruthResults.appendChild(card);
+      });
+    };
+
+    const createManifest = (kind) => {
+      const deps = OR.scanDependencies(state.ideFiles);
+      const manifest = OR.generateManifest(deps, kind);
+      openCodeInIde(manifest.name, manifest.content);
+      switchOrTab('code');
+      OR.log.add('supply-cart', 'manifest-generated', manifest.name);
+    };
+
+    const renderOrNurses = () => {
+      dom.orNurseRoster.innerHTML = '';
+      OR.nurses.list().forEach((n) => {
+        const card = document.createElement('div');
+        card.className = 'or-nurse-pill';
+        card.style.setProperty('--nurse-color', n.color);
+        const top = document.createElement('div');
+        top.className = 'or-nurse-top';
+        const dot = document.createElement('i');
+        dot.className = 'lang-dot';
+        dot.style.background = n.color;
+        const nm = document.createElement('span');
+        nm.textContent = n.name;
+        top.append(dot, nm);
+        if (!n.builtin) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'lang-card-del';
+          del.textContent = '×';
+          del.addEventListener('click', () => OR.nurses.remove(n.id));
+          top.appendChild(del);
+        }
+        const role = document.createElement('div');
+        role.className = 'or-nurse-role';
+        role.textContent = n.role;
+        card.title = n.specialty || n.role;
+        card.append(top, role);
+        dom.orNurseRoster.appendChild(card);
+      });
+    };
+
+    const runOrTrinity = async (query) => {
+      const q = query.trim();
+      if (!q) return;
+      const docs = [
+        ...state.ideFiles.map((f) => ({ name: f.name, content: f.content, kind: 'ide' })),
+        ...state.files.map((f) => ({ name: f.name, content: f.content, kind: 'file' }))
+      ];
+      const localHits = OR.trinitySearch(q, docs, 8);
+      dom.orTrinityResults.innerHTML = '';
+      let webInfo = '';
+      let webHits = [];
+      if (dom.orTrinityWebChk.checked) {
+        dom.orTrinityStatus.textContent = `Trinity RRF + Web-Trinity searching "${q}"...`;
+        const web = await OR.webTrinitySearch(q);
+        webHits = web.results;
+        webInfo = ` · Web: ${webHits.length} (${web.channels.map((c) => `${c.name}:${c.ok ? c.count : 'err'}`).join(', ')})`;
+      }
+      dom.orTrinityStatus.textContent = `Local: ${localHits.length} chunk(s) across ${docs.length} doc(s)${webInfo}`;
+      OR.log.add('nurse-trinity', 'rrf-query', `"${q}" → ${localHits.length} local, ${webHits.length} web`);
+
+      localHits.forEach((hit) => {
+        const card = document.createElement('div');
+        card.className = 'or-item clickable';
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const title = document.createElement('span');
+        title.className = 'or-item-title';
+        title.textContent = `${hit.source}:${hit.line}`;
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'text-btn';
+        addBtn.textContent = '+ Chat';
+        addBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          addContextItem({ kind: 'rag', label: `Trinity: ${hit.source}:${hit.line}`, content: hit.text.slice(0, 6000) });
+        });
+        head.append(title, addBtn);
+        const pills = document.createElement('div');
+        pills.className = 'or-pillars';
+        const rrf = document.createElement('span');
+        rrf.className = 'or-pill rrf';
+        rrf.textContent = `RRF ${hit.rrf}`;
+        pills.appendChild(rrf);
+        Object.entries(hit.pillars).forEach(([p, v]) => {
+          const sp = document.createElement('span');
+          sp.className = 'or-pill';
+          sp.textContent = `${p} ${v}`;
+          pills.appendChild(sp);
+        });
+        const snip = document.createElement('pre');
+        snip.className = 'or-item-snippet';
+        snip.textContent = hit.text.slice(0, 260);
+        card.append(head, pills, snip);
+        card.addEventListener('click', () => { if (hit.kind === 'ide') jumpToIdeLocation(hit.source, hit.line); });
+        dom.orTrinityResults.appendChild(card);
+      });
+
+      webHits.forEach((w) => {
+        const card = document.createElement('div');
+        card.className = 'or-item';
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const link = document.createElement('a');
+        link.href = w.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        link.className = 'or-item-title';
+        link.style.color = '#0cc7e6';
+        link.textContent = w.title;
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'text-btn';
+        addBtn.textContent = '+ Chat';
+        addBtn.addEventListener('click', () => addContextItem({ kind: 'web', label: `Web: ${w.title.slice(0, 24)}`, content: `${w.title} (${w.url})\n${w.snippet}` }));
+        head.append(link, addBtn);
+        const meta = document.createElement('div');
+        meta.className = 'or-muted small';
+        meta.textContent = `${w.sources.join(' + ')} · RRF ${w.rrf} · ${w.snippet}`;
+        card.append(head, meta);
+        dom.orTrinityResults.appendChild(card);
+      });
+    };
+
+    const renderOrGuard = () => {
+      const active = getActiveIdeFile();
+      dom.orGuardResults.innerHTML = '';
+      if (!active) return;
+      const findings = OR.runGuardAudit(active.name, active.content);
+      if (!findings.length) {
+        const ok = document.createElement('div');
+        ok.className = 'or-muted';
+        ok.textContent = `✓ Clean pre-op scan for ${active.name}.`;
+        dom.orGuardResults.appendChild(ok);
+        return;
+      }
+      findings.forEach((f) => {
+        const row = document.createElement('div');
+        row.className = `or-item clickable guard-${f.level}`;
+        const txt = document.createElement('span');
+        txt.textContent = `[${f.level.toUpperCase()}] L${f.line}: ${f.msg}`;
+        row.appendChild(txt);
+        row.addEventListener('click', () => jumpToIdeLocation(active.name, f.line));
+        dom.orGuardResults.appendChild(row);
+      });
+    };
+
+    const renderOrMcp = () => {
+      dom.orMcpList.innerHTML = '';
+      const list = OR.mcp.list();
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted small';
+        empty.textContent = 'No MCP servers plugged in yet.';
+        dom.orMcpList.appendChild(empty);
+        return;
+      }
+      list.forEach((s) => {
+        const row = document.createElement('div');
+        row.className = 'or-item';
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const title = document.createElement('span');
+        title.className = 'or-item-title';
+        title.textContent = `${s.name} · ${s.status}`;
+        const btns = document.createElement('div');
+        btns.className = 'or-btn-row';
+        const ping = document.createElement('button');
+        ping.type = 'button'; ping.className = 'text-btn'; ping.textContent = 'Ping';
+        ping.addEventListener('click', () => OR.mcp.ping(s.id));
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'text-btn danger'; del.textContent = '×';
+        del.addEventListener('click', () => OR.mcp.remove(s.id));
+        btns.append(ping, del);
+        head.append(title, btns);
+        const url = document.createElement('div');
+        url.className = 'or-muted small';
+        url.textContent = s.url;
+        row.append(head, url);
+        dom.orMcpList.appendChild(row);
+      });
+    };
+
+    const renderOrAgents = () => {
+      dom.orAgentList.innerHTML = '';
+      const list = OR.agents.list();
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted';
+        empty.textContent = 'No external agents connected yet. Plug in above or via window.ConstructUOR.agents.register(...)';
+        dom.orAgentList.appendChild(empty);
+        return;
+      }
+      list.forEach((a) => {
+        const row = document.createElement('div');
+        row.className = 'or-item';
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const left = document.createElement('span');
+        left.className = 'or-item-title';
+        left.style.color = a.color;
+        left.textContent = `${a.name} (${a.role})`;
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'text-btn danger'; del.textContent = 'Remove';
+        del.addEventListener('click', () => OR.agents.remove(a.id));
+        head.append(left, del);
+        const sub = document.createElement('div');
+        sub.className = 'or-muted small';
+        sub.textContent = `id: ${a.id} · status: ${a.status}`;
+        row.append(head, sub);
+        dom.orAgentList.appendChild(row);
+      });
+    };
+
+    const renderOrLog = () => {
+      dom.orLogList.innerHTML = '';
+      const entries = OR.log.list();
+      if (!entries.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted small';
+        empty.textContent = 'Operating Room is quiet. Actions will appear here.';
+        dom.orLogList.appendChild(empty);
+        return;
+      }
+      entries.forEach((ev) => {
+        const row = document.createElement('div');
+        row.className = 'or-log-row';
+        const time = document.createElement('span');
+        time.textContent = ev.ts.slice(11, 19);
+        const actor = document.createElement('span');
+        actor.className = 'or-log-actor'; actor.textContent = ev.actor;
+        const phase = document.createElement('span');
+        phase.className = 'or-log-phase'; phase.textContent = ev.phase;
+        const det = document.createElement('span');
+        det.className = 'or-log-detail'; det.textContent = ev.detail;
+        row.append(time, actor, phase, det);
+        dom.orLogList.appendChild(row);
+      });
+    };
+
+    document.querySelectorAll('[data-or-tab]').forEach((b) => b.addEventListener('click', () => switchOrTab(b.dataset.orTab)));
+    document.querySelectorAll('[data-research-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.researchMode = b.dataset.researchMode;
+        document.querySelectorAll('[data-research-mode]').forEach((x) => x.classList.toggle('active', x === b));
+      });
+    });
+    dom.researchSendAllBtn.addEventListener('click', () => {
+      if (!state.lastResearch?.digest) return;
+      addContextItem({ kind: 'web', label: `Research: ${state.lastResearch.query.slice(0, 22)}`, content: state.lastResearch.digest });
+      dom.chatInput.focus();
+    });
+    dom.orAutoSyncBtn.addEventListener('click', autoSyncMissingDeps);
+    dom.orTruthForm.addEventListener('submit', (e) => { e.preventDefault(); runTruthLookup(dom.orTruthQuery.value); });
+    dom.orDepsScanBtn.addEventListener('click', renderOrDeps);
+    dom.orGenCargoBtn.addEventListener('click', () => createManifest('cargo'));
+    dom.orGenPkgBtn.addEventListener('click', () => createManifest('package'));
+    dom.orGenCmakeBtn.addEventListener('click', () => createManifest('cmake'));
+    dom.orTrinityForm.addEventListener('submit', (e) => { e.preventDefault(); runOrTrinity(dom.orTrinityQuery.value); });
+    dom.orGuardRunBtn.addEventListener('click', () => { renderOrGuard(); OR.log.add('nurse-guard', 'scan', getActiveIdeFile()?.name || ''); });
+    dom.orMcpForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try { OR.mcp.add({ name: dom.orMcpName.value, url: dom.orMcpUrl.value }); dom.orMcpForm.reset(); }
+      catch (err) { dom.ideStatus.textContent = err.message; }
+    });
+    dom.orMcpExportBtn.addEventListener('click', () => {
+      const blob = new Blob([OR.mcp.exportConfig()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'construct-u-mcp.json'; a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    dom.orNurseForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try { OR.nurses.register({ id: dom.orNurseId.value, name: dom.orNurseName.value, role: dom.orNurseRole.value }); dom.orNurseForm.reset(); }
+      catch (err) { dom.ideStatus.textContent = err.message; }
+    });
+    dom.orHitlGateChk.addEventListener('change', () => OR.agents.setApprovalRequired(dom.orHitlGateChk.checked));
+    dom.orAgentForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try { OR.agents.register({ id: dom.orAgentId.value, name: dom.orAgentName.value, role: dom.orAgentRole.value }); dom.orAgentForm.reset(); }
+      catch (err) { dom.ideStatus.textContent = err.message; }
+    });
+    dom.orLogExportBtn.addEventListener('click', () => {
+      const blob = new Blob([OR.log.exportJson()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'construct-u-or-audit.json'; a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    dom.orLogClearBtn.addEventListener('click', () => OR.log.clear());
+    OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
+      setPanelOpen('right', true);
+      switchOrTab('code');
+      openCodeInIde(filename, newContent, !requireApproval);
+      dom.ideStatus.textContent = `${agentName} proposed patch for ${filename}`;
+    });
+    OR.onChange(() => { renderOrNurses(); renderOrMcp(); renderOrAgents(); renderOrLog(); });
+    OR.log.add('construct-u', 'or-ready', `81 langs · 29 OS · 9 live knowledge sources · self-aware deps`);
+    renderOrDeps();
+    // Settings events
+    dom.settingsBtn.addEventListener('click', openSettings);
+    dom.closeSettings.addEventListener('click', () => dom.settingsModal.classList.add('hidden'));
+    dom.settingsModal.addEventListener('click', (e) => {
+      if (e.target === dom.settingsModal) dom.settingsModal.classList.add('hidden');
+    });
+    dom.providerSelect.addEventListener('change', syncSettingsFields);
+    dom.webllmLoadBtn.addEventListener('click', loadWebLLMModel);
+    dom.saveSettingsBtn.addEventListener('click', () => {
+      state.settings = {
+        provider: dom.providerSelect.value,
+        endpoint: dom.endpointInput.value.trim(),
+        model: dom.modelInput.value.trim() || 'smollm2:135m',
+        apiKey: dom.apikeyInput.value.trim()
+      };
+      localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
+      dom.settingsModal.classList.add('hidden');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); togglePanel('left'); }
+      if (e.ctrlKey && e.key.toLowerCase() === 'j') { e.preventDefault(); togglePanel('right'); }
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); reopenClosedTab(); }
+      if (e.key === 'Escape') {
+        dom.settingsModal.classList.add('hidden');
+        dom.langModal.classList.add('hidden');
+        dom.targetModal.classList.add('hidden');
+        dom.diffModal.classList.add('hidden');
+      }
+    });
+  }
+
+  setTheme(state.theme);
+  applyIdePrefs();
+  renderIde();
+  bindEvents();
+  checkBridge(false).then(() => dom.orDepsScanBtn?.click());
+  dom.chatInput.focus();
+})();
