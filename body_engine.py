@@ -310,8 +310,8 @@ def default_organ_templates(profile: dict | None = None) -> dict[str, str]:
             "- Autonomous Tools: `web_search`, `run_code`, `remember`, `learn_skill`, `search_library`, `immune_check`.\n"
         ),
         "BODY.md": (
-            f"# {ai_name} — BODY.md (Organs, Senses & Limbs)\n\n"
-            "## Active Organs\n"
+            f"# {ai_name} — BODY.md (Tools, Senses & Limbs)\n\n"
+            "## Active Tools\n"
             "- **Soul:** `SOUL.md` — identity, ethics, love, safety, white-hat creed\n"
             "- **Brain:** `BRAIN.md` — Trinity sparse memory, Personal Library, RSI skills, 81-lang RAG\n"
             "- **Heart:** `HEARTBEAT.md` — wake/sleep schedule & maintenance pulse\n"
@@ -728,20 +728,20 @@ class BodyStore:
     def read_organ(self, name: str) -> dict:
         clean = str(name or "").strip()
         if clean not in ORGAN_FILES:
-            return {"ok": False, "error": f"Unknown organ '{clean}'. Allowed: {', '.join(ORGAN_FILES)}"}
+            return {"ok": False, "error": f"Unknown tool '{clean}'. Allowed: {', '.join(ORGAN_FILES)}"}
         p = self.root / clean
         if not p.is_file():
-            return {"ok": False, "error": f"Organ '{clean}' is missing."}
+            return {"ok": False, "error": f"Tool '{clean}' is missing."}
         content = p.read_text(encoding="utf-8", errors="replace")
         return {"ok": True, "name": clean, "content": content, "bytes": len(content.encode("utf-8")), "sha256": _sha256_text(content)}
 
     def write_organ(self, name: str, content: str, actor: str = "user") -> dict:
         clean = str(name or "").strip()
         if clean not in ORGAN_FILES:
-            return {"ok": False, "error": f"Unknown organ '{clean}'. Allowed: {', '.join(ORGAN_FILES)}"}
+            return {"ok": False, "error": f"Unknown tool '{clean}'. Allowed: {', '.join(ORGAN_FILES)}"}
         text = str(content or "")
         if not text.strip():
-            return {"ok": False, "error": "Organ content cannot be empty."}
+            return {"ok": False, "error": "Tool content cannot be empty."}
         sec = scan_and_redact_secrets(text)
         safe_text = sec["redacted"]
         p = self.root / clean
@@ -939,9 +939,9 @@ class ImmuneSystemBackend:
                 soul_missing = self._check_soul_invariants(p.read_text(encoding="utf-8", errors="replace"))
         checks.append({
             "id": "organs",
-            "name": "6 Living Organs",
+            "name": "6 Living Tools",
             "passed": not missing_organs,
-            "details": "All 6 organs present" if not missing_organs else f"Missing: {', '.join(missing_organs)}",
+            "details": "All 6 tools present" if not missing_organs else f"Missing: {', '.join(missing_organs)}",
         })
         checks.append({
             "id": "soul_core",
@@ -1038,7 +1038,7 @@ class ImmuneSystemBackend:
             actions.append(f"Quarantined tampered ZChain ({q['quarantine']}) and started clean anchored chain")
 
         if not actions:
-            actions.append("All core organs and ZChain were already healthy.")
+            actions.append("All core tools and ZChain were already healthy.")
 
         # 4. Append heal receipt into IMMUNE_SYSTEM.md + ZChain
         imm_path = self.body.root / "IMMUNE_SYSTEM.md"

@@ -122,7 +122,7 @@
         `- Tools: \`web_search\`, \`run_code\`, \`remember\`, \`learn_skill\`, \`search_library\`, \`immune_check\`.\n`,
 
       'BODY.md':
-        `# ${ai} — BODY.md (Organs, Senses & Limbs)\n\n` +
+        `# ${ai} — BODY.md (Tools, Senses & Limbs)\n\n` +
         `- **Soul:** \`SOUL.md\` · **Brain:** \`BRAIN.md\` · **Heart:** \`HEARTBEAT.md\`\n` +
         `- **Rules:** \`AGENTS.md\` · **Immune System:** \`IMMUNE_SYSTEM.md\`\n` +
         `- **Eyes:** Automatic 27-layer Vision Tower (attach/paste/drop images)\n` +
@@ -135,7 +135,7 @@
         `## Three-Layer Defense\n` +
         `1. **White-Hat Cybersecurity Shield** — NFKD prompt-injection sanitizer, secret redaction, fail-closed command filter.\n` +
         `2. **Debugger & Root-Cause Diagnostician** — classifies build/runtime errors and guides bounded self-repair.\n` +
-        `3. **Circuit-Breaker Self-Healing** — max 3 heals / 60s rolling window, ZChain verification, organ auto-restore.\n\n` +
+        `3. **Circuit-Breaker Self-Healing** — max 3 heals / 60s rolling window, ZChain verification, tool auto-restore.\n\n` +
         `## Self-Heal Log\n` +
         `- \`${new Date().toISOString()}\` — Immune system initialized.\n`,
     };
@@ -195,9 +195,9 @@
   }
 
   async function saveOrgan(name, content, actor) {
-    if (!ORGAN_FILES.includes(name)) return { ok: false, error: `Unknown organ ${name}` };
+    if (!ORGAN_FILES.includes(name)) return { ok: false, error: `Unknown tool ${name}` };
     let text = String(content || '');
-    if (!text.trim()) return { ok: false, error: 'Organ content cannot be empty' };
+    if (!text.trim()) return { ok: false, error: 'Tool content cannot be empty' };
     let redactedSecrets = false;
     if (global.ConstructUImmuneSystem && typeof global.ConstructUImmuneSystem.scanAndRedactSecrets === 'function') {
       const sec = global.ConstructUImmuneSystem.scanAndRedactSecrets(text);
@@ -319,14 +319,28 @@
     emit();
   }
 
+  function cleanField(val, fallback) {
+    const s = String(val ?? '').trim();
+    if (!s || /^(name|user|role|min|h|lvl|level|your[_ ]name|their[_ ]name|<[^>]*>|\.\.\.)$/i.test(s)) return fallback;
+    return s;
+  }
+
+  function cleanPersistence(val, fallback) {
+    const s = String(val ?? '').trim().toLowerCase();
+    if (/^(gentle|quiet|low|chill|calm)$/.test(s)) return 'gentle';
+    if (/^(relentless|high|aggressive|persistent|deep)$/.test(s)) return 'relentless';
+    if (/^(balanced|normal|medium)$/.test(s)) return 'balanced';
+    return fallback || 'balanced';
+  }
+
   async function saveSoulDraft(patch) {
     const p = patch || {};
     const draft = {
       ...(awakening.draft || profile),
-      aiName: String(p.aiName || (awakening.draft && awakening.draft.aiName) || profile.aiName || 'Construct U').trim().slice(0, 40),
-      userName: String(p.userName || (awakening.draft && awakening.draft.userName) || profile.userName || 'Builder').trim().slice(0, 40),
-      relationship: String(p.relationship || (awakening.draft && awakening.draft.relationship) || profile.relationship || 'Local AI partner').trim().slice(0, 90),
-      voice: String(p.voice || (awakening.draft && awakening.draft.voice) || profile.voice || 'Warm, sharp, grounded, loyal, honest').trim().slice(0, 120),
+      aiName: cleanField(p.aiName, (awakening.draft && awakening.draft.aiName) || profile.aiName || 'Construct U').slice(0, 40),
+      userName: cleanField(p.userName, (awakening.draft && awakening.draft.userName) || profile.userName || 'Builder').slice(0, 40),
+      relationship: cleanField(p.relationship, (awakening.draft && awakening.draft.relationship) || profile.relationship || 'Local AI partner').slice(0, 90),
+      voice: cleanField(p.voice, (awakening.draft && awakening.draft.voice) || profile.voice || 'Warm, sharp, grounded, loyal, honest').slice(0, 120),
     };
     awakening.draft = draft;
     profile = { ...profile, ...draft, updatedAt: new Date().toISOString() };
@@ -343,22 +357,25 @@
     const c = cfg || {};
     const hbIn = c.heartbeat || c;
     const baseHb = profile.heartbeat || defaultProfile().heartbeat;
+    const rawInt = String(hbIn.intervalMin ?? hbIn.interval ?? '').trim();
+    const parsedInt = /^\d+$/.test(rawInt) ? parseInt(rawInt, 10) : Number(baseHb.intervalMin ?? 60);
     const hb = {
       enabled: hbIn.enabled !== undefined ? (String(hbIn.enabled) !== 'false' && hbIn.enabled !== false) : Boolean(baseHb.enabled),
-      intervalMin: Math.max(5, Math.min(1440, parseInt(hbIn.intervalMin ?? hbIn.interval ?? baseHb.intervalMin ?? 60, 10) || 60)),
-      wakeHour: parseHour(String(hbIn.wakeHour ?? hbIn.wake ?? baseHb.wakeHour ?? 8), Number(baseHb.wakeHour ?? 8)),
-      sleepHour: parseHour(String(hbIn.sleepHour ?? hbIn.sleep ?? baseHb.sleepHour ?? 22), Number(baseHb.sleepHour ?? 22)),
+      intervalMin: Math.max(5, Math.min(1440, parsedInt || 60)),
+      wakeHour: parseHour(cleanField(hbIn.wakeHour ?? hbIn.wake, String(baseHb.wakeHour ?? 8)), Number(baseHb.wakeHour ?? 8)),
+      sleepHour: parseHour(cleanField(hbIn.sleepHour ?? hbIn.sleep, String(baseHb.sleepHour ?? 22)), Number(baseHb.sleepHour ?? 22)),
       daysOff: hbIn.daysOff !== undefined ? (Array.isArray(hbIn.daysOff) ? parseDaysOff(hbIn.daysOff.join(',')) : parseDaysOff(hbIn.daysOff)) : (Array.isArray(baseHb.daysOff) ? baseHb.daysOff : []),
-      persistence: String(hbIn.persistence || baseHb.persistence || 'balanced').toLowerCase().trim(),
+      persistence: cleanPersistence(hbIn.persistence, baseHb.persistence || 'balanced'),
       lastPulseAt: baseHb.lastPulseAt || '',
     };
+    const mergedDraft = awakening.draft || {};
     profile = {
       ...profile,
-      ...(awakening.draft || {}),
-      ...(c.aiName ? { aiName: String(c.aiName).trim().slice(0, 40) } : {}),
-      ...(c.userName ? { userName: String(c.userName).trim().slice(0, 40) } : {}),
-      ...(c.relationship ? { relationship: String(c.relationship).trim().slice(0, 90) } : {}),
-      ...(c.voice ? { voice: String(c.voice).trim().slice(0, 120) } : {}),
+      ...mergedDraft,
+      aiName: cleanField(c.aiName, mergedDraft.aiName || profile.aiName || 'Construct U').slice(0, 40),
+      userName: cleanField(c.userName, mergedDraft.userName || profile.userName || 'Builder').slice(0, 40),
+      relationship: cleanField(c.relationship, mergedDraft.relationship || profile.relationship || 'Local AI partner').slice(0, 90),
+      voice: cleanField(c.voice, mergedDraft.voice || profile.voice || 'Warm, sharp, grounded, loyal, honest').slice(0, 120),
       heartbeat: hb,
       awakened: true,
       updatedAt: new Date().toISOString(),
@@ -384,7 +401,7 @@
       `Be warm, natural, brief (1-2 sentences). Never invent defaults or recite rules. ` +
       `Adopt your given name right away, then ask one thing at a time: (1) your name, the user's name, and your role if missing, ` +
       `(2) files/books for your Brain, (3) what your own work schedule as the AI should be (never ask for the user's schedule) — like a new hire asking their boss whether you should work 24/7 or set hours, if you get any days off, how often you should check in, and how persistent you should be — noting it only controls background work and they can always message you anytime. ` +
-      `When all set, emit <tool name="complete_awakening" ai="NAME" user="USER" role="ROLE" interval="MIN" wake="H" sleep="H" daysoff="none|sun|sat,sun" persistence="LVL"/>`
+      `When all set, emit ONE tag with real values (no placeholders; wake=0 sleep=0 for 24/7; persistence is gentle, balanced, or relentless): <tool name="complete_awakening" ai="actual ai name" user="actual user name" role="actual role" interval="60" wake="0" sleep="0" daysoff="none" persistence="balanced"/>`
     );
   }
 
@@ -396,7 +413,7 @@
     persist();
     syncProfileToBridge();
     startHeartbeat();
-    return `Got it — I'm ready as **${profile.aiName}**! You can shape my 6 living \`.md\` organs anytime in the **Body** tab or with \`/awaken\`.`;
+    return `Got it — I'm ready as **${profile.aiName}**! You can shape my 6 living \`.md\` tools anytime in the **Body** tab or with \`/awaken\`.`;
   }
 
   let briefings = [];
@@ -442,7 +459,7 @@
   }
 
   async function updateOrganFromAgent(organName, content, approved) {
-    if (!ORGAN_FILES.includes(organName)) return { ok: false, error: `Unknown organ: ${organName}` };
+    if (!ORGAN_FILES.includes(organName)) return { ok: false, error: `Unknown tool: ${organName}` };
     if (organName === 'SOUL.md' && !approved) {
       return { ok: false, needsApproval: true, error: 'HITL approval required to evolve SOUL.md.' };
     }
@@ -534,14 +551,14 @@
         message:
           (liveGreeting && String(liveGreeting).trim() ? `${String(liveGreeting).trim()}\n\n` : '') +
           `I am awake. **${profile.aiName}** is alive inside Construct U and ready for **${profile.userName}**!\n\n` +
-          `All 6 living organs have been forged and Merkle-anchored:\n` +
+          `All 6 living tools have been forged and Merkle-anchored:\n` +
           `- \`SOUL.md\` — identity, love, safety, white-hat ethics & TheAiCollective.art creed\n` +
           `- \`BRAIN.md\` — 20-watt Trinity sparse memory & Personal Library\n` +
           `- \`HEARTBEAT.md\` — ${hb.enabled ? `every ${hb.intervalMin}m · awake ${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00` : 'manual mode'} · ${hb.persistence}\n` +
           `- \`AGENTS.md\` — Operating Room rules & RSI learning\n` +
           `- \`BODY.md\` — live senses (27L Vision, Voice, IDE, Bridge, Web)\n` +
           `- \`IMMUNE_SYSTEM.md\` — white-hat shield, debugger & circuit-breaker self-healer\n\n` +
-          `Open the **Body** tab on the left anytime to inspect or edit any organ right inside the IDE. What shall we create first?`,
+          `Open the **Body** tab on the left anytime to inspect or edit any tool right inside the IDE. What shall we create first?`,
       };
     }
 

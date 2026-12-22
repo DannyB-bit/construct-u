@@ -299,9 +299,9 @@
       const soulMissing = checkSoulInvariants(global.ConstructUBodyOrgans.getOrgan('SOUL.md'));
       checks.push({
         id: 'organs',
-        name: '6 Living Organs',
+        name: '6 Living Tools',
         passed: missing.length === 0,
-        details: missing.length === 0 ? 'All 6 organs active' : `Missing: ${missing.join(', ')}`,
+        details: missing.length === 0 ? 'All 6 tools active' : `Missing: ${missing.join(', ')}`,
       });
       checks.push({
         id: 'soul_core',

@@ -313,7 +313,10 @@
         const skillName = skillM ? skillM[1] : '';
         const pathName = pathM ? pathM[1] : '';
         const organName = organM ? organM[1] : '';
-        const aiName = aiM ? aiM[1] : '';
+        const aiRaw = aiM ? aiM[1].trim() : '';
+        const aiName = /^(name|ai|assistant|your_name|<[^>]*>)$/i.test(aiRaw)
+          ? ((global.ConstructUBodyOrgans && global.ConstructUBodyOrgans.getProfile().aiName) || '')
+          : aiRaw;
         const dbId = dbIdM ? dbIdM[1] : '';
         const closed = m[0].toLowerCase().endsWith('</tool>') || m[0].endsWith('/>');
         const pill = document.createElement('span');
@@ -321,17 +324,17 @@
         const label = kind === 'web_search' ? 'Web Search'
           : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
             : kind === 'run_code' ? `Run ${lang || 'code'}`
-            : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
-              : kind === 'search_library' ? 'Search Library'
-                : kind === 'immune_check' ? 'Immune System'
-                  : kind === 'list_files' ? 'List Files'
-                    : kind === 'read_file' ? `Read ${pathName || 'file'}`
-                      : kind === 'search_files' ? 'Search Code'
-                        : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
-                          : kind === 'update_organ' ? `Update ${organName || 'organ'}`
-                            : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
-                              : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Organs Live'}`
-                                : 'Save Memory';
+              : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
+                : kind === 'search_library' ? 'Search Library'
+                  : kind === 'immune_check' ? 'Immune System'
+                    : kind === 'list_files' ? 'List Files'
+                      : kind === 'read_file' ? `Read ${pathName || 'file'}`
+                        : kind === 'search_files' ? 'Search Code'
+                          : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
+                            : kind === 'update_organ' ? `Update ${organName || 'tool'}`
+                              : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
+                                : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Tools Live'}`
+                                  : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
         cursor = toolRe.lastIndex;
@@ -605,7 +608,7 @@
         const offStr = Array.isArray(hb.daysOff) && hb.daysOff.length ? ` · off ${hb.daysOff.join(',')}` : '';
         const schedStr = !hb.enabled ? 'manual' : `every ${hb.intervalMin}m · ${is247 ? '24/7' : `${String(hb.wakeHour).padStart(2, '0')}:00–${String(hb.sleepHour).padStart(2, '0')}:00`}${offStr} · ${hb.persistence}`;
         return {
-          title: `Awakened · ${p.aiName || 'Construct U'} (6 Organs Live)`,
+          title: `Awakened · ${p.aiName || 'Construct U'} (6 Tools Live)`,
           text: `SOUL.md, BRAIN.md, HEARTBEAT.md (${schedStr}), AGENTS.md, BODY.md, IMMUNE_SYSTEM.md forged & Merkle-anchored.`,
           error: false,
           needsFollowup: false,
@@ -614,7 +617,7 @@
       if (call.name === 'update_organ') {
         const bo = global.ConstructUBodyOrgans;
         if (!bo || typeof bo.updateOrganFromAgent !== 'function') {
-          return { title: 'Organ update unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
+          return { title: 'Tool update unavailable', text: 'body-organs.js not loaded.', error: true, needsFollowup: false };
         }
         const organName = call.organ || 'BRAIN.md';
         const approved = organName !== 'SOUL.md' || (typeof global.confirm === 'function' && global.confirm(`Allow agent to evolve ${organName}? (Immutable love/safety/white-hat core stays locked.)`));
