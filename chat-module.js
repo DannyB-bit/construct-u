@@ -868,32 +868,19 @@
       const im = global.ConstructUImmuneSystem;
       const appendAwakenActions = (bubble, opts) => {
         const showBooks = Boolean(opts && opts.showBooks);
+        if (!showBooks) return;
         const row = document.createElement('div');
         row.className = 'cu-awaken-actions';
-        const skipBtn = document.createElement('button');
-        skipBtn.type = 'button';
-        skipBtn.className = 'pill-btn small';
-        skipBtn.textContent = 'Skip & chat normally';
-        skipBtn.addEventListener('click', () => {
-          if (!bo) return;
-          const b = createMessageRow('assistant');
-          renderRichText(b, bo.skipAwakening());
-          hook('renderBodyPanel');
-          row.remove();
+        const booksBtn = document.createElement('button');
+        booksBtn.type = 'button';
+        booksBtn.className = 'pill-btn small primary';
+        booksBtn.textContent = '+ Add Books / Files';
+        booksBtn.addEventListener('click', () => {
+          const inp = getEl('body-library-input');
+          if (inp) inp.click();
+          else { setPanelOpen('left', true); switchLeftTab('body'); }
         });
-        if (showBooks) {
-          const booksBtn = document.createElement('button');
-          booksBtn.type = 'button';
-          booksBtn.className = 'pill-btn small primary';
-          booksBtn.textContent = '+ Add Books / Files';
-          booksBtn.addEventListener('click', () => {
-            const inp = getEl('body-library-input');
-            if (inp) inp.click();
-            else { setPanelOpen('left', true); switchLeftTab('body'); }
-          });
-          row.appendChild(booksBtn);
-        }
-        row.appendChild(skipBtn);
+        row.appendChild(booksBtn);
         bubble.appendChild(row);
       };
 
@@ -1275,20 +1262,6 @@
       state.messages = [{ role: 'assistant', content: greeting }];
       const ab = createMessageRow('assistant');
       renderRichText(ab, greeting);
-      const row = document.createElement('div');
-      row.className = 'cu-awaken-actions';
-      const skipBtn = document.createElement('button');
-      skipBtn.type = 'button';
-      skipBtn.className = 'pill-btn small';
-      skipBtn.textContent = 'Skip setup';
-      skipBtn.addEventListener('click', () => {
-        const b = createMessageRow('assistant');
-        renderRichText(b, bo.skipAwakening());
-        hook('renderBodyPanel');
-        row.remove();
-      });
-      row.appendChild(skipBtn);
-      ab.appendChild(row);
       hook('renderBodyPanel');
       return true;
     }
