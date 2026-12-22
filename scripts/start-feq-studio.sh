@@ -96,7 +96,7 @@ run_feq() {
 # 2. Auto-detect local Qwen4-35B-A3B weights, or auto-download FEQ-NVQ2F-68 + 27L Vision
 has_weights() {
   local d="$1"
-  [[ -n "${d}" && ( -f "${d}/manifest.json" || -f "${d}/q4_256/manifest.json" ) ]]
+  [[ -n "${d}" && ( -f "${d}/q4_256/dense_q4_256.bin" || -f "${d}/dense_q4_256.bin" || -f "${d}/manifest.json" || -f "${d}/q4_256/manifest.json" ) ]]
 }
 
 if ! has_weights "${WEIGHTS_DIR}"; then
@@ -114,7 +114,7 @@ fi
 if ! has_weights "${WEIGHTS_DIR}"; then
   WEIGHTS_DIR="${HOME}/.cache/feq/weights/TheAiCollectiveART--Qwen4-35b-a3b-Anywhere/weights"
   echo "[Construct U] Downloading default model (TheAiCollectiveART/Qwen4-35b-a3b-Anywhere · NVQ2F-68 + 27L Vision)..."
-  run_feq download --nvq2f68 --dest "${WEIGHTS_DIR}"
+  run_feq download --nvq2f68 --weights-dir "${WEIGHTS_DIR}"
 fi
 
 # 3. Ensure native C11 FEQ engine binary is built (skip if FEQ server is already running)

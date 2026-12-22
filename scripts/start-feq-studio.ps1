@@ -83,7 +83,7 @@ if (-not $FeqExe) {
 
 function Test-HasWeights([string]$Dir) {
   if ([string]::IsNullOrWhiteSpace($Dir)) { return $false }
-  return (Test-Path (Join-Path $Dir "manifest.json")) -or (Test-Path (Join-Path $Dir "q4_256\manifest.json"))
+  return (Test-Path (Join-Path $Dir "q4_256\dense_q4_256.bin")) -or (Test-Path (Join-Path $Dir "dense_q4_256.bin")) -or (Test-Path (Join-Path $Dir "manifest.json")) -or (Test-Path (Join-Path $Dir "q4_256\manifest.json"))
 }
 
 # 3. Auto-detect local weights or download FEQ-NVQ2F-68 + 27L Vision
@@ -101,7 +101,7 @@ if (-not (Test-HasWeights $WeightsDir)) {
 if (-not (Test-HasWeights $WeightsDir)) {
   $WeightsDir = Join-Path $env:USERPROFILE ".cache\feq\weights\TheAiCollectiveART--Qwen4-35b-a3b-Anywhere\weights"
   Write-Host "[Construct U] Downloading default model (TheAiCollectiveART/Qwen4-35b-a3b-Anywhere · NVQ2F-68 + 27L Vision)..."
-  & $FeqExe @($FeqArgsPrefix + @("download", "--nvq2f68", "--dest", $WeightsDir))
+  & $FeqExe @($FeqArgsPrefix + @("download", "--nvq2f68", "--weights-dir", $WeightsDir))
 }
 
 # 4. Ensure native FEQ binary is compiled (skip if server already running)
