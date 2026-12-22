@@ -1,6 +1,25 @@
 (() => {
   'use strict';
 
+  // Clean new-user launch hook (?fresh=1): clears browser state once and reloads cleanly
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('fresh') === '1') {
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('construct_u_') || k.startsWith('cu-studio-'))) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+      if (window.indexedDB && typeof window.indexedDB.deleteDatabase === 'function') {
+        window.indexedDB.deleteDatabase('construct_u_media_v1');
+        window.indexedDB.deleteDatabase('construct_u_library_v1');
+      }
+      window.location.replace(window.location.pathname);
+      return;
+    }
+  } catch (_e) {}
+
   const STORAGE = {
     theme: 'cu-studio-theme-v2',
     settings: 'cu-studio-settings',
