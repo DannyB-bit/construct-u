@@ -1,6 +1,17 @@
 # Construct U
 
-A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed for speed, robustness, calm human-in-the-loop oversight, and pluggable AI agents.
+A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed for speed, robustness, calm human-in-the-loop oversight, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+
+## Documentation (Choose Your Level)
+
+| Who Are You? | Open This Guide |
+| :--- | :--- |
+| **Brand new** (never coded or used AI) | **[Start Here (`docs/START-HERE.md`)](docs/START-HERE.md)** — plain-English 5-minute setup + glossary |
+| **Want to connect an AI brain** (free local or cloud) | **[Connect AI (`docs/CONNECT-AI.md`)](docs/CONNECT-AI.md)** — Ollama, LM Studio, OpenAI, OpenRouter, Groq, voice |
+| **Want to code, run terminals & debug** | **[IDE & Terminal (`docs/IDE-AND-TERMINAL.md`)](docs/IDE-AND-TERMINAL.md)** — Multi-shell `Term`, Super-Debugger, HITL, shortcuts |
+| **Advanced dev** (API, MCP, A2A, compilers, plugins) | **[Advanced Guide (`docs/ADVANCED-MCP-AND-API.md`)](docs/ADVANCED-MCP-AND-API.md)** — HTTP API, 20 MCP tools, A2A `0.2.5` |
+| **Something isn't working** | **[Troubleshooting (`docs/TROUBLESHOOTING.md`)](docs/TROUBLESHOOTING.md)** — copy-paste fixes & FAQ |
+| **AI agent / LLM reading this repo** | **[AGENTS.md](AGENTS.md)** · **[llms.txt](llms.txt)** · **[A2A Agent Card (`.well-known/agent.json`)](.well-known/agent.json)** |
 
 ## Architecture
 
@@ -28,8 +39,8 @@ python -m http.server 8765 --bind 127.0.0.1
 # Endpoints: GET /health, GET /state, GET /shells, GET /lsp/status, GET /rea/status, GET /git/graph, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query, /rea/analyze, /debug/trace
 python server_bridge.py
 
-# 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws) & MCP STDIO server
-python mcp_bridge.py
+# 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws), MCP STDIO & A2A 0.2.5 server
+python mcp_bridge.py           # WS /ws, HTTP /rpc, A2A /a2a, Card /.well-known/agent.json
 python mcp_bridge.py --stdio   # For Claude / Antigravity / Cursor / CLI MCP clients
 ```
 
@@ -55,7 +66,7 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `mcp_bridge.py`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
 
 ## Brand & App Store Icon Pack (`v1.8.0+`)
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
@@ -76,4 +87,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.12.0` (Private repository — 20 MCP tools, live LLM auto-context, multi-shell terminal: PowerShell/CMD/Git Bash/WSL/Bash/Zsh).
+- Version: `v1.12.0` (Private repository — 20 MCP tools, A2A `0.2.5` Agent Card & JSON-RPC, beginner-to-pro + AI-friendly docs, live LLM auto-context, multi-shell terminal: PowerShell/CMD/Git Bash/WSL/Bash/Zsh).

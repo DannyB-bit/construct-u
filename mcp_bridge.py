@@ -21,9 +21,11 @@ from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
 
+from a2a_support import build_agent_card, handle_a2a_message
+
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -198,7 +200,24 @@ def _handle_conn(conn: socket.socket, hub: RelayHub) -> None:
             _http_reply(conn, "200 OK", {"ok": True})
             return
         if path == "/health" and method == "GET":
-            _http_reply(conn, "200 OK", {"ok": True, "service": "construct-u-mcp-relay", "version": VERSION, "clients": hub.client_count()})
+            _http_reply(conn, "200 OK", {"ok": True, "service": "construct-u-mcp-relay", "version": VERSION, "clients": hub.client_count(), "a2a": f"http://{HOST}:{PORT}/a2a"})
+            return
+        if path in ("/.well-known/agent.json", "/.well-known/agent-card.json") and method == "GET":
+            _http_reply(conn, "200 OK", build_agent_card(MCP_TOOLS, version=VERSION, host=HOST, port=PORT))
+            return
+        if path == "/a2a" and method == "POST":
+            cl = int(headers.get("content-length", "0"))
+            while len(rest) < cl:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                rest += chunk
+            try:
+                req = json.loads(rest[:cl].decode("utf-8"))
+            except (ValueError, UnicodeDecodeError) as exc:
+                _http_reply(conn, "400 Bad Request", {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}})
+                return
+            _http_reply(conn, "200 OK", handle_a2a_message(req, dispatch_mcp_tool, MCP_TOOLS, version=VERSION))
             return
         if path == "/ws" and headers.get("upgrade", "").lower() == "websocket":
             key = headers.get("sec-websocket-key", "")
@@ -324,7 +343,7 @@ def run_relay(host: str = HOST, port: int = PORT) -> None:
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind((host, port))
     srv.listen(16)
-    print(f"Construct U WS/MCP Relay listening on ws://{host}:{port}/ws (RPC: http://{host}:{port}/rpc)")
+    print(f"Construct U WS/MCP/A2A Relay listening on ws://{host}:{port}/ws (RPC: /rpc, A2A: /a2a, Card: /.well-known/agent.json)")
     try:
         while True:
             conn, _ = srv.accept()

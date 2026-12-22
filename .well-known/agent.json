@@ -1,0 +1,392 @@
+{
+  "name": "Construct U Operating Room",
+  "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
+  "url": "http://127.0.0.1:8767/a2a",
+  "version": "1.12.0",
+  "protocolVersion": "0.2.5",
+  "provider": {
+    "organization": "Construct U (Localhost)",
+    "url": "http://127.0.0.1:8765/"
+  },
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "authentication": {
+    "schemes": [
+      "none"
+    ],
+    "note": "Localhost loopback (127.0.0.1) only; Require Diff Approval stays ON in browser UI."
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "get_state",
+      "name": "Get State",
+      "description": "Get live Construct U IDE state snapshot (via WS relay or local bridge /state).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "read_file",
+      "name": "Read File",
+      "description": "Read a file from the live Construct U IDE workspace.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "propose_patch",
+      "name": "Propose Patch",
+      "description": "Propose a fail-closed exact {target, replacement} patch to the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "checkpoint",
+      "name": "Checkpoint",
+      "description": "Create an atomic multi-file checkpoint in the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "rollback",
+      "name": "Rollback",
+      "description": "Rollback the live IDE to a checkpoint ID.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "search_rag",
+      "name": "Search Rag",
+      "description": "Query a language's dedicated RAG pack inside the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "search_trinity",
+      "name": "Search Trinity",
+      "description": "Run Trinity Hybrid Retrieval across IDE files.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "run_verify",
+      "name": "Run Verify",
+      "description": "Compile/run code via local bridge (127.0.0.1:8766/verify) with SHA-256 & diagnostics.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "run_exec",
+      "name": "Run Exec",
+      "description": "Run a scoped command via local bridge (127.0.0.1:8766/exec, 10s timeout).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "lsp_status",
+      "name": "Lsp Status",
+      "description": "Check installed LSP binaries and install hints on this host.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "rea_status",
+      "name": "Rea Status",
+      "description": "Check installed morluto/rea (rea-agents@7.1.0) reverse-engineering backends & MCP config.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "rea_analyze",
+      "name": "Rea Analyze",
+      "description": "Safe static binary/artifact triage (magic bytes, SHA-256, entropy, strings, URLs) via local bridge.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "debug_trace",
+      "name": "Debug Trace",
+      "description": "Run Python sys.settrace breakpoint/variable capture via local bridge (127.0.0.1:8766/debug/trace).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "get_diagnostics",
+      "name": "Get Diagnostics",
+      "description": "Get live inline diagnostics (syntax, brackets, JSON, JS parse, invariants) from the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "list_breakpoints",
+      "name": "List Breakpoints",
+      "description": "List line breakpoints set in the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "toggle_breakpoint",
+      "name": "Toggle Breakpoint",
+      "description": "Toggle a red breakpoint dot at a line number in the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "get_last_green",
+      "name": "Get Last Green",
+      "description": "Get the latest verified exit=0 SHA-256 snapshot for a file in the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "propose_transaction",
+      "name": "Propose Transaction",
+      "description": "Submit an atomic multi-file patch transaction with auto-checkpoint and invariant gate.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "get_git_graph",
+      "name": "Get Git Graph",
+      "description": "Get the real git commit & branch graph (via local bridge /git/graph or live Checkpoints fallback).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "list_receipts",
+      "name": "List Receipts",
+      "description": "List SHA-256 execution receipts from the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    }
+  ]
+}
