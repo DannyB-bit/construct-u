@@ -136,6 +136,13 @@
       filename: 'kiwix_serve.sh',
       code: '# Serve local .zim archives on port 8080 (connect Construct U IIAB_URL=http://127.0.0.1:8080)\nkiwix-serve --port 8080 /path/to/wikipedia_en_mini.zim /path/to/stackoverflow.zim\n',
     },
+    {
+      id: 'voicestudio', tier: 'Tier 2 · Voice GPU', lang: 'json', title: 'debpalash/VoiceStudio — Local AI Voice Studio',
+      repo: 'https://github.com/debpalash/VoiceStudio',
+      summary: 'Open-source local ElevenLabs alternative (voice cloning, design, dubbing, dictation, 646 languages via OmniVoice). Run on GPU host/Colab & connect URL here.',
+      filename: 'voicestudio_config.json',
+      code: '{\n  "repo": "https://github.com/debpalash/VoiceStudio",\n  "endpoint_example": "http://127.0.0.1:8008",\n  "fallback": "browser speechSynthesis / SpeechRecognition when offline",\n  "compute": "GPU desktop / Colab Pro / Kaggle (not local 6GB laptop)"\n}\n',
+    },
   ];
 
   async function fetchHostStatus() {
@@ -147,5 +154,5 @@
     }
   }
 
-  global.ConstructUEcosystem = { VERSION: '1.16.0', BLUEPRINTS, fetchHostStatus };
+  global.ConstructUEcosystem = { VERSION: '1.18.0', BLUEPRINTS, fetchHostStatus };
 })(window);

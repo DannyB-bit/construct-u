@@ -467,6 +467,18 @@
         </div>
         <pre class="fe-code hidden" id="fe-iiab-out"></pre>
       </div>
+      <div class="fe-card cu-spot fe-preset-card">
+        <div class="fe-row fe-between">
+          <div><h3>VoiceStudio Local TTS / STT Backend</h3><span class="fe-muted">Optional GPU-hosted <code>debpalash/VoiceStudio</code> endpoint (falls back cleanly to browser voice when unconfigured/offline)</span></div>
+          <span class="fe-chip" id="fe-vs-badge">${esc((global.ConstructUVoiceStudio && global.ConstructUVoiceStudio.getUrl()) ? 'Configured' : 'Browser Fallback')}</span>
+        </div>
+        <div class="fe-row">
+          <input id="fe-vs-url" class="fe-input fe-mono" value="${esc((global.ConstructUVoiceStudio && global.ConstructUVoiceStudio.getUrl()) || '')}" placeholder="http://192.168.1.50:8008 (leave blank for browser voice)" />
+          <button type="button" class="fe-btn fe-btn-primary" id="fe-vs-probe">Probe VoiceStudio</button>
+          <button type="button" class="fe-btn" id="fe-vs-test">Test Voice</button>
+        </div>
+        <pre class="fe-code hidden" id="fe-vs-out"></pre>
+      </div>
       <div class="fe-bp-grid">
         ${list.map((b) => `
           <article class="fe-card cu-spot fe-bp-card">
@@ -532,6 +544,26 @@
         const d = await (await fetch(`http://127.0.0.1:8766/iiab/search?q=${encodeURIComponent(q)}&url=${encodeURIComponent(u)}&limit=8`)).json();
         out.textContent = JSON.stringify(d, null, 2).slice(0, 3600);
       } catch (err) { out.textContent = `Error: ${err.message}`; }
+    });
+    const vs = global.ConstructUVoiceStudio;
+    stage.querySelector('#fe-vs-probe').addEventListener('click', async () => {
+      const u = stage.querySelector('#fe-vs-url').value.trim();
+      const out = stage.querySelector('#fe-vs-out');
+      const badge = stage.querySelector('#fe-vs-badge');
+      out.classList.remove('hidden');
+      if (!vs) { out.textContent = 'VoiceStudio client unavailable.'; return; }
+      vs.setUrl(u);
+      const res = await vs.probe(u);
+      badge.textContent = res.reachable ? `Online · ${res.latencyMs}ms` : 'Browser Fallback';
+      out.textContent = JSON.stringify(res, null, 2);
+    });
+    stage.querySelector('#fe-vs-test').addEventListener('click', async () => {
+      const out = stage.querySelector('#fe-vs-out');
+      out.classList.remove('hidden');
+      if (!vs) return;
+      vs.setUrl(stage.querySelector('#fe-vs-url').value.trim());
+      const res = await vs.speak('Construct U voice check ready.');
+      out.textContent = JSON.stringify(res, null, 2);
     });
     stage.querySelectorAll('[data-bp-id]').forEach((btn) => btn.addEventListener('click', () => {
       const bp = list.find((x) => x.id === btn.dataset.bpId);
