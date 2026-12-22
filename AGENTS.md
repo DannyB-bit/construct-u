@@ -1,4 +1,4 @@
-# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.12.0)
+# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.16.0)
 
 > Read this file first if you are an AI agent, LLM, MCP client, or A2A peer working with **Construct U**.
 
@@ -8,7 +8,7 @@
 - **Primary Repo:** `https://github.com/DannyB-bit/construct-u` (**private**; branch `main`).
 - **Services & Ports (all bind `127.0.0.1`):**
   - `http://127.0.0.1:8765/` — Static UI (`python -m http.server 8765 --bind 127.0.0.1`). Static A2A Card: `/.well-known/agent.json`.
-  - `http://127.0.0.1:8766` — `server_bridge.py` (`10s` timeout): `/health`, `/state`, `/shells`, `/lsp/status`, `/rea/status`, `/git/graph`, `/proxy/crates`, `POST /run`, `/verify`, `/diagnostics`, `/exec`, `/lsp/query`, `/rea/analyze`, `/debug/trace`.
+  - `http://127.0.0.1:8766` — `server_bridge.py` (`10s` timeout): `/health`, `/state`, `/shells`, `/lsp/status`, `/rea/status`, `/git/graph`, `/sandbox/status`, `/security/osv`, `/iiab/status`, `/iiab/search`, `/proxy/crates`, `POST /run`, `/verify`, `/diagnostics`, `/exec`, `/lsp/query`, `/rea/analyze`, `/debug/trace`, `/sandbox/monty`.
   - `http://127.0.0.1:8767` — `mcp_bridge.py`: RFC 6455 WS `/ws`, HTTP RPC `/rpc`, **A2A `0.2.5`** `/.well-known/agent.json` + `/.well-known/agent-card.json` + `POST /a2a`, and STDIO MCP (`python mcp_bridge.py --stdio`).
 
 ## 2. Recommended Agent Workflow (Safe Surgical Loop)
@@ -33,9 +33,9 @@
 ## 4. Machine-Readable File Map
 
 - **UI Shell:** `index.html`, `styles.css`, `app.js`, `manifest.webmanifest`, `favicon.svg`
-- **IDE & Operating Room Engines:** `languages.js` (81 langs), `targets.js` (29 OS + 26 browsers), `ide-tools.js`, `editor-pro.js`, `or-suite.js`, `knowledge-engine.js`, `lang-rag.js` (81 packs, 362 chunks), `lang-rsi.js` (81 Experts), `surgeon.js`, `debugger.js`, `rea-engine.js` (`morluto/rea` v7.1.0), `agent-port.js`, `gpu-backdrop.js`
-- **Host Bridges & Protocols:** `server_bridge.py`, `mcp_bridge.py`, `a2a_support.py`, `.well-known/agent.json`
-- **Docs:** `README.md`, `llms.txt`, `docs/START-HERE.md`, `docs/CONNECT-AI.md`, `docs/IDE-AND-TERMINAL.md`, `docs/ADVANCED-MCP-AND-API.md`, `docs/TROUBLESHOOTING.md`
+- **IDE & Operating Room Engines:** `languages.js` (81 langs), `targets.js` (29 OS + 26 browsers), `ide-tools.js`, `editor-pro.js`, `or-suite.js`, `knowledge-engine.js` (10 channels incl. IIAB Offline), `lang-rag.js` (81 packs, 362 chunks), `lang-rsi.js` (81 Experts), `surgeon.js`, `debugger.js`, `rea-engine.js` (`morluto/rea` v7.1.0), `agent-port.js`, `gpu-backdrop.js`, `frontend-engine.js`, `frontend-portal.js`, `ecosystem-blueprints.js` (19 cards), `frontend-ui.js`
+- **Host Bridges & Protocols:** `server_bridge.py`, `security_sandbox.py`, `iiab_offline.py`, `mcp_bridge.py` (29 tools), `a2a_support.py`, `.well-known/agent.json`
+- **Docs:** `README.md`, `llms.txt`, `docs/START-HERE.md`, `docs/CONNECT-AI.md`, `docs/IDE-AND-TERMINAL.md`, `docs/ADVANCED-MCP-AND-API.md`, `docs/OFFLINE-IIAB.md`, `docs/TROUBLESHOOTING.md`
 
 ## 5. Required Verification After Any Edit
 

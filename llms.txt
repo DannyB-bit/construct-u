@@ -1,6 +1,6 @@
 # Construct U
 
-> Zero-build, privacy-first, localhost-only 3-column AI IDE & Operating Room (`v1.12.0`) featuring 81 ranked languages, 29 OS + 26 browser targets, 9-source live web research, Trinity Hybrid Retrieval, `morluto/rea` static RE triage, Real-Time Super-Debugger, Multi-Shell Terminal, HITL Diff Approval, 20 MCP tools, and A2A `0.2.5` agent interoperability.
+> Zero-build, privacy-first, localhost-only 3-column AI IDE & Operating Room (`v1.16.0`) featuring 81 ranked languages, 29 OS + 26 browser targets, 10-channel web + offline IIAB/Kiwix research, `FrontEnd` Cult-UI 3D A2A portal, 19 Ecosystem Blueprints, fail-closed `pydantic/monty` & `google/osv-scanner` routes, Trinity Hybrid Retrieval, `morluto/rea` static RE triage, Real-Time Super-Debugger, Multi-Shell Terminal, HITL Diff Approval, 29 MCP tools, and A2A `0.2.5` agent interoperability.
 
 ## Start Here
 - [README.md](README.md): Overview, quick start, and navigation hub by skill level.
@@ -11,8 +11,9 @@
 
 ## For Developers & AI Agents
 - [AGENTS.md](AGENTS.md): Machine-actionable operational contract, safe surgical loop, guardrails, file map, and self-test commands.
-- [docs/ADVANCED-MCP-AND-API.md](docs/ADVANCED-MCP-AND-API.md): Architecture, 13 `server_bridge.py` HTTP routes, 20 MCP tools, STDIO config JSON, A2A `0.2.5` endpoints & examples, `window.ConstructU*` plugin globals, and compiler/LSP install matrix.
-- [.well-known/agent.json](.well-known/agent.json): A2A `0.2.5` Agent Card listing all 20 live skills (`http://127.0.0.1:8767/a2a`).
+- [docs/ADVANCED-MCP-AND-API.md](docs/ADVANCED-MCP-AND-API.md): Architecture, `server_bridge.py` HTTP routes, 29 MCP tools, STDIO config JSON, A2A `0.2.5` endpoints & examples, `window.ConstructU*` plugin globals, and compiler/LSP install matrix.
+- [docs/OFFLINE-IIAB.md](docs/OFFLINE-IIAB.md): Raspberry Pi 4 Internet-in-a-Box (`IIAB`) & Kiwix `.zim` offline library setup with SSRF guard.
+- [.well-known/agent.json](.well-known/agent.json): A2A `0.2.5` Agent Card listing all 29 live skills (`http://127.0.0.1:8767/a2a`).
 
 ## Live Localhost Endpoints
 - UI Studio: `http://127.0.0.1:8765/` (`python -m http.server 8765 --bind 127.0.0.1`)

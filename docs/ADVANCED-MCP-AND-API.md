@@ -1,6 +1,6 @@
 # Advanced Developer Guide: Bridges, MCP, HTTP API & Plugins
 
-This guide covers connecting external AI agents (Claude, Cursor, Antigravity, CLI scripts) to **Construct U `v1.12.0`**, calling the local HTTP/WS/MCP bridges directly, installing optional compilers/LSPs, and extending the studio via `window.ConstructU*` APIs.
+This guide covers connecting external AI agents (Claude, Cursor, Antigravity, CLI scripts) to **Construct U `v1.16.0`**, calling the local HTTP/WS/MCP bridges directly, installing optional compilers/LSPs, and extending the studio via `window.ConstructU*` APIs.
 
 ---
 
@@ -28,7 +28,12 @@ Start with: `python server_bridge.py` (`python3` on macOS/Linux).
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
 | `GET` | `/health` | Liveness check & detected host toolchains |
-| `GET` | `/state` | Bridge version (`1.12.0`), cwd, file inventory, toolchains |
+| `GET` | `/state` | Bridge version (`1.16.0`), cwd, file inventory, toolchains |
+| `GET` | `/sandbox/status` | Host `pydantic/monty` & `google/osv-scanner` detection |
+| `GET` | `/security/osv` | Fail-closed `osv-scanner` CVE scan |
+| `GET` | `/iiab/status` | Probe LAN/Pi 4 IIAB/Kiwix OPDS `.zim` catalog |
+| `GET` | `/iiab/search` | Search offline `.zim` libraries (SSRF-guarded LAN only) |
+| `POST` | `/sandbox/monty` | Fail-closed `pydantic/monty` Rust Python VM exec |
 | `GET` | `/shells` | Detected host shells (`powershell`, `pwsh`, `cmd`, `git-bash`, `wsl`, `bash`, `zsh`, `sh`) |
 | `GET` | `/lsp/status` | Installed LSP binaries & install hints |
 | `GET` | `/rea/status` | Host `morluto/rea` (`rea-agents@7.1.0`) RE tool status |
@@ -77,7 +82,9 @@ Add this entry to your MCP client config (replace the path to match your install
 ```
 *(On macOS/Linux, set `"command": "python3"` and use your Unix path like `/home/you/construct-u-studio/mcp_bridge.py`.)*
 
-### All 20 Verified MCP Tools
+### All 29 Verified MCP Tools
+
+*(Plus the 9 `v1.13.0`–`v1.16.0` skills listed below: `frontend_get_profile`, `frontend_update_profile`, `frontend_publish_post`, `frontend_save_space`, `sandbox_status`, `run_sandbox`, `security_osv_scan`, `iiab_status`, `iiab_search`.)*
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -131,7 +138,7 @@ python mcp_bridge.py --self-test
 
 ## 7. A2A Protocol (Agent2Agent `v0.2.5` — Agent ↔ Agent)
 
-Construct U pairs **MCP** (*Agent → Tools*) with **A2A** (*Agent ↔ Agent*) so peer orchestrators, multi-agent teams, and remote planners can discover Construct U's 20 skills automatically and delegate verified tasks.
+Construct U pairs **MCP** (*Agent → Tools*) with **A2A** (*Agent ↔ Agent*) so peer orchestrators, multi-agent teams, and remote planners can discover Construct U's 29 skills automatically and delegate verified tasks.
 
 | Role | Protocol | Endpoint |
 | :--- | :--- | :--- |
