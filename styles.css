@@ -58,27 +58,27 @@ html[data-theme="grey"] {
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #020102;
-  --panel-bg: #040305;
-  --surface: #0b0a0d;
-  --surface-hover: #141317;
-  --border: #1e1d22;
+  --bg: #000000;
+  --panel-bg: #070707;
+  --surface: #141414;
+  --surface-hover: #1f1f1f;
+  --border: #242424;
   --text: #ffffff;
-  --text-muted: #9a9aa4;
-  --user-bubble: #111014;
+  --text-muted: #9a9aa0;
+  --user-bubble: #1a1a1a;
   --user-text: #ffffff;
   --ai-bubble: transparent;
-  --composer-bg: #08070a;
+  --composer-bg: #111111;
   --composer-text: #ffffff;
-  --composer-border: #26252b;
+  --composer-border: #2c2c2e;
   --accent-left: #ffffff;
   --accent-mid: #ffffff;
   --accent-right: #ffffff;
   --accent-gradient: none;
   --send-bg: #ffffff;
-  --send-fg: #020102;
-  --code-bg: #070609;
-  --shadow: 0 6px 28px rgba(0, 0, 0, 0.78);
+  --send-fg: #000000;
+  --code-bg: #0f0f10;
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
   --danger: #ff6b6b;
 }
 
@@ -1862,31 +1862,6 @@ html[data-theme="white"] .or-mode-bar,
 html[data-theme="white"] .ide-statusbar {
   background: #ffffff;
 }
-html[data-theme="dark"] .brand-title,
-html[data-theme="dark"] .hero-wordmark {
-  color: #ffffff;
-  font-weight: 700;
-  text-rendering: geometricPrecision;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  filter: none;
-}
-
-html[data-theme="dark"] .chat-stream,
-html[data-theme="dark"] .empty-state {
-  background: #020102;
-}
-
-html[data-theme="dark"] .hero-wordmark {
-  letter-spacing: -0.035em;
-  line-height: 1.12;
-}
-
-html[data-theme="dark"] .theme-btn.active {
-  background: #ffffff;
-  color: #020102;
-}
-
 html[data-theme="white"] .or-nurse-top {
   filter: brightness(0.68) saturate(1.2);
 }
