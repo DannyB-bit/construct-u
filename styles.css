@@ -1962,6 +1962,22 @@ html[data-theme="dark"] .composer-box:focus-within {
   border-color: rgba(255, 255, 255, 0.28);
 }
 
+/* CENTER HERO CREST (SIGNATURE EDITION, v1.8.3) */
+.hero-crest {
+  display: block;
+  width: clamp(190px, 34vh, 295px);
+  height: auto;
+  max-width: 72vw;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+html[data-theme="white"] .hero-crest {
+  filter: brightness(0.84) contrast(1.18) saturate(1.22);
+}
+
 html[data-theme="dark"] .send-btn {
   background: #ffffff;
   color: #000000;
