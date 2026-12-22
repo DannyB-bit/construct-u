@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""Construct U Studio v1.4.0 — Zero-Dependency WebSocket Relay & MCP Server.
+
+Modes:
+  python mcp_bridge.py            # Starts RFC 6455 WS (/ws) + HTTP RPC (/rpc) on 127.0.0.1:8767
+  python mcp_bridge.py --stdio    # Runs MCP JSON-RPC 2.0 server over stdin/stdout for CLI agents
+  python mcp_bridge.py --self-test
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import socket
+import struct
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+from urllib.request import Request, urlopen
+
+HOST = "127.0.0.1"
+PORT = 8767
+VERSION = "1.4.0"
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+BRIDGE_HTTP = "http://127.0.0.1:8766"
+
+MCP_TOOLS = [
+    {"name": "get_state", "description": "Get live Construct U IDE state snapshot (via WS relay or local bridge /state).", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "read_file", "description": "Read a file from the live Construct U IDE workspace.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}}, "required": ["filename"]}},
+    {"name": "propose_patch", "description": "Propose a fail-closed exact {target, replacement} patch to the live IDE.", "inputSchema": {"type": "object", "properties": {"agentId": {"type": "string"}, "filename": {"type": "string"}, "target": {"type": "string"}, "replacement": {"type": "string"}, "fullContent": {"type": "string"}}, "required": ["filename"]}},
+    {"name": "checkpoint", "description": "Create an atomic multi-file checkpoint in the live IDE.", "inputSchema": {"type": "object", "properties": {"label": {"type": "string"}}}},
+    {"name": "rollback", "description": "Rollback the live IDE to a checkpoint ID.", "inputSchema": {"type": "object", "properties": {"checkpointId": {"type": "string"}}, "required": ["checkpointId"]}},
+    {"name": "search_rag", "description": "Query a language's dedicated RAG pack inside the live IDE.", "inputSchema": {"type": "object", "properties": {"lang": {"type": "string"}, "query": {"type": "string"}}, "required": ["lang", "query"]}},
+    {"name": "search_trinity", "description": "Run Trinity Hybrid Retrieval across IDE files.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+    {"name": "run_verify", "description": "Compile/run code via local bridge (127.0.0.1:8766/verify) with SHA-256 & diagnostics.", "inputSchema": {"type": "object", "properties": {"lang": {"type": "string"}, "filename": {"type": "string"}, "code": {"type": "string"}}, "required": ["lang", "code"]}},
+    {"name": "run_exec", "description": "Run a scoped command via local bridge (127.0.0.1:8766/exec, 10s timeout).", "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
+    {"name": "lsp_status", "description": "Check installed LSP binaries and install hints on this host.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "list_receipts", "description": "List SHA-256 execution receipts from the live IDE.", "inputSchema": {"type": "object", "properties": {}}},
+]
+
+
+def ws_accept_key(client_key: str) -> str:
+    digest = hashlib.sha1((client_key.strip() + WS_GUID).encode("ascii")).digest()
+    return base64.b64encode(digest).decode("ascii")
+
+
+def ws_encode_text(text: str) -> bytes:
+    payload = text.encode("utf-8")
+    n = len(payload)
+    if n < 126:
+        header = bytes([0x81, n])
+    elif n < 65536:
+        header = struct.pack("!BBH", 0x81, 126, n)
+    else:
+        header = struct.pack("!BBQ", 0x81, 127, n)
+    return header + payload
+
+
+def _recv_exact(conn: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = conn.recv(n - len(buf))
+        if not chunk:
+            raise ConnectionError("WebSocket closed")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def ws_recv_frame(conn: socket.socket) -> tuple[int, bytes]:
+    b1, b2 = _recv_exact(conn, 2)
+    opcode = b1 & 0x0F
+    masked = (b2 & 0x80) != 0
+    length = b2 & 0x7F
+    if length == 126:
+        (length,) = struct.unpack("!H", _recv_exact(conn, 2))
+    elif length == 127:
+        (length,) = struct.unpack("!Q", _recv_exact(conn, 8))
+    mask = _recv_exact(conn, 4) if masked else b""
+    raw = _recv_exact(conn, length)
+    if masked:
+        raw = bytes(b ^ mask[i % 4] for i, b in enumerate(raw))
+    return opcode, raw
+
+
+class RelayHub:
+    """Thread-safe RFC 6455 WebSocket + HTTP RPC relay for live browser IDE <-> CLI agents."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._clients: list[socket.socket] = []
+        self._pending: dict[str, tuple[threading.Event, list[dict]]] = {}
+
+    def add_client(self, conn: socket.socket) -> None:
+        with self._lock:
+            self._clients.append(conn)
+
+    def remove_client(self, conn: socket.socket) -> None:
+        with self._lock:
+            if conn in self._clients:
+                self._clients.remove(conn)
+
+    def client_count(self) -> int:
+        with self._lock:
+            return len(self._clients)
+
+    def handle_incoming(self, text: str) -> None:
+        try:
+            msg = json.loads(text)
+        except ValueError:
+            return
+        req_id = msg.get("id")
+        if not req_id:
+            return
+        with self._lock:
+            slot = self._pending.get(req_id)
+        if slot:
+            ev, box = slot
+            box.append(msg)
+            ev.set()
+
+    def call_ide(self, action: str, args: dict | None = None, timeout: float = 8.0) -> dict:
+        with self._lock:
+            target = self._clients[-1] if self._clients else None
+        if not target:
+            return {"ok": False, "error": "No live Construct U IDE browser connected to ws://127.0.0.1:8767/ws"}
+        req_id = f"rpc_{uuid.uuid4().hex[:10]}"
+        ev = threading.Event()
+        box: list[dict] = []
+        with self._lock:
+            self._pending[req_id] = (ev, box)
+        payload = {"id": req_id, "action": action, **(args or {})}
+        try:
+            target.sendall(ws_encode_text(json.dumps(payload)))
+        except OSError as exc:
+            self.remove_client(target)
+            with self._lock:
+                self._pending.pop(req_id, None)
+            return {"ok": False, "error": f"WebSocket send failed: {exc}"}
+        signaled = ev.wait(timeout)
+        with self._lock:
+            self._pending.pop(req_id, None)
+        if not signaled or not box:
+            return {"ok": False, "error": f"Timed out waiting for IDE response ({timeout}s)"}
+        return box[0]
+
+
+def _http_reply(conn: socket.socket, status: str, payload: dict) -> None:
+    body = json.dumps(payload).encode("utf-8")
+    head = (
+        f"HTTP/1.1 {status}\r\n"
+        "Content-Type: application/json; charset=utf-8\r\n"
+        f"Content-Length: {len(body)}\r\n"
+        "Access-Control-Allow-Origin: *\r\n"
+        "Access-Control-Allow-Headers: Content-Type\r\n"
+        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+        "Connection: close\r\n\r\n"
+    ).encode("ascii")
+    conn.sendall(head + body)
+
+
+def _handle_conn(conn: socket.socket, hub: RelayHub) -> None:
+    try:
+        conn.settimeout(30.0)
+        buf = bytearray()
+        while b"\r\n\r\n" not in buf and len(buf) < 16384:
+            chunk = conn.recv(4096)
+            if not chunk:
+                return
+            buf.extend(chunk)
+        head_end = buf.find(b"\r\n\r\n")
+        if head_end == -1:
+            return
+        head_lines = buf[:head_end].decode("ascii", errors="replace").split("\r\n")
+        rest = bytes(buf[head_end + 4:])
+        parts = head_lines[0].split()
+        if len(parts) < 2:
+            return
+        method, path = parts[0], parts[1]
+        headers = {}
+        for ln in head_lines[1:]:
+            if ":" in ln:
+                k, v = ln.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+
+        if method == "OPTIONS":
+            _http_reply(conn, "200 OK", {"ok": True})
+            return
+        if path == "/health" and method == "GET":
+            _http_reply(conn, "200 OK", {"ok": True, "service": "construct-u-mcp-relay", "version": VERSION, "clients": hub.client_count()})
+            return
+        if path == "/ws" and headers.get("upgrade", "").lower() == "websocket":
+            key = headers.get("sec-websocket-key", "")
+            accept = ws_accept_key(key)
+            resp = (
+                "HTTP/1.1 101 Switching Protocols\r\n"
+                "Upgrade: websocket\r\n"
+                "Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+            ).encode("ascii")
+            conn.sendall(resp)
+            conn.settimeout(None)
+            hub.add_client(conn)
+            try:
+                while True:
+                    op, data = ws_recv_frame(conn)
+                    if op == 8:  # close
+                        break
+                    if op == 9:  # ping -> pong
+                        conn.sendall(bytes([0x8A, len(data)]) + data)
+                    elif op == 1:  # text
+                        hub.handle_incoming(data.decode("utf-8", errors="replace"))
+            finally:
+                hub.remove_client(conn)
+            return
+        if path == "/rpc" and method == "POST":
+            cl = int(headers.get("content-length", "0"))
+            while len(rest) < cl:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                rest += chunk
+            try:
+                req = json.loads(rest[:cl].decode("utf-8"))
+            except (ValueError, UnicodeDecodeError) as exc:
+                _http_reply(conn, "400 Bad Request", {"ok": False, "error": f"Bad JSON: {exc}"})
+                return
+            action = str(req.get("action", "")).strip()
+            if not action:
+                _http_reply(conn, "400 Bad Request", {"ok": False, "error": "Missing action"})
+                return
+            args = {k: v for k, v in req.items() if k != "action"}
+            _http_reply(conn, "200 OK", hub.call_ide(action, args))
+            return
+        _http_reply(conn, "404 Not Found", {"ok": False, "error": "Not found"})
+    except (ConnectionError, OSError, TimeoutError):
+        pass
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+
+def _http_json(url: str, payload: dict | None = None) -> dict:
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST" if body else "GET")
+    with urlopen(req, timeout=12) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def dispatch_mcp_tool(name: str, args: dict) -> dict:
+    try:
+        if name in ("run_verify", "run_exec", "lsp_status"):
+            if name == "run_verify":
+                return _http_json(f"{BRIDGE_HTTP}/verify", args)
+            if name == "run_exec":
+                return _http_json(f"{BRIDGE_HTTP}/exec", args)
+            return _http_json(f"{BRIDGE_HTTP}/lsp/status")
+        # Route IDE tools through the live WebSocket relay first
+        relay_res = _http_json(f"http://{HOST}:{PORT}/rpc", {"action": name, **(args or {})})
+        if not relay_res.get("ok") and name == "get_state":
+            return _http_json(f"{BRIDGE_HTTP}/state")
+        return relay_res
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def handle_mcp_message(msg: dict) -> dict | None:
+    mid = msg.get("id")
+    method = msg.get("method", "")
+    params = msg.get("params") or {}
+    if method == "initialize":
+        return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "construct-u-mcp", "version": VERSION}}}
+    if method == "notifications/initialized":
+        return None
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": MCP_TOOLS}}
+    if method == "tools/call":
+        res = dispatch_mcp_tool(params.get("name", ""), params.get("arguments") or {})
+        return {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "isError": not bool(res.get("ok", True))}}
+    if mid is None:
+        return None
+    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+
+def run_stdio_mcp() -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        reply = handle_mcp_message(msg)
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply) + "\n")
+            sys.stdout.flush()
+
+
+def run_relay(host: str = HOST, port: int = PORT) -> None:
+    hub = RelayHub()
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind((host, port))
+    srv.listen(16)
+    print(f"Construct U WS/MCP Relay listening on ws://{host}:{port}/ws (RPC: http://{host}:{port}/rpc)")
+    try:
+        while True:
+            conn, _ = srv.accept()
+            threading.Thread(target=_handle_conn, args=(conn, hub), daemon=True).start()
+    except KeyboardInterrupt:
+        print("\nShutting down WS/MCP relay.")
+    finally:
+        srv.close()
+
+
+def _self_test() -> int:
+    # 1. RFC 6455 known test vector
+    assert ws_accept_key("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+    # 2. MCP JSON-RPC 2.0 protocol checks
+    init = handle_mcp_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert init["result"]["serverInfo"]["version"] == VERSION
+    tl = handle_mcp_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert len(tl["result"]["tools"]) == len(MCP_TOOLS) and len(MCP_TOOLS) >= 10
+    # 3. Real ephemeral localhost WebSocket handshake + RPC round-trip
+    hub = RelayHub()
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    port = srv.getsockname()[1]
+    srv.listen(4)
+    client_ready = threading.Event()
+    orig_add = hub.add_client
+    def _signal_add(c: socket.socket) -> None:
+        orig_add(c)
+        client_ready.set()
+    hub.add_client = _signal_add  # type: ignore[method-assign]
+    t_srv = threading.Thread(target=lambda: _handle_conn(srv.accept()[0], hub), daemon=True)
+    t_srv.start()
+
+    cli = socket.create_connection(("127.0.0.1", port), timeout=5)
+    cli.sendall((
+        "GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\n"
+        "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n"
+    ).encode("ascii"))
+    hs = cli.recv(4096).decode("ascii")
+    assert "101 Switching Protocols" in hs and "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" in hs, hs
+
+    def ide_responder() -> None:
+        op, raw = ws_recv_frame(cli)
+        assert op == 1
+        req = json.loads(raw.decode("utf-8"))
+        reply = json.dumps({"id": req["id"], "ok": True, "result": {"echo": req["action"], "files": 2}}).encode("utf-8")
+        mask = b"\x01\x02\x03\x04"
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(reply))
+        cli.sendall(bytes([0x81, 0x80 | len(reply)]) + mask + masked)
+
+    t_cli = threading.Thread(target=ide_responder, daemon=True)
+    t_cli.start()
+    assert client_ready.wait(timeout=3.0), "WS client did not register"
+    rpc_out = hub.call_ide("get_state")
+    assert rpc_out["ok"] and rpc_out["result"]["echo"] == "get_state", rpc_out
+    cli.close()
+    srv.close()
+    print("RFC6455_WS_HANDSHAKE_AND_RPC: PASS")
+    print(f"MCP_JSONRPC_TOOLS: PASS ({len(MCP_TOOLS)} tools)")
+    print("MCP_BRIDGE_SELF_TEST: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        raise SystemExit(_self_test())
+    if "--stdio" in sys.argv:
+        run_stdio_mcp()
+    else:
+        run_relay()

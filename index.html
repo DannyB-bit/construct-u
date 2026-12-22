@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Construct U</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230aeddd'/%3E%3Cstop offset='50%25' stop-color='%23d32444'/%3E%3Cstop offset='100%25' stop-color='%23ea5323'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23020102'/%3E%3Ctext x='32' y='44' font-family='Inter,Arial,sans-serif' font-size='34' font-weight='700' text-anchor='middle' fill='url(%23g)'%3EU%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=14" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 </head>
 <body>
   <div class="workspace" id="workspace">
@@ -181,6 +182,8 @@
         <button class="text-btn" id="ide-langs-btn" title="Language Plugin Port (81 built-in + custom)">+Lang</button>
         <button class="text-btn" id="ide-dup-btn" title="Duplicate file">Dup</button>
         <button class="text-btn" id="ide-format-btn" title="Format code (JSON / smart indent)">Fmt</button>
+        <button class="text-btn" id="ide-fold-btn" title="Fold / Unfold brace blocks" aria-pressed="false">Fold</button>
+        <button class="text-btn" id="ide-term-btn" title="Toggle Embedded Terminal (via local bridge)">Term</button>
         <button class="text-btn" id="ide-find-toggle-btn" title="Find & Replace (Ctrl+F)">Find</button>
         <button class="text-btn" id="ide-goto-btn" title="Go to line (Ctrl+G)">Ln</button>
         <button class="text-btn" id="ide-wrap-btn" title="Toggle word wrap (Alt+Z)" aria-pressed="false">Wrap</button>
@@ -236,6 +239,11 @@
         </div>
         <iframe id="ide-preview-frame" sandbox="allow-scripts" title="Code preview"></iframe>
         <pre class="ide-console-out hidden" id="ide-console-out"></pre>
+        <form class="ide-term-form hidden" id="ide-term-form">
+          <span class="ide-term-prompt">&gt;</span>
+          <input type="text" id="ide-term-input" class="panel-input" placeholder="Run command via server_bridge.py (127.0.0.1:8766/exec)..." autocomplete="off" />
+          <button type="submit" class="pill-btn small primary">Run</button>
+        </form>
       </div>
       </div>
 
@@ -260,6 +268,13 @@
             <span class="or-pill" id="or-doctor-status">Checking...</span>
           </div>
           <div class="or-muted small" id="or-doctor-body">Monitoring active language runtime &amp; local bridge.</div>
+        </div>
+        <div class="or-card" id="or-lsp-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">LSP &amp; Compiler Matrix</span>
+            <button type="button" class="text-btn" id="or-lsp-refresh-btn">Refresh</button>
+          </div>
+          <div class="or-list" id="or-lsp-list"></div>
         </div>
         <div class="or-list" id="or-deps-list"></div>
       </section>
@@ -378,11 +393,15 @@
         <div class="or-card">
           <div class="or-card-head">
             <span class="or-accent-cyan">Checkpoints &amp; Agent Port</span>
-            <span class="or-pill" id="or-pending-rsi-pill">0 pending RSI</span>
+            <div class="or-btn-row">
+              <span class="or-pill" id="or-ws-pill">WS: Off</span>
+              <span class="or-pill" id="or-pending-rsi-pill">0 pending RSI</span>
+            </div>
           </div>
           <div class="or-btn-row">
             <button type="button" class="pill-btn small primary" id="or-ckpt-save-btn">+ Checkpoint</button>
             <button type="button" class="pill-btn small" id="or-snapshot-copy-btn">Copy State JSON</button>
+            <button type="button" class="pill-btn small" id="or-ws-btn">Connect WS/MCP</button>
           </div>
           <div class="or-log" id="or-ckpt-list"></div>
         </div>
@@ -586,8 +605,9 @@
   <script src="lang-rag.js?v=1"></script>
   <script src="lang-rsi.js?v=1"></script>
   <script src="surgeon.js?v=1"></script>
-  <script src="knowledge-engine.js?v=1"></script>
-  <script src="agent-port.js?v=1"></script>
-  <script src="app.js?v=12"></script>
+  <script src="knowledge-engine.js?v=2"></script>
+  <script src="editor-pro.js?v=1"></script>
+  <script src="agent-port.js?v=2"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

@@ -16,14 +16,43 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, quote, urlparse
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
 ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765", "null"}
+CRATES_UA = "ConstructU-Studio/1.4.0 (https://github.com/DannyB-bit/construct-u)"
+
+LSP_SPECS = {
+    "rs": {"cmd": ["rust-analyzer"], "install": "rustup component add rust-analyzer"},
+    "cpp": {"cmd": ["clangd"], "install": "winget install LLVM.LLVM"},
+    "c": {"cmd": ["clangd"], "install": "winget install LLVM.LLVM"},
+    "ts": {"cmd": ["typescript-language-server", "--stdio"], "install": "npm i -g typescript-language-server typescript"},
+    "js": {"cmd": ["typescript-language-server", "--stdio"], "install": "npm i -g typescript-language-server typescript"},
+    "react": {"cmd": ["typescript-language-server", "--stdio"], "install": "npm i -g typescript-language-server typescript"},
+    "go": {"cmd": ["gopls"], "install": "go install golang.org/x/tools/gopls@latest"},
+    "py": {"cmd": ["pyright-langserver", "--stdio"], "install": "npm i -g pyright"},
+    "java": {"cmd": ["jdtls"], "install": "winget install EclipseAdoptium.Temurin.21.JDK"},
+}
+
+TOOLCHAIN_INSTALL = {
+    "rs": "winget install Rustlang.Rustup",
+    "cpp": "winget install LLVM.LLVM",
+    "c": "winget install LLVM.LLVM",
+    "go": "winget install GoLang.Go",
+    "js": "winget install OpenJS.NodeJS.LTS",
+    "ts": "npm i -g typescript",
+    "py": "winget install Python.Python.3.12",
+    "java": "winget install EclipseAdoptium.Temurin.21.JDK",
+    "swift": "winget install Swift.Toolchain",
+    "kt": "sdk install kotlin  # or IntelliJ/Gradle",
+}
 
 TOOLCHAINS = {
     "rs": "rustc",
@@ -139,6 +168,121 @@ def build_state(base_dir: Path | None = None) -> dict:
         "toolchains": detect_toolchains(),
         "files": files[:100],
     }
+
+
+def detect_lsp() -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for lang, spec in LSP_SPECS.items():
+        binary = spec["cmd"][0]
+        path = shutil.which(binary)
+        out[lang] = {"binary": binary, "installed": path is not None, "path": path, "install": spec["install"]}
+    return out
+
+
+def proxy_crates(query: str, per_page: int = 5) -> dict:
+    q = str(query or "").strip()
+    if not q:
+        return {"ok": False, "error": "Missing q parameter", "crates": []}
+    url = f"https://crates.io/api/v1/crates?q={quote(q)}&per_page={max(1, min(10, int(per_page)))}"
+    req = Request(url, headers={"User-Agent": CRATES_UA, "Accept": "application/json"})
+    try:
+        with urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            data["ok"] = True
+            return data
+    except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+        return {"ok": False, "error": str(exc), "crates": []}
+
+
+def run_shell_exec(command: str, cwd: Path | None = None) -> dict:
+    cmd = str(command or "").strip()
+    if not cmd:
+        return {"ok": False, "exitCode": 2, "stdout": "", "stderr": "Empty command.", "durationMs": 0}
+    target_cwd = (cwd or Path.cwd()).resolve()
+    start = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            cmd, shell=True, cwd=str(target_cwd), capture_output=True, text=True,
+            timeout=TIMEOUT_SEC, encoding="utf-8", errors="replace",
+        )
+        return {
+            "ok": proc.returncode == 0, "command": cmd, "cwd": str(target_cwd),
+            "exitCode": proc.returncode, "stdout": proc.stdout[:16000], "stderr": proc.stderr[:16000],
+            "durationMs": round((time.perf_counter() - start) * 1000),
+            "sha256": _sha256(cmd), "stdoutSha256": _sha256(proc.stdout + proc.stderr),
+        }
+    except subprocess.TimeoutExpired:
+        err = f"Command timed out after {TIMEOUT_SEC}s."
+        return {
+            "ok": False, "command": cmd, "cwd": str(target_cwd), "exitCode": 124,
+            "stdout": "", "stderr": err, "durationMs": TIMEOUT_SEC * 1000,
+            "sha256": _sha256(cmd), "stdoutSha256": _sha256(err),
+        }
+
+
+def _lsp_send(proc: subprocess.Popen, payload: dict) -> None:
+    body = json.dumps(payload).encode("utf-8")
+    proc.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body)
+    proc.stdin.flush()
+
+
+def _lsp_recv(proc: subprocess.Popen, expected_id: int | None = None) -> dict | None:
+    deadline = time.time() + 6.0
+    while time.time() < deadline:
+        headers: dict[str, str] = {}
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                return None
+            if line in (b"\r\n", b"\n"):
+                break
+            if b":" in line:
+                k, v = line.decode("ascii", errors="replace").split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+        cl = int(headers.get("content-length", "0"))
+        if cl <= 0:
+            continue
+        msg = json.loads(proc.stdout.read(cl).decode("utf-8", errors="replace"))
+        if expected_id is None or msg.get("id") == expected_id:
+            return msg
+    return None
+
+
+def query_lsp(lang: str, method: str, filename: str, code: str, line: int = 0, col: int = 0) -> dict:
+    spec = LSP_SPECS.get(lang)
+    if not spec:
+        return {"ok": False, "installed": False, "error": f"No LSP configured for '{lang}'."}
+    binary = shutil.which(spec["cmd"][0])
+    if not binary:
+        return {"ok": False, "installed": False, "binary": spec["cmd"][0], "install": spec["install"], "error": f"LSP '{spec['cmd'][0]}' not installed on this host."}
+    proc = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="cu_lsp_") as tmp:
+            fp = Path(tmp) / Path(filename or f"main.{lang}").name
+            fp.write_text(code, encoding="utf-8")
+            uri = fp.resolve().as_uri()
+            proc = subprocess.Popen([binary, *spec["cmd"][1:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tmp)
+            _lsp_send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": os.getpid(), "rootUri": Path(tmp).resolve().as_uri(), "capabilities": {}}})
+            _lsp_recv(proc, 1)
+            _lsp_send(proc, {"jsonrpc": "2.0", "method": "initialized", "params": {}})
+            _lsp_send(proc, {"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": lang, "version": 1, "text": code}}})
+            if method == "hover":
+                _lsp_send(proc, {"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": {"textDocument": {"uri": uri}, "position": {"line": int(line), "character": int(col)}}})
+            elif method == "definition":
+                _lsp_send(proc, {"jsonrpc": "2.0", "id": 2, "method": "textDocument/definition", "params": {"textDocument": {"uri": uri}, "position": {"line": int(line), "character": int(col)}}})
+            else:
+                _lsp_send(proc, {"jsonrpc": "2.0", "id": 2, "method": "textDocument/completion", "params": {"textDocument": {"uri": uri}, "position": {"line": int(line), "character": int(col)}}})
+            reply = _lsp_recv(proc, 2)
+            return {"ok": True, "installed": True, "binary": spec["cmd"][0], "method": method, "result": reply.get("result") if reply else None}
+    except Exception as exc:
+        return {"ok": False, "installed": True, "error": str(exc)}
+    finally:
+        if proc:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
 
 
 def _pick_cmd(primary: str, fallback: str | None = None) -> str | None:
@@ -273,16 +417,30 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._send(200, {"ok": True})
 
     def do_GET(self) -> None:
-        if self.path == "/health":
-            self._send(200, {"ok": True, "service": "construct-u-bridge", "version": VERSION, "toolchains": detect_toolchains()})
+        parsed = urlparse(self.path)
+        if parsed.path == "/health":
+            self._send(200, {
+                "ok": True, "service": "construct-u-bridge", "version": VERSION,
+                "toolchains": detect_toolchains(), "toolchainInstall": TOOLCHAIN_INSTALL,
+                "lsp": detect_lsp(),
+            })
             return
-        if self.path == "/state":
+        if parsed.path == "/state":
             self._send(200, build_state())
+            return
+        if parsed.path == "/lsp/status":
+            self._send(200, {"ok": True, "lsp": detect_lsp()})
+            return
+        if parsed.path == "/proxy/crates":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            pp = int(qs.get("per_page", ["5"])[0] or "5")
+            self._send(200, proxy_crates(q, pp))
             return
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/verify", "/diagnostics"):
+        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query"):
             self._send(404, {"ok": False, "error": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -294,10 +452,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError) as exc:
             self._send(400, {"ok": False, "error": f"Bad JSON: {exc}"})
             return
+        if self.path == "/exec":
+            self._send(200, run_shell_exec(str(data.get("command", ""))))
+            return
         lang = str(data.get("lang", "")).strip().lower()
         if self.path == "/diagnostics":
             stderr = str(data.get("stderr", ""))
             self._send(200, {"ok": True, "lang": lang, "diagnostics": parse_diagnostics(lang, stderr)})
+            return
+        if self.path == "/lsp/query":
+            self._send(200, query_lsp(
+                lang, str(data.get("method", "hover")),
+                str(data.get("filename", f"main.{lang or 'txt'}")),
+                str(data.get("code", "")),
+                int(data.get("line", 0)), int(data.get("col", 0)),
+            ))
             return
         filename = str(data.get("filename", f"main.{lang or 'txt'}"))
         code = str(data.get("code", ""))
@@ -330,7 +499,17 @@ def _self_test() -> int:
     assert len(d_py) == 1 and d_py[0]["file"] == "app.py" and d_py[0]["line"] == 7, d_py
     st = build_state(Path(__file__).resolve().parent)
     assert st["ok"] and st["version"] == VERSION and len(st["files"]) >= 10, st
+    lsp = detect_lsp()
+    assert "rs" in lsp and "install" in lsp["rs"], lsp
+    ex = run_shell_exec("echo term-ok")
+    assert ex["ok"] and "term-ok" in ex["stdout"] and len(ex["sha256"]) == 64, ex
+    lq = query_lsp("rs", "hover", "main.rs", "fn main() {}", 0, 3)
+    assert "installed" in lq, lq
+    cr = proxy_crates("serde", 2)
+    print("CRATES_PROXY_TEST:", "PASS ->" if cr.get("ok") else "OFFLINE/ERR ->", len(cr.get("crates", [])), cr.get("error", ""))
+    print("LSP_DETECT:", {k: v["installed"] for k, v in lsp.items()})
     print("DIAGNOSTICS_AND_STATE_TEST: PASS ->", len(st["files"]), "files")
+    print("TERM_EXEC_TEST: PASS ->", ex["stdout"].strip())
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 

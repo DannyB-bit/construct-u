@@ -198,7 +198,7 @@
     const graph = rsi ? rsi.buildGraph(activeLang.id, files) : null;
 
     return {
-      version: '1.3.0',
+      version: '1.4.0',
       ts: new Date().toISOString(),
       theme: h.getTheme(),
       osTarget: targets ? targets.get(h.getTargetId()) : null,
@@ -254,8 +254,72 @@
     }
   }
 
+  /* 6. LIVE WEBSOCKET RELAY CLIENT (connects browser IDE <-> mcp_bridge.py) */
+  let wsSocket = null;
+  let wsState = 'disconnected'; // disconnected | connecting | connected | error
+  let wsUrlCurrent = 'ws://127.0.0.1:8767/ws';
+
+  function connectBridgeWs(url = 'ws://127.0.0.1:8767/ws') {
+    if (typeof WebSocket === 'undefined') {
+      wsState = 'error';
+      emit();
+      return { ok: false, error: 'WebSocket API unavailable' };
+    }
+    disconnectBridgeWs();
+    wsUrlCurrent = url;
+    wsState = 'connecting';
+    emit();
+    try {
+      const sock = new WebSocket(url);
+      wsSocket = sock;
+      sock.onopen = () => {
+        wsState = 'connected';
+        mods().orSuite?.log?.add('ws-relay', 'connected', url);
+        emit();
+      };
+      sock.onmessage = async (ev) => {
+        let msg;
+        try { msg = JSON.parse(String(ev.data)); } catch { return; }
+        if (!msg || !msg.id || !msg.action) return;
+        try {
+          const result = await dispatch(msg);
+          if (sock.readyState === WebSocket.OPEN) {
+            sock.send(JSON.stringify({ id: msg.id, ok: true, result }));
+          }
+        } catch (err) {
+          if (sock.readyState === WebSocket.OPEN) {
+            sock.send(JSON.stringify({ id: msg.id, ok: false, error: err?.message || String(err) }));
+          }
+        }
+      };
+      sock.onerror = () => {
+        wsState = 'error';
+        emit();
+      };
+      sock.onclose = () => {
+        if (wsSocket === sock) wsSocket = null;
+        wsState = 'disconnected';
+        emit();
+      };
+      return { ok: true, url };
+    } catch (err) {
+      wsState = 'error';
+      emit();
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+
+  function disconnectBridgeWs() {
+    if (wsSocket) {
+      try { wsSocket.close(); } catch { /* ignore */ }
+      wsSocket = null;
+    }
+    wsState = 'disconnected';
+    emit();
+  }
+
   const api = {
-    version: '1.3.0',
+    version: '1.4.0',
     bindHost,
     getSnapshot,
     applyVerifiedPatch,
@@ -269,6 +333,9 @@
     totalPending: () => Object.values(pendingLessons).reduce((s, a) => s + a.length, 0),
     clearPending: () => { pendingLessons = {}; writeStore(STORE_PENDING, pendingLessons); emit(); },
     dispatch,
+    connectBridgeWs,
+    disconnectBridgeWs,
+    getWsStatus: () => ({ state: wsState, url: wsUrlCurrent }),
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }
   };
 

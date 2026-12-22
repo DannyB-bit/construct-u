@@ -17,6 +17,7 @@
   const LANG_RSI = window.ConstructULangRSI;
   const SURGEON = window.ConstructUSurgeon;
   const KNOW = window.ConstructUKnowledge;
+  const EDITOR_PRO = window.ConstructUEditorPro;
   const AGENT_PORT = window.ConstructUAgentPort;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
@@ -56,6 +57,9 @@
     pendingDiff: null,
     bridgeOnline: false,
     bridgeToolchains: {},
+    bridgeLsp: {},
+    bridgeToolchainInstall: {},
+    foldedActive: false,
     dirtyIds: new Set(),
     lastBridgeStderr: '',
     surgeryAttempt: 0,
@@ -300,7 +304,15 @@
     orPendingRsiPill: $('or-pending-rsi-pill'),
     orCkptSaveBtn: $('or-ckpt-save-btn'),
     orSnapshotCopyBtn: $('or-snapshot-copy-btn'),
-    orCkptList: $('or-ckpt-list')
+    orCkptList: $('or-ckpt-list'),
+    orWsPill: $('or-ws-pill'),
+    orWsBtn: $('or-ws-btn'),
+    ideFoldBtn: $('ide-fold-btn'),
+    ideTermBtn: $('ide-term-btn'),
+    ideTermForm: $('ide-term-form'),
+    ideTermInput: $('ide-term-input'),
+    orLspRefreshBtn: $('or-lsp-refresh-btn'),
+    orLspList: $('or-lsp-list')
   };
 
   function loadJson(key, fallback) {
@@ -589,7 +601,12 @@
   function syncHighlight() {
     const active = getActiveIdeFile();
     const meta = LANGS.resolveByFilename(active ? active.name : 'main.rs');
-    dom.ideHighlight.innerHTML = TOOLS.highlightCode(dom.ideEditor.value, meta);
+    const res = EDITOR_PRO.windowedHighlight(
+      dom.ideEditor.value, meta, dom.ideEditor.scrollTop,
+      parseFloat(getComputedStyle(dom.ideEditor).lineHeight) || 20,
+      dom.ideEditor.clientHeight || 500, TOOLS.highlightCode
+    );
+    dom.ideHighlight.innerHTML = res.html;
     dom.ideHighlight.scrollTop = dom.ideEditor.scrollTop;
     dom.ideHighlight.scrollLeft = dom.ideEditor.scrollLeft;
   }
@@ -713,6 +730,9 @@
   }
 
   function renderIde() {
+    state.foldedActive = false;
+    dom.ideEditor.readOnly = false;
+    dom.ideFoldBtn.setAttribute('aria-pressed', 'false');
     dom.ideTabs.innerHTML = '';
     state.ideFiles.forEach((file) => {
       const meta = LANGS.resolveByFilename(file.name);
@@ -931,8 +951,12 @@
         const data = await res.json();
         state.bridgeOnline = true;
         state.bridgeToolchains = data.toolchains || {};
+        state.bridgeLsp = data.lsp || {};
+        state.bridgeToolchainInstall = data.toolchainInstall || {};
+        KNOW.setBridgeUrl(BRIDGE_URL);
         dom.ideBridgeBtn.textContent = 'Bridge: Live';
         dom.ideBridgeBtn.classList.add('online');
+        if (typeof renderOrLspMatrix === 'function') renderOrLspMatrix();
         if (verbose) dom.ideStatus.textContent = `Bridge live (${Object.entries(state.bridgeToolchains).filter(([,v]) => v).map(([k]) => k).join(', ') || 'none'})`;
         return true;
       }
@@ -941,8 +965,11 @@
     }
     state.bridgeOnline = false;
     state.bridgeToolchains = {};
+    state.bridgeLsp = {};
+    KNOW.setBridgeUrl(null);
     dom.ideBridgeBtn.textContent = 'Bridge: Off';
     dom.ideBridgeBtn.classList.remove('online');
+    if (typeof renderOrLspMatrix === 'function') renderOrLspMatrix();
     if (verbose) dom.ideStatus.textContent = 'Start: python server_bridge.py';
     return false;
   }
@@ -961,6 +988,24 @@
       .replace(/\n/g, '<br>');
   }
 
+  function showConsole(title, text) {
+    dom.idePreviewTitle.textContent = title;
+    dom.idePreviewFrame.classList.add('hidden');
+    dom.ideConsoleOut.classList.remove('hidden');
+    dom.ideConsoleOut.textContent = text;
+    dom.idePreviewWrap.classList.remove('hidden');
+    dom.idePreviewResizer.classList.remove('hidden');
+  }
+
+  function showFrame(title, doc) {
+    dom.idePreviewTitle.textContent = title;
+    dom.ideConsoleOut.classList.add('hidden');
+    dom.idePreviewFrame.classList.remove('hidden');
+    dom.idePreviewFrame.srcdoc = doc;
+    dom.idePreviewWrap.classList.remove('hidden');
+    dom.idePreviewResizer.classList.remove('hidden');
+  }
+
   async function runIdePreview() {
     const active = getActiveIdeFile();
     if (!active) return;
@@ -969,23 +1014,6 @@
     const bg = isDark ? '#090c14' : '#ffffff';
     const fg = isDark ? '#f7f7f7' : '#0a0a0a';
     const looksHtml = meta.runner === 'html' || /<\s*(html|body|div|script|style)/i.test(active.content);
-
-    const showConsole = (title, text) => {
-      dom.idePreviewTitle.textContent = title;
-      dom.idePreviewFrame.classList.add('hidden');
-      dom.ideConsoleOut.classList.remove('hidden');
-      dom.ideConsoleOut.textContent = text;
-      dom.idePreviewWrap.classList.remove('hidden');
-      dom.idePreviewResizer.classList.remove('hidden');
-    };
-    const showFrame = (title, doc) => {
-      dom.idePreviewTitle.textContent = title;
-      dom.ideConsoleOut.classList.add('hidden');
-      dom.idePreviewFrame.classList.remove('hidden');
-      dom.idePreviewFrame.srcdoc = doc;
-      dom.idePreviewWrap.classList.remove('hidden');
-      dom.idePreviewResizer.classList.remove('hidden');
-    };
 
     if (looksHtml) {
       showFrame('Live Sandboxed Preview', active.content);
@@ -1543,6 +1571,17 @@
     dom.ideEditor.addEventListener('keydown', (e) => {
       const ed = dom.ideEditor;
       const s = ed.selectionStart, end = ed.selectionEnd;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const sel = ed.value.slice(s, end);
+        if (sel) {
+          const hit = EDITOR_PRO.nextOccurrence(ed.value, sel, end);
+          if (hit) ed.setSelectionRange(hit.start, hit.end);
+          const total = EDITOR_PRO.findOccurrences(ed.value, sel).length;
+          dom.ideStatus.textContent = `Match "${sel.slice(0, 18)}" (${total} occurrences)`;
+        }
+        return;
+      }
       if (e.key === 'Tab') {
         e.preventDefault();
         if (e.shiftKey) {
@@ -2079,7 +2118,7 @@
       dom.orViewDeps.classList.toggle('active', tab === 'deps');
       dom.orViewNurses.classList.toggle('active', tab === 'nurses');
       dom.orViewAgents.classList.toggle('active', tab === 'agents');
-      if (tab === 'deps') renderOrDeps();
+      if (tab === 'deps') { renderOrDeps(); renderOrLspMatrix(); }
       if (tab === 'nurses') { renderOrNurses(); renderOrGuard(); renderOrMcp(); }
       if (tab === 'agents') { renderOrAgents(); renderOrCheckpoints(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
       if (tab === 'code') updateLineNumbers();
@@ -2787,7 +2826,123 @@
         dom.ideStatus.textContent = 'State JSON shown in console';
       }
     });
-    AGENT_PORT.onChange(renderOrCheckpoints);
+    AGENT_PORT.onChange(() => { renderOrCheckpoints(); renderWsStatus(); });
+
+    const renderWsStatus = () => {
+      const ws = AGENT_PORT.getWsStatus();
+      dom.orWsPill.textContent = ws.state === 'connected' ? 'WS: Live' : ws.state === 'connecting' ? 'WS: ...' : ws.state === 'error' ? 'WS: Err' : 'WS: Off';
+      dom.orWsPill.classList.toggle('ws-on', ws.state === 'connected');
+      dom.orWsPill.classList.toggle('ws-err', ws.state === 'error');
+      dom.orWsBtn.textContent = ws.state === 'connected' ? 'Disconnect WS' : 'Connect WS/MCP';
+      if (ws.state === 'connected' && dom.ideStatus.textContent.startsWith('Connecting to ws://')) {
+        dom.ideStatus.textContent = 'WS/MCP live (8767)';
+      }
+    };
+
+    dom.orWsBtn.addEventListener('click', () => {
+      const ws = AGENT_PORT.getWsStatus();
+      if (ws.state === 'connected' || ws.state === 'connecting') {
+        AGENT_PORT.disconnectBridgeWs();
+        dom.ideStatus.textContent = 'WS/MCP relay disconnected';
+      } else {
+        AGENT_PORT.connectBridgeWs('ws://127.0.0.1:8767/ws');
+        dom.ideStatus.textContent = 'Connecting to ws://127.0.0.1:8767/ws...';
+      }
+      renderWsStatus();
+    });
+
+    const renderOrLspMatrix = () => {
+      dom.orLspList.innerHTML = '';
+      const entries = Object.entries(state.bridgeLsp || {});
+      if (!entries.length) {
+        const msg = document.createElement('div');
+        msg.className = 'or-muted small';
+        msg.textContent = 'Start local bridge (python server_bridge.py) to inspect installed LSP servers & compilers.';
+        dom.orLspList.appendChild(msg);
+        return;
+      }
+      entries.forEach(([lang, info]) => {
+        const row = document.createElement('div');
+        row.className = 'lsp-row';
+        const left = document.createElement('span');
+        left.textContent = `${lang.toUpperCase()} · ${info.binary}`;
+        const right = document.createElement('span');
+        right.className = `or-pill ${info.installed ? 'std' : 'miss'}`;
+        right.textContent = info.installed ? 'INSTALLED' : 'MISSING';
+        right.title = info.install || '';
+        row.append(left, right);
+        dom.orLspList.appendChild(row);
+        if (!info.installed && info.install) {
+          const hint = document.createElement('div');
+          hint.className = 'lsp-install';
+          hint.textContent = `  → ${info.install}`;
+          dom.orLspList.appendChild(hint);
+        }
+      });
+    };
+
+    dom.orLspRefreshBtn.addEventListener('click', () => checkBridge(true));
+
+    dom.ideFoldBtn.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      state.foldedActive = !state.foldedActive;
+      dom.ideFoldBtn.setAttribute('aria-pressed', String(state.foldedActive));
+      if (state.foldedActive) {
+        const regs = EDITOR_PRO.findFoldRegions(active.content);
+        if (!regs.length) {
+          state.foldedActive = false;
+          dom.ideFoldBtn.setAttribute('aria-pressed', 'false');
+          dom.ideStatus.textContent = 'No brace blocks to fold';
+          return;
+        }
+        const folded = EDITOR_PRO.applyFoldView(active.content, regs.map((r) => r.startLine));
+        dom.ideEditor.value = folded.text;
+        dom.ideEditor.readOnly = true;
+        dom.ideStatus.textContent = `Folded ${regs.length} block(s) (${folded.hiddenLines} lines hidden · read-only preview)`;
+      } else {
+        dom.ideEditor.readOnly = false;
+        dom.ideEditor.value = active.content;
+        dom.ideStatus.textContent = 'Unfolded all blocks';
+      }
+      updateLineNumbers();
+      syncHighlight();
+    });
+
+    dom.ideTermBtn.addEventListener('click', () => {
+      const isHidden = dom.ideTermForm.classList.toggle('hidden');
+      if (!isHidden) {
+        showConsole('Terminal · Local Bridge (127.0.0.1:8766/exec)', state.bridgeOnline ? 'Ready. Type a command below and press Enter.' : 'Bridge offline. Start: python server_bridge.py');
+        dom.ideTermInput.focus();
+      }
+    });
+
+    dom.ideTermForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const cmd = dom.ideTermInput.value.trim();
+      if (!cmd) return;
+      if (!state.bridgeOnline) {
+        showConsole('Terminal Offline', 'Start local bridge first: python server_bridge.py');
+        return;
+      }
+      dom.ideTermInput.value = '';
+      showConsole(`$ ${cmd}`, 'Running...');
+      try {
+        const res = await fetch(`${BRIDGE_URL}/exec`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: cmd })
+        });
+        const out = await res.json();
+        const combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
+        showConsole(`$ ${cmd} · exit ${out.exitCode} · ${out.durationMs}ms · sha:${String(out.sha256 || '').slice(0, 8)}`, combined);
+        OR.log.add('terminal', out.ok ? 'exec-ok' : 'exec-fail', `${cmd} (exit=${out.exitCode})`);
+      } catch (err) {
+        showConsole('Terminal Error', err.message);
+      }
+    });
+
+    renderWsStatus();
+    renderOrLspMatrix();
     OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
       setPanelOpen('right', true);
       switchOrTab('code');

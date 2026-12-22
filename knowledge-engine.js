@@ -8,6 +8,11 @@
   const RRF_K = 60;
   const CHANNEL_TIMEOUT_MS = 6000;
   const cache = new Map();
+  let bridgeUrl = null;
+
+  function setBridgeUrl(url) {
+    bridgeUrl = url ? String(url).replace(/\/$/, '') : null;
+  }
 
   function normUrl(u) {
     return String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '');
@@ -126,7 +131,15 @@
       name: 'crates.io',
       group: ['code'],
       async run(q) {
-        const d = await fetchJsonWithTimeout(`https://crates.io/api/v1/crates?q=${encodeURIComponent(q)}&per_page=5`);
+        const directUrl = `https://crates.io/api/v1/crates?q=${encodeURIComponent(q)}&per_page=5`;
+        let d = null;
+        if (bridgeUrl) {
+          try {
+            const p = await fetchJsonWithTimeout(`${bridgeUrl}/proxy/crates?q=${encodeURIComponent(q)}&per_page=5`);
+            if (p && p.ok && Array.isArray(p.crates)) d = p;
+          } catch { d = null; }
+        }
+        if (!d) d = await fetchJsonWithTimeout(directUrl);
         return (d.crates || []).map((c) => ({
           title: `${c.name} v${c.max_stable_version || c.newest_version}`,
           url: `https://crates.io/crates/${encodeURIComponent(c.name)}`,
@@ -313,8 +326,9 @@
   }
 
   const api = {
-    version: '1.0.0',
+    version: '1.4.0',
     RRF_K,
+    setBridgeUrl,
     channelNames: () => Object.values(CHANNELS).map((c) => c.name),
     search,
     fuseResults,

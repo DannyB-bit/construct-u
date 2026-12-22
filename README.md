@@ -24,9 +24,13 @@ Default theme is **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/
 python -m http.server 8765 --bind 127.0.0.1
 # Open http://127.0.0.1:8765/
 
-# 2. Optional: local compiler/runner & Agent Control bridge (127.0.0.1:8766, 10s timeout)
-# Endpoints: GET /health, GET /state, POST /run, POST /verify, POST /diagnostics
+# 2. Optional: local compiler/runner, crates.io proxy, LSP & terminal bridge (127.0.0.1:8766, 10s timeout)
+# Endpoints: GET /health, GET /state, GET /lsp/status, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query
 python server_bridge.py
+
+# 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws) & MCP STDIO server
+python mcp_bridge.py
+python mcp_bridge.py --stdio   # For Claude / Antigravity / Cursor / CLI MCP clients
 ```
 
 Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative to this folder (or connect Ollama / any OpenAI-compatible endpoint in Settings).
@@ -40,23 +44,26 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **Per-Language RAG Packs (81/81, 362 built-in chunks):** `window.ConstructULangRAG` (`getPack`, `addChunk`, `removeCustom`, `query`, `queryAll`, `exportPack`, `importPack`, `coverageReport`)
 - **Per-Language Expert RSI Loops & Graphs (81 Experts):** `window.ConstructULangRSI` (`buildGraph`, `runCycle`, `listExperts`, `renderGraphSvg`, `resetExpert`, `onChange`)
 - **Surgical Engine (Impact Radius, Invariants, SHA-256 Receipts, Permissions, Repair Loop):** `window.ConstructUSurgeon` (`analyzeCallGraph`, `computeImpactRadius`, `evaluateInvariants`, `addInvariant`, `createReceipt`, `checkPermission`, `parseErrorLocations`, `buildRepairPrompt`)
-- **Agent Control Port (v1.3.0 — Snapshot, Fail-Closed Patch, Atomic Checkpoints, Verified-Only RSI):** `window.ConstructUAgentPort` (`bindHost`, `getSnapshot`, `applyVerifiedPatch`, `createCheckpoint`, `rollbackCheckpoint`, `stagePendingLesson`, `promoteIfVerified`, `dispatch`, `onChange`)
+- **Agent Control Port (v1.4.0 — Snapshot, Fail-Closed Patch, Atomic Checkpoints, Verified-Only RSI, Live WS Relay):** `window.ConstructUAgentPort` (`bindHost`, `getSnapshot`, `applyVerifiedPatch`, `createCheckpoint`, `rollbackCheckpoint`, `stagePendingLesson`, `promoteIfVerified`, `dispatch`, `connectBridgeWs`, `disconnectBridgeWs`, `getWsStatus`, `onChange`)
+- **Editor Pro (v1.4.0 — Code Folding, Multi-Occurrence `Ctrl+D`, Brackets, Windowed Highlighting, Diagnostics):** `window.ConstructUEditorPro` (`findFoldRegions`, `applyFoldView`, `findOccurrences`, `nextOccurrence`, `autoClosePair`, `findMatchingBracket`, `windowedHighlight`, `summarizeDiagnostics`)
 - **IDE Utilities:** `window.ConstructUIdeTools` (`createHistory`, `smartFormat`, `computeDiff`, `highlightCode`, `buildJsPreviewDoc`, `buildZipBlob`)
 
 ## Key Shortcuts
-`Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
+`Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `agent-port.js` · `server_bridge.py`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `server_bridge.py` · `mcp_bridge.py`
 
 ## Verification Self-Tests
 ```bash
-node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js agent-port.js app.js
+node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js editor-pro.js agent-port.js app.js
 python server_bridge.py --self-test
+python mcp_bridge.py --self-test
 ```
 
 ## Notes
-- Compiled languages (Rust, C++, Go, Swift, Kotlin, etc.) execute locally only when `server_bridge.py` is running and the compiler is installed on the host.
+- Compiled languages (Rust, C++, Go, Swift, Kotlin, etc.) and LSP servers (`rust-analyzer`, `clangd`, `typescript-language-server`, `gopls`, `pyright-langserver`, `jdtls`) execute locally only when installed on the host and `server_bridge.py` is running; missing ones show exact install hints in **Deps → LSP & Compiler Matrix**.
+- `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.3.0` (Private repository).
+- Version: `v1.4.0` (Private repository).

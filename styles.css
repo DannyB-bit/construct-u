@@ -724,8 +724,8 @@ html[data-theme="color"] .ide-tab.active {
 }
 
 .ide-filename-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 110px;
+  min-width: 110px;
   border: none;
   background: transparent;
   color: var(--text);
@@ -748,13 +748,16 @@ html[data-theme="color"] .ide-tab.active {
   padding: 12px 8px 12px 10px;
   text-align: right;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.78rem;
+  font-size: var(--ide-font-size, 0.8rem);
   line-height: 1.55;
   color: var(--text-muted);
   user-select: none;
+  white-space: pre;
+  flex-shrink: 0;
   overflow: hidden;
   border-right: 1px solid var(--border);
   min-width: 36px;
+  box-sizing: border-box;
 }
 
 .ide-editor {
@@ -1012,7 +1015,7 @@ html[data-theme="color"] .panel-right[data-lang] .lang-badge {
 .ide-statusbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 4px 10px;
   font-size: 0.7rem;
   font-family: 'JetBrains Mono', monospace;
@@ -1021,8 +1024,10 @@ html[data-theme="color"] .panel-right[data-lang] .lang-badge {
   border-top: 1px solid var(--border);
   flex-shrink: 0;
   white-space: nowrap;
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.ide-statusbar::-webkit-scrollbar { display: none; }
 
 .ide-status-right { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
 .ide-lang-dot-wrap { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
@@ -1721,3 +1726,28 @@ html[data-theme="white"] .or-rag-meta a { color: #0284c7; }
   border-color: rgba(234, 167, 30, 0.45);
   background: rgba(234, 167, 30, 0.12);
 }
+
+/* EMBEDDED TERMINAL, LSP MATRIX & WS/MCP RELAY (v1.4.0) */
+.ide-term-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-bg);
+  flex-shrink: 0;
+}
+.ide-term-form .panel-input {
+  flex: 1;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+}
+.ide-term-prompt {
+  font-family: 'JetBrains Mono', monospace;
+  color: #0cc7e6;
+  font-weight: 700;
+}
+.or-pill.ws-on  { color: #5fd38d; border-color: rgba(95, 211, 141, 0.45); background: rgba(95, 211, 141, 0.1); }
+.or-pill.ws-err { color: #ff8c6b; border-color: rgba(234, 83, 35, 0.45); background: rgba(234, 83, 35, 0.1); }
+.lsp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.69rem; }
+.lsp-install { color: var(--text-muted); font-size: 0.66rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
