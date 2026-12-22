@@ -1862,6 +1862,32 @@ html[data-theme="white"] .or-mode-bar,
 html[data-theme="white"] .ide-statusbar {
   background: #ffffff;
 }
+html[data-theme="dark"] .or-nurse-top { filter: none; }
+
+html[data-theme="dark"] .brand-title,
+html[data-theme="dark"] .hero-wordmark,
+html[data-theme="dark"] .msg-bubble,
+html[data-theme="dark"] .composer-input,
+html[data-theme="dark"] .theme-btn.active {
+  color: #ffffff;
+  opacity: 1;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  forced-color-adjust: none;
+}
+
+html[data-theme="dark"] .hero-wordmark,
+html[data-theme="dark"] .brand-title {
+  color: #ffffff;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+html[data-theme="dark"] .send-btn {
+  background: #ffffff;
+  color: #000000;
+}
+
 html[data-theme="white"] .or-nurse-top {
   filter: brightness(0.68) saturate(1.2);
 }
