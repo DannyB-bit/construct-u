@@ -1384,8 +1384,22 @@
     const ragContext = ragHits.length
       ? `\n\n[Active ${activeLang.name} RAG Pack | Docs: ${langPack.docsUrl} | Test: ${langPack.testCmd} | Lint: ${langPack.lintCmd}]\n` + ragHits.map((h) => `- ${h.source}: ${h.text}`).join('\n')
       : '';
+    const liveDiags = DEBUGGER && activeIde ? DEBUGGER.analyzeLive(activeLang.id, activeIde.content, SURGEON) : [];
+    const liveErrs = liveDiags.filter((d) => d.severity === 'error');
+    const liveWarns = liveDiags.filter((d) => d.severity === 'warning');
+    const liveBps = DEBUGGER && activeIde ? DEBUGGER.listBreakpoints(activeIde.name) : [];
+    const liveGreen = DEBUGGER && activeIde ? DEBUGGER.getLastGreen(activeIde.name) : null;
+    const ckptTop = AGENT_PORT ? AGENT_PORT.listCheckpoints()[0] : null;
+    const liveIdeBlock = activeIde ? [
+      `\n\n[LIVE IDE STATE — Construct U v1.11.0]`,
+      `Active File: ${activeIde.name} (${activeLang.name}) · Watch: ${state.watchMode ? 'ON' : 'OFF'} · Bridge: ${state.bridgeOnline ? 'LIVE' : 'OFF'}`,
+      `Diagnostics: ${liveErrs.length} err, ${liveWarns.length} warn` + (liveDiags.length ? ` -> ${liveDiags.slice(0, 4).map((d) => `L${d.line}: ${d.message}`).join(' | ')}` : ''),
+      `Breakpoints: ${liveBps.length ? liveBps.map((l) => `L${l}`).join(', ') : 'none'}`,
+      `Last Green Receipt: ${liveGreen ? `sha:${liveGreen.sha256.slice(0, 8)}` : 'none'}${ckptTop ? ` | Latest Checkpoint: ${ckptTop.label} (sha:${String(ckptTop.sha256 || '').slice(0, 8)})` : ''}`,
+      state.lastReaReport ? `Last REA Triage: ${state.lastReaReport.name} (${state.lastReaReport.format}, H=${state.lastReaReport.entropy})` : ''
+    ].filter(Boolean).join('\n') : '';
     const apiMessages = [
-      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${ragContext}` },
+      { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${ragContext}` },
       ...state.messages,
       { role: 'user', content: text + contextBlock }
     ];

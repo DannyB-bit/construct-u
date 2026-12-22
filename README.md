@@ -44,7 +44,7 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **Per-Language RAG Packs (81/81, 362 built-in chunks):** `window.ConstructULangRAG` (`getPack`, `addChunk`, `removeCustom`, `query`, `queryAll`, `exportPack`, `importPack`, `coverageReport`)
 - **Per-Language Expert RSI Loops & Graphs (81 Experts):** `window.ConstructULangRSI` (`buildGraph`, `runCycle`, `listExperts`, `renderGraphSvg`, `resetExpert`, `onChange`)
 - **Surgical Engine (Impact Radius, Invariants, SHA-256 Receipts, Permissions, Repair Loop):** `window.ConstructUSurgeon` (`analyzeCallGraph`, `computeImpactRadius`, `evaluateInvariants`, `addInvariant`, `createReceipt`, `checkPermission`, `parseErrorLocations`, `buildRepairPrompt`)
-- **Agent Control Port (v1.4.0 — Snapshot, Fail-Closed Patch, Atomic Checkpoints, Verified-Only RSI, Live WS Relay):** `window.ConstructUAgentPort` (`bindHost`, `getSnapshot`, `applyVerifiedPatch`, `createCheckpoint`, `rollbackCheckpoint`, `stagePendingLesson`, `promoteIfVerified`, `dispatch`, `connectBridgeWs`, `disconnectBridgeWs`, `getWsStatus`, `onChange`)
+- **Agent Control Port (v1.11.0 — Full AI/LLM/MCP Wiring: Snapshot, Diagnostics, Breakpoints, Last Green, Atomic Transactions, Git Graph, WS Relay):** `window.ConstructUAgentPort` (`bindHost`, `getSnapshot`, `applyVerifiedPatch`, `createCheckpoint`, `rollbackCheckpoint`, `stagePendingLesson`, `promoteIfVerified`, `dispatch`, `connectBridgeWs`, `disconnectBridgeWs`, `getWsStatus`, `onChange`)
 - **Editor Pro (v1.4.0 — Code Folding, Multi-Occurrence `Ctrl+D`, Brackets, Windowed Highlighting, Diagnostics):** `window.ConstructUEditorPro` (`findFoldRegions`, `applyFoldView`, `findOccurrences`, `nextOccurrence`, `autoClosePair`, `findMatchingBracket`, `windowedHighlight`, `summarizeDiagnostics`)
 - **REA Engine (v1.5.0 — `morluto/rea` v7.1.0 Clean-Room Reverse Engineering):** `window.ConstructUREA` (`analyzeArtifact`, `detectMagic`, `shannonEntropy`, `extractStrings`, `buildCleanRoomPrompt`, `searchDomains`, `searchPlaybook`, `getMcpConfig`, `getMcpConfigJson`)
 - **Obsidian GPU Backdrop (v1.7.0 — WebGPU `WGSL` + WebGL2/WebGL1 `GLSL`):** `window.ConstructUGpuBackdrop` (`init`, `setActive`, `getStatus`, `stop`)
@@ -76,4 +76,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.10.0` (Private repository).
+- Version: `v1.11.0` (Private repository — 20 MCP tools, live LLM IDE/Debugger/Git/REA auto-context).

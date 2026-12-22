@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.9.0"
+VERSION = "1.11.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -41,6 +41,12 @@ MCP_TOOLS = [
     {"name": "rea_status", "description": "Check installed morluto/rea (rea-agents@7.1.0) reverse-engineering backends & MCP config.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "rea_analyze", "description": "Safe static binary/artifact triage (magic bytes, SHA-256, entropy, strings, URLs) via local bridge.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "debug_trace", "description": "Run Python sys.settrace breakpoint/variable capture via local bridge (127.0.0.1:8766/debug/trace).", "inputSchema": {"type": "object", "properties": {"code": {"type": "string"}, "breakpoints": {"type": "array", "items": {"type": "integer"}}}, "required": ["code"]}},
+    {"name": "get_diagnostics", "description": "Get live inline diagnostics (syntax, brackets, JSON, JS parse, invariants) from the live IDE.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}}}},
+    {"name": "list_breakpoints", "description": "List line breakpoints set in the live IDE.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}}}},
+    {"name": "toggle_breakpoint", "description": "Toggle a red breakpoint dot at a line number in the live IDE.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}, "line": {"type": "integer"}}, "required": ["line"]}},
+    {"name": "get_last_green", "description": "Get the latest verified exit=0 SHA-256 snapshot for a file in the live IDE.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}}}},
+    {"name": "propose_transaction", "description": "Submit an atomic multi-file patch transaction with auto-checkpoint and invariant gate.", "inputSchema": {"type": "object", "properties": {"agentId": {"type": "string"}, "label": {"type": "string"}, "patches": {"type": "array", "items": {"type": "object"}}}, "required": ["patches"]}},
+    {"name": "get_git_graph", "description": "Get the real git commit & branch graph (via local bridge /git/graph or live Checkpoints fallback).", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_receipts", "description": "List SHA-256 execution receipts from the live IDE.", "inputSchema": {"type": "object", "properties": {}}},
 ]
 
@@ -256,7 +262,7 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph"):
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":
@@ -267,6 +273,8 @@ def dispatch_mcp_tool(name: str, args: dict) -> dict:
                 return _http_json(f"{BRIDGE_HTTP}/rea/analyze", args)
             if name == "debug_trace":
                 return _http_json(f"{BRIDGE_HTTP}/debug/trace", args)
+            if name == "get_git_graph":
+                return _http_json(f"{BRIDGE_HTTP}/git/graph")
             return _http_json(f"{BRIDGE_HTTP}/lsp/status")
         # Route IDE tools through the live WebSocket relay first
         relay_res = _http_json(f"http://{HOST}:{PORT}/rpc", {"action": name, **(args or {})})

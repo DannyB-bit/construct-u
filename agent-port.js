@@ -40,7 +40,8 @@
       rag: root.ConstructULangRAG || null,
       rsi: root.ConstructULangRSI || null,
       surgeon: root.ConstructUSurgeon || null,
-      know: root.ConstructUKnowledge || null
+      know: root.ConstructUKnowledge || null,
+      dbg: root.ConstructUDebugger || null
     };
   }
 
@@ -179,7 +180,7 @@
   /* 4. SINGLE DETERMINISTIC JSON WORKSPACE SNAPSHOT */
   async function getSnapshot() {
     const h = requireHost();
-    const { langs, targets, orSuite, rag, rsi, surgeon, know } = mods();
+    const { langs, targets, orSuite, rag, rsi, surgeon, know, dbg } = mods();
     const files = h.getFiles();
     const active = files.find((f) => f.id === h.getActiveId()) || files[0] || null;
     const activeLang = active && langs ? langs.resolveByFilename(active.name) : { id: 'txt', name: 'Text' };
@@ -198,7 +199,7 @@
     const graph = rsi ? rsi.buildGraph(activeLang.id, files) : null;
 
     return {
-      version: '1.4.0',
+      version: '1.11.0',
       ts: new Date().toISOString(),
       theme: h.getTheme(),
       osTarget: targets ? targets.get(h.getTargetId()) : null,
@@ -210,7 +211,10 @@
         langName: activeLang.name,
         cursor: h.getCursor(),
         selectionLength: h.getSelection().length,
-        invariants: activeInv
+        invariants: activeInv,
+        diagnostics: dbg ? dbg.analyzeLive(activeLang.id, active.content, surgeon) : [],
+        breakpoints: dbg ? dbg.listBreakpoints(active.name) : [],
+        lastGreen: dbg ? dbg.getLastGreen(active.name) : null
       } : null,
       files: fileEntries,
       deps: { total: scannedDeps.length, missing: depAudit.missing.map((m) => ({ name: m.name, lang: m.lang, installCmd: m.installCmd })) },
@@ -227,13 +231,47 @@
   async function dispatch(cmd) {
     if (!cmd || typeof cmd !== 'object' || !cmd.action) throw new Error('Command requires { action }.');
     const h = requireHost();
-    const { orSuite, rag, surgeon } = mods();
+    const { langs, orSuite, rag, surgeon, dbg } = mods();
     switch (cmd.action) {
       case 'get_state': return getSnapshot();
       case 'read_file': {
         const f = h.getFiles().find((x) => x.name === cmd.filename || x.id === cmd.id);
         if (!f) throw new Error(`File not found: ${cmd.filename || cmd.id}`);
         return { ...f };
+      }
+      case 'get_diagnostics': {
+        const f = h.getFiles().find((x) => x.name === cmd.filename) || h.getFiles().find((x) => x.id === h.getActiveId()) || h.getFiles()[0];
+        if (!f) return { ok: true, diagnostics: [] };
+        const fl = langs ? langs.resolveByFilename(f.name) : { id: 'txt' };
+        return { ok: true, filename: f.name, lang: fl.id, diagnostics: dbg ? dbg.analyzeLive(fl.id, f.content, surgeon) : [] };
+      }
+      case 'list_breakpoints':
+        return { ok: true, breakpoints: dbg ? dbg.listBreakpoints(cmd.filename) : {} };
+      case 'toggle_breakpoint': {
+        if (!dbg) throw new Error('Debugger module unavailable.');
+        const fn = cmd.filename || (h.getFiles().find((x) => x.id === h.getActiveId()) || {}).name;
+        return { ok: true, filename: fn, breakpoints: dbg.toggleBreakpoint(fn, cmd.line) };
+      }
+      case 'get_last_green': {
+        const fn = cmd.filename || (h.getFiles().find((x) => x.id === h.getActiveId()) || {}).name;
+        return { ok: true, filename: fn, lastGreen: dbg ? dbg.getLastGreen(fn) : null };
+      }
+      case 'propose_transaction': {
+        if (!dbg) throw new Error('Debugger module unavailable.');
+        return dbg.proposeTransaction(cmd, {
+          agentPort: api, surgeon, orSuite, langs,
+          getFiles: h.getFiles, restoreFiles: h.restoreFiles
+        });
+      }
+      case 'get_git_graph': {
+        if (typeof fetch !== 'undefined') {
+          try {
+            const r = await fetch('http://127.0.0.1:8766/git/graph');
+            const g = await r.json();
+            if (g && g.ok) return g;
+          } catch { /* fallback below */ }
+        }
+        return { ok: true, branch: 'checkpoints', commits: checkpoints.map((c) => ({ hash: c.id, short: String(c.sha256 || '').slice(0, 7), subject: c.label, ts: c.ts })) };
       }
       case 'search_trinity':
         return orSuite ? orSuite.trinitySearch(cmd.query, h.getFiles().map((f) => ({ name: f.name, content: f.content, kind: 'ide' })), cmd.limit || 8) : [];
@@ -319,7 +357,7 @@
   }
 
   const api = {
-    version: '1.4.0',
+    version: '1.11.0',
     bindHost,
     getSnapshot,
     applyVerifiedPatch,
