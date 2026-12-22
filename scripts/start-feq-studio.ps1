@@ -154,6 +154,23 @@ try {
     $Procs += (Start-Process @bArgs)
   }
 
+  function Test-IsConstructU([int]$TargetPort) {
+    try {
+      $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$TargetPort/" -UseBasicParsing -TimeoutSec 1
+      return ($resp.Content -match "Construct U")
+    } catch { return $false }
+  }
+
+  if ((Test-PortOpen "127.0.0.1" $UiPort) -and (-not (Test-IsConstructU $UiPort))) {
+    Write-Host "[Construct U] Port $UiPort is used by another app — selecting a free port..."
+    foreach ($cand in @(8768, 8769, 8770, 8771, 8772, 8773, 8774, 8775, 8780, 8790)) {
+      if ((-not (Test-PortOpen "127.0.0.1" $cand)) -or (Test-IsConstructU $cand)) {
+        $UiPort = $cand
+        break
+      }
+    }
+  }
+
   if (Test-PortOpen "127.0.0.1" $UiPort) {
     Write-Host "[Construct U] Studio UI already listening on 127.0.0.1:$UiPort — reusing."
   } else {

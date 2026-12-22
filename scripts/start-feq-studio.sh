@@ -173,6 +173,21 @@ elif [[ -f "${STUDIO_DIR}/server_bridge.py" ]]; then
   start_service "bridge" "${PYTHON_BIN}" "${STUDIO_DIR}/server_bridge.py"
 fi
 
+is_construct_u_ui() {
+  local p="$1"
+  "${PYTHON_BIN}" -c "import sys, urllib.request; b = urllib.request.urlopen(f'http://127.0.0.1:{sys.argv[1]}/', timeout=1).read(4096).decode('utf-8', 'ignore'); sys.exit(0 if 'Construct U' in b else 1)" "${p}" >/dev/null 2>&1
+}
+
+if port_listening "${UI_PORT}" && ! is_construct_u_ui "${UI_PORT}"; then
+  echo "[Construct U] Port ${UI_PORT} is used by another app — selecting a free port..."
+  for cand in 8768 8769 8770 8771 8772 8773 8774 8775 8780 8790; do
+    if ! port_listening "${cand}" || is_construct_u_ui "${cand}"; then
+      UI_PORT="${cand}"
+      break
+    fi
+  done
+fi
+
 if port_listening "${UI_PORT}"; then
   echo "[Construct U] Studio UI already listening on 127.0.0.1:${UI_PORT} — reusing."
 else
