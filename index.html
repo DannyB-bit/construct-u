@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -452,6 +452,17 @@
           <div class="or-log" id="or-ckpt-list"></div>
         </div>
 
+        <div class="or-card" id="or-git-graph-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Commit &amp; Checkpoint Graph</span>
+            <div class="or-btn-row">
+              <span class="or-pill rrf" id="or-git-branch-pill">Checkpoints</span>
+              <button type="button" class="text-btn" id="or-git-refresh-btn">Refresh</button>
+            </div>
+          </div>
+          <div class="or-git-graph" id="or-git-graph"></div>
+        </div>
+
         <div class="or-card">
           <div class="or-card-head">
             <span class="or-accent-coral">Surgical Invariants Gate</span>
@@ -658,6 +669,6 @@
   <script src="rea-engine.js?v=2"></script>
   <script src="gpu-backdrop.js?v=2"></script>
   <script src="debugger.js?v=1"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>

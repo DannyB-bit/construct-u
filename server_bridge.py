@@ -22,7 +22,7 @@ from urllib.error import HTTPError, URLError
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -440,6 +440,50 @@ print(json.dumps({"ok": err is None, "frames": frames, "stdout": buf.getvalue()[
         return {"ok": False, "frames": [], "error": str(exc)}
 
 
+def get_git_graph(base_dir: Path | None = None, limit: int = 24) -> dict:
+    """Return structured real git commit graph (read-only, safe bounded log)."""
+    git_bin = shutil.which("git")
+    if not git_bin:
+        return {"ok": False, "error": "git not installed", "commits": []}
+    cwd = (base_dir or Path.cwd()).resolve()
+    try:
+        br = subprocess.run(
+            [git_bin, "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=str(cwd), capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace",
+        )
+        head_proc = subprocess.run(
+            [git_bin, "rev-parse", "HEAD"],
+            cwd=str(cwd), capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace",
+        )
+        head_hash = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+        log_proc = subprocess.run(
+            [git_bin, "log", "--all", "--date-order", f"-n{max(1, min(50, int(limit)))}",
+             "--pretty=format:%H%x1f%P%x1f%D%x1f%an%x1f%ar%x1f%s"],
+            cwd=str(cwd), capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace",
+        )
+        if log_proc.returncode != 0:
+            return {"ok": False, "error": log_proc.stderr.strip() or "Not a git repository", "commits": []}
+        commits = []
+        for raw in log_proc.stdout.splitlines():
+            parts = raw.split("\x1f")
+            if len(parts) < 6:
+                continue
+            h, parents, refs, author, rel, subj = parts[:6]
+            commits.append({
+                "hash": h,
+                "short": h[:7],
+                "parents": [p for p in parents.split() if p],
+                "refs": [r.strip() for r in refs.split(",") if r.strip()],
+                "author": author,
+                "relTime": rel,
+                "subject": subj,
+                "isHead": h == head_hash,
+            })
+        return {"ok": True, "branch": br.stdout.strip() or "HEAD", "head": head_hash, "commits": commits}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "commits": []}
+
+
 def _pick_cmd(primary: str, fallback: str | None = None) -> str | None:
     if shutil.which(primary):
         return primary
@@ -589,6 +633,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path == "/rea/status":
             self._send(200, detect_rea_tools())
             return
+        if parsed.path == "/git/graph":
+            self._send(200, get_git_graph())
+            return
         if parsed.path == "/proxy/crates":
             qs = parse_qs(parsed.query)
             q = qs.get("q", [""])[0]
@@ -682,6 +729,9 @@ def _self_test() -> int:
     tr = trace_python("x = 2\ny = x * 5\nprint(y)\n", [2, 3])
     assert tr["ok"] and len(tr["frames"]) == 2 and tr["frames"][0]["locals"].get("x") == "2", tr
     print(f"PY_DEBUG_TRACE_TEST: PASS -> {len(tr['frames'])} bp frame(s), stdout={tr['stdout'].strip()}")
+    gg = get_git_graph(Path(__file__).resolve().parent, 8)
+    assert gg["ok"] and len(gg["commits"]) >= 1 and gg["commits"][0]["hash"], gg
+    print(f"GIT_GRAPH_TEST: PASS -> branch={gg['branch']}, commits={len(gg['commits'])}")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 

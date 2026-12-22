@@ -341,7 +341,10 @@
     ideDbgMeta: $('ide-dbg-meta'),
     ideDbgCmd: $('ide-dbg-cmd'),
     ideDbgFrames: $('ide-dbg-frames'),
-    ideHealthPill: $('ide-health-pill')
+    ideHealthPill: $('ide-health-pill'),
+    orGitBranchPill: $('or-git-branch-pill'),
+    orGitRefreshBtn: $('or-git-refresh-btn'),
+    orGitGraph: $('or-git-graph')
   };
 
   function loadJson(key, fallback) {
@@ -2183,7 +2186,7 @@
       dom.orViewAgents.classList.toggle('active', tab === 'agents');
       if (tab === 'deps') { renderOrDeps(); renderOrLspMatrix(); }
       if (tab === 'nurses') { renderOrNurses(); renderOrRea(); renderOrGuard(); renderOrMcp(); }
-      if (tab === 'agents') { renderOrAgents(); renderOrCheckpoints(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
+      if (tab === 'agents') { renderOrAgents(); renderOrCheckpoints(); renderOrGitGraph(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
       if (tab === 'code') updateLineNumbers();
     };
 
@@ -3221,6 +3224,148 @@
     DEBUGGER.onChange(() => { updateLineNumbers(); if (!dom.ideDbgPanel.classList.contains('hidden')) renderDbgPanel(); });
     runLiveDiagnostics();
     renderDbgPanel();
+
+    /* GIT COMMIT & CHECKPOINT GRAPH (v1.10.0) */
+    const LANE_COLORS = ['#0cc7e6', '#ea5323', '#5fd38d', '#e5b94c', '#b786e8', '#56a8d6'];
+    const drawGraphRows = (commits) => {
+      dom.orGitGraph.innerHTML = '';
+      if (!commits.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted small';
+        empty.textContent = 'No commits or checkpoints yet. Start server_bridge.py for live git history.';
+        dom.orGitGraph.appendChild(empty);
+        return;
+      }
+      // Assign branch lanes cleanly
+      const activeLanes = [];
+      const rowData = commits.map((c) => {
+        let lane = activeLanes.indexOf(c.hash);
+        if (lane === -1) {
+          lane = activeLanes.indexOf(null);
+          if (lane === -1) { lane = activeLanes.length; activeLanes.push(c.hash); }
+          else activeLanes[lane] = c.hash;
+        }
+        const before = [...activeLanes];
+        const parents = c.parents || [];
+        const merges = [];
+        if (parents.length === 0) {
+          activeLanes[lane] = null;
+        } else {
+          activeLanes[lane] = parents[0];
+          for (let i = 1; i < parents.length; i++) {
+            const p = parents[i];
+            let pl = activeLanes.indexOf(p);
+            if (pl === -1) {
+              pl = activeLanes.indexOf(null);
+              if (pl === -1) { pl = activeLanes.length; activeLanes.push(p); }
+              else activeLanes[pl] = p;
+            }
+            merges.push(pl);
+          }
+        }
+        return { c, lane, before, after: [...activeLanes], merges };
+      });
+      const maxLanes = Math.max(1, ...rowData.map((r) => Math.max(r.before.length, r.after.length)));
+      const colW = 14, rowH = 24, cy = rowH / 2;
+      const svgW = Math.min(84, Math.max(24, maxLanes * colW + 8));
+
+      rowData.forEach((rd) => {
+        const row = document.createElement('div');
+        row.className = 'git-row';
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('width', String(svgW));
+        svg.setAttribute('height', String(rowH));
+        svg.setAttribute('class', 'git-row-svg');
+        const mkLine = (x1, y1, x2, y2, col) => {
+          const el = document.createElementNS(svgNS, 'path');
+          el.setAttribute('d', x1 === x2 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${x1},${cy} ${x2},${cy} ${x2},${y2}`);
+          el.setAttribute('stroke', col);
+          el.setAttribute('stroke-width', '1.8');
+          el.setAttribute('fill', 'none');
+          svg.appendChild(el);
+        };
+        rd.before.forEach((h, i) => {
+          if (!h) return;
+          const x = 8 + i * colW;
+          mkLine(x, 0, x, cy, LANE_COLORS[i % LANE_COLORS.length]);
+        });
+        rd.after.forEach((h, i) => {
+          if (!h) return;
+          const x = 8 + i * colW;
+          mkLine(x, cy, x, rowH, LANE_COLORS[i % LANE_COLORS.length]);
+        });
+        rd.merges.forEach((ml) => {
+          const x1 = 8 + rd.lane * colW;
+          const x2 = 8 + ml * colW;
+          mkLine(x1, cy, x2, rowH, LANE_COLORS[ml % LANE_COLORS.length]);
+        });
+        const cx = 8 + rd.lane * colW;
+        const dotCol = LANE_COLORS[rd.lane % LANE_COLORS.length];
+        const circle = document.createElementNS(svgNS, 'circle');
+        circle.setAttribute('cx', String(cx));
+        circle.setAttribute('cy', String(cy));
+        circle.setAttribute('r', rd.c.isHead ? '4.5' : '3.4');
+        circle.setAttribute('fill', rd.c.isHead ? 'var(--code-bg)' : dotCol);
+        circle.setAttribute('stroke', dotCol);
+        circle.setAttribute('stroke-width', rd.c.isHead ? '2' : '1.2');
+        svg.appendChild(circle);
+
+        const msg = document.createElement('span');
+        msg.className = 'git-row-msg';
+        msg.textContent = rd.c.subject;
+        msg.title = `${rd.c.short} · ${rd.c.author || ''}\n${rd.c.subject}`;
+        row.append(svg, msg);
+        if (rd.c.refs && rd.c.refs.length) {
+          const ref = document.createElement('span');
+          ref.className = 'git-row-ref';
+          ref.textContent = rd.c.refs[0].replace(/^HEAD ->\s*/, '').replace(/^tag:\s*/, '');
+          row.appendChild(ref);
+        }
+        const tm = document.createElement('span');
+        tm.className = 'git-row-time';
+        tm.textContent = rd.c.relTime || '';
+        row.appendChild(tm);
+        dom.orGitGraph.appendChild(row);
+      });
+    };
+
+    const renderOrGitGraph = async () => {
+      if (state.bridgeOnline) {
+        try {
+          const r = await fetch(`${BRIDGE_URL}/git/graph`);
+          const g = await r.json();
+          if (g && g.ok && Array.isArray(g.commits)) {
+            dom.orGitBranchPill.textContent = g.branch || 'git';
+            drawGraphRows(g.commits);
+            return;
+          }
+        } catch { /* fall back to checkpoints */ }
+      }
+      const ckpts = AGENT_PORT.listCheckpoints();
+      const rcpts = SURGEON.listReceipts();
+      const nodes = [
+        ...ckpts.map((c, i) => ({
+          hash: c.id, short: String(c.sha256 || '').slice(0, 7),
+          parents: i + 1 < ckpts.length ? [ckpts[i + 1].id] : [],
+          refs: i === 0 ? ['HEAD'] : ['ckpt'],
+          author: 'checkpoint', relTime: c.ts.slice(11, 16),
+          subject: `${c.label} (${c.fileCount}f)`, isHead: i === 0
+        })),
+        ...rcpts.slice(0, 8).map((r, i) => ({
+          hash: r.id || `rcpt_${i}`, short: String(r.sha256 || '').slice(0, 7),
+          parents: i + 1 < Math.min(8, rcpts.length) ? [rcpts[i + 1].id || `rcpt_${i + 1}`] : [],
+          refs: r.exitCode === 0 ? ['ok'] : ['err'],
+          author: r.actor, relTime: r.ts.slice(11, 16),
+          subject: `${r.filename || r.action} (exit=${r.exitCode})`, isHead: false
+        }))
+      ];
+      dom.orGitBranchPill.textContent = 'Checkpoints';
+      drawGraphRows(nodes);
+    };
+
+    dom.orGitRefreshBtn.addEventListener('click', renderOrGitGraph);
+    renderOrGitGraph();
     OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
       setPanelOpen('right', true);
       switchOrTab('code');

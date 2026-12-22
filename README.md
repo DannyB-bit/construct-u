@@ -12,7 +12,7 @@ A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed f
   - **`Code` (Surgical Table):** **81 built-in languages** ranked by speed & robustness (**`#1` Rust → `#2` C++ → `#3` React → `#4` Node.js/JS → `#5` C → `#6` Go → `#7` TypeScript → `#8` Zig → `#9` C# → `#10` Java → `#11` Swift → `#12` Kotlin → … → `#99` Python last**), logo-colored token syntax highlighting, **29 OS targets + 26 browser engines** (`All OS` picker), Undo/Redo snapshot stack, string/comment-aware Formatter (`Fmt`), Find & Replace (`Aa` / `.*`), Project Tree, `Open` local folder & real disk `Save`, `ZIP` export (pure-JS PKZIP), resizable preview/console split, and **Unified Diff Approval Modal**.
   - **`Deps` (Supply Cart):** self-aware import scanner & manifest auditor (`Cargo.toml`, `package.json`, `requirements.txt`, `go.mod`), live missing-count badge, one-click `Auto-Sync Missing`, install command copy, and **Toolchain Doctor**.
   - **`Nurses · RAG & MCP`:** **Nurse Trinity** (real client-side Okapi BM25 + TF-IDF Cosine + Symbol Graph + RRF `k=60` hybrid retrieval + optional Web-Trinity), **Nurse REA (`morluto/rea` v7.1.0)** (client-side binary/artifact forensic triage — magic bytes, SHA-256, Shannon entropy, string/URL/IPC extraction, 31 reverse-engineering domains, MCP config copy, and grounded clean-room prompt builder), **Living Coding Library** (`MDN`/`crates.io`/`npm`/`StackOverflow`/`GitHub`/`HackerNews`), **Nurse Guard** (static pre-op audit for secrets, XSS, `eval()`, `TODO`, brace balance), **Nurse MCP** (HTTP/JSON-RPC server registry + ping + config export), and custom **`+ Nurse`** plugin form.
-  - **`Agents · HITL` (Observation Gallery):** plug-in port for external AI agents, `Require Diff Approval` gate (ON by default), **Checkpoints & Agent Control Port** (`+ Checkpoint`, atomic multi-file `Rollback`, `Copy State JSON`, live pending RSI counter), **Surgical Invariants Gate**, **SHA-256 Execution Receipts**, and real timestamped Session Audit Log (`Export JSON` / `Clear`).
+  - **`Agents · HITL` (Observation Gallery):** plug-in port for external AI agents, `Require Diff Approval` gate (ON by default), **Checkpoints & Agent Control Port**, **Commit & Checkpoint Graph** (colored SVG lane/merge/HEAD graph powered by live `GET /git/graph` or Checkpoints + SHA-256 receipts offline), **Surgical Invariants Gate**, **SHA-256 Execution Receipts**, and real timestamped Session Audit Log.
 
 ## Themes
 Default theme is **`Color`** (**TheAiCollective.art** obsidian `#020102` + cyan/rose/amber/coral + crisp white `#f7f7f7` composer), plus **`White`** (pure `#ffffff` crisp minimal light, `color-scheme: only light`), **`Grey`** (matte charcoal grey `#121212` / `#171717` / `#f3f3f3`), and **`Dark`** (true OLED high-contrast dark powered by a live **WebGPU `WGSL` / WebGL2 `GLSL`** obsidian silk shader with frosted-glass composer, auto-paused off-theme).
@@ -25,7 +25,7 @@ python -m http.server 8765 --bind 127.0.0.1
 # Open http://127.0.0.1:8765/
 
 # 2. Optional: local compiler/runner, crates.io proxy, LSP & terminal bridge (127.0.0.1:8766, 10s timeout)
-# Endpoints: GET /health, GET /state, GET /lsp/status, GET /rea/status, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query, /rea/analyze
+# Endpoints: GET /health, GET /state, GET /lsp/status, GET /rea/status, GET /git/graph, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query, /rea/analyze, /debug/trace
 python server_bridge.py
 
 # 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws) & MCP STDIO server
@@ -76,4 +76,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.9.0` (Private repository).
+- Version: `v1.10.0` (Private repository).
