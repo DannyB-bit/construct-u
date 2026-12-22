@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=47" />
+  <link rel="stylesheet" href="styles.css?v=48" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -23,7 +23,8 @@
       <div class="panel-header">
         <div class="panel-tabs" role="tablist">
           <button class="tab-btn active" data-left-tab="files" role="tab" aria-selected="true">Files</button>
-          <button class="tab-btn" data-left-tab="research" role="tab" aria-selected="false">Web Research</button>
+          <button class="tab-btn" data-left-tab="body" role="tab" aria-selected="false">Body</button>
+          <button class="tab-btn" data-left-tab="research" role="tab" aria-selected="false">Web</button>
           <button class="tab-btn" data-left-tab="history" role="tab" aria-selected="false">History</button>
         </div>
         <button class="icon-btn" id="close-left-btn" title="Collapse left panel" aria-label="Collapse left panel">
@@ -48,6 +49,56 @@
             </div>
           </div>
           <pre id="file-preview-body"></pre>
+        </div>
+      </div>
+
+      <div class="panel-body" id="left-tab-body" role="tabpanel">
+        <div class="or-card body-header-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan" id="body-ai-name">Living Body</span>
+            <button type="button" class="pill-btn small primary" id="body-awaken-btn">Awaken</button>
+          </div>
+          <div class="or-muted small" id="body-status-line">Construct U is the body; FEQ v3.0 is the light.</div>
+          <div class="body-organs-grid" id="body-organs-grid"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Brain · Personal Library</span>
+            <label class="pill-btn small" for="body-library-input" title="Add books or files (.txt, .md, .epub, .pdf, .json, .html)">+ Add Books</label>
+            <input type="file" id="body-library-input" accept=".txt,.md,.json,.csv,.html,.htm,.xhtml,.epub,.pdf" multiple hidden />
+          </div>
+          <div class="or-muted small" id="body-library-status">0 doc(s) · 20-watt Trinity sparse activation.</div>
+          <form class="hist-mem-form" id="body-library-search-form">
+            <input type="text" id="body-library-search-input" class="panel-input" placeholder="Search books & notes..." />
+            <button type="submit" class="text-btn">Search</button>
+          </form>
+          <div class="body-library-list" id="body-library-list"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Heartbeat</span>
+            <span class="or-pill" id="body-hb-pill">Awake</span>
+          </div>
+          <div class="or-muted small" id="body-hb-status">Every 60m · 08:00–22:00 · balanced</div>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small" id="body-hb-pulse-btn">Pulse Now</button>
+            <button type="button" class="text-btn" id="body-hb-edit-btn">Edit HEARTBEAT.md</button>
+          </div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-amber">Immune System</span>
+            <span class="or-pill" id="body-immune-pill">Shield ON</span>
+          </div>
+          <div class="or-muted small" id="body-immune-status">White-hat shield · ZChain integrity · Auto-heal breaker.</div>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small primary" id="body-immune-audit-btn">Audit</button>
+            <button type="button" class="pill-btn small" id="body-immune-heal-btn">Self-Heal</button>
+          </div>
+          <div class="body-immune-log" id="body-immune-log"></div>
         </div>
       </div>
 
@@ -717,12 +768,15 @@
   <script src="frontend-ui.js?v=7"></script>
   <script src="model-hub.js?v=8"></script>
   <script src="image-store.js?v=1"></script>
-  <script src="chat-memory.js?v=2"></script>
+  <script src="trinity-memory.js?v=1"></script>
+  <script src="immune-system.js?v=1"></script>
+  <script src="body-organs.js?v=1"></script>
+  <script src="chat-memory.js?v=3"></script>
   <script src="rsi-engine.js?v=1"></script>
-  <script src="ide-module.js?v=1"></script>
-  <script src="chat-module.js?v=7"></script>
+  <script src="ide-module.js?v=2"></script>
+  <script src="chat-module.js?v=8"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>
