@@ -2725,3 +2725,22 @@ html[data-theme="dark"] .hist-mem-cat, html[data-theme="color"] .hist-mem-cat, h
   font-family: 'JetBrains Mono', monospace; font-size: 0.74rem; line-height: 1.45;
   max-height: 240px; overflow-y: auto;
 }
+.cu-tool-host { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.cu-tool-card {
+  border-radius: 10px; border: 1px solid var(--border);
+  background: var(--code-bg); padding: 5px 9px; font-size: 0.74rem;
+}
+.cu-tool-card.err { border-color: rgba(244, 63, 94, 0.55); }
+.cu-tool-card > summary { cursor: pointer; font-weight: 600; color: var(--text); user-select: none; }
+.cu-tool-body {
+  margin: 6px 0 0; white-space: pre-wrap; color: var(--muted);
+  font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; line-height: 1.4;
+  max-height: 180px; overflow-y: auto;
+}
+.cu-tool-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 999px;
+  border: 1px solid rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.12);
+  font-size: 0.7rem; font-weight: 600; color: var(--text);
+}
+.cu-followup-reply { margin-top: 6px; }

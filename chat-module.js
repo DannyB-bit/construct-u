@@ -262,6 +262,32 @@
       }
     }
 
+    function renderToolTags(target, text) {
+      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill)"(?:\s+[^>]*)?>([\s\S]*?)(?:<\/tool>|$)/gi;
+      let cursor = 0;
+      let m;
+      while ((m = toolRe.exec(text)) !== null) {
+        if (m.index > cursor) renderFencedBlocks(target, text.slice(cursor, m.index));
+        const kind = m[1].toLowerCase();
+        const tagHead = m[0].slice(0, m[0].indexOf('>') + 1);
+        const langM = tagHead.match(/\blang="([^"]+)"/i);
+        const skillM = tagHead.match(/\bskill="([^"]+)"/i);
+        const lang = langM ? langM[1] : '';
+        const skillName = skillM ? skillM[1] : '';
+        const closed = m[0].toLowerCase().endsWith('</tool>');
+        const pill = document.createElement('span');
+        pill.className = 'cu-tool-pill';
+        const label = kind === 'web_search' ? 'Web Search'
+          : kind === 'run_code' ? `Run ${lang || 'code'}`
+          : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
+          : 'Save Memory';
+        pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
+        target.appendChild(pill);
+        cursor = toolRe.lastIndex;
+      }
+      if (cursor < text.length) renderFencedBlocks(target, text.slice(cursor));
+    }
+
     function renderRichText(target, text) {
       target.innerHTML = '';
       const src = String(text || '');
@@ -270,7 +296,7 @@
       let tm;
       while ((tm = thinkRe.exec(src)) !== null) {
         if (tm.index > cursor) {
-          renderFencedBlocks(target, src.slice(cursor, tm.index));
+          renderToolTags(target, src.slice(cursor, tm.index));
         }
         const isClosed = tm[0].endsWith('</think>');
         const details = document.createElement('details');
@@ -286,14 +312,116 @@
         cursor = thinkRe.lastIndex;
       }
       if (cursor < src.length) {
-        renderFencedBlocks(target, src.slice(cursor));
+        renderToolTags(target, src.slice(cursor));
       }
+    }
+
+    function parseToolCalls(text) {
+      const calls = [];
+      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill)"([^>]*)>([\s\S]*?)<\/tool>/gi;
+      let m;
+      while ((m = re.exec(String(text || ''))) !== null) {
+        const name = m[1].toLowerCase();
+        const attrs = m[2] || '';
+        const langM = attrs.match(/\blang="([^"]+)"/i);
+        const skillM = attrs.match(/\bskill="([^"]+)"/i);
+        const descM = attrs.match(/\bdesc="([^"]+)"/i);
+        const lang = (langM ? langM[1] : 'rust').toLowerCase().trim();
+        const skill = skillM ? skillM[1].trim() : '';
+        const desc = descM ? descM[1].trim() : '';
+        const payload = m[3].trim();
+        if (payload) calls.push({ name, lang, skill, desc, payload });
+      }
+      return calls;
+    }
+
+    function stripToolTags(text) {
+      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill)"[^>]*>[\s\S]*?<\/tool>/gi, '').trim();
+    }
+
+    function appendToolCard(parent, title, bodyText, isError) {
+      const details = document.createElement('details');
+      details.className = `cu-tool-card${isError ? ' err' : ''}`;
+      const summary = document.createElement('summary');
+      summary.textContent = title;
+      const body = document.createElement('pre');
+      body.className = 'cu-tool-body';
+      body.textContent = bodyText;
+      details.append(summary, body);
+      parent.appendChild(details);
+    }
+
+    async function executeAutonomousTool(call) {
+      if (call.name === 'remember') {
+        if (global.ConstructUChatMemory) {
+          global.ConstructUChatMemory.addMemory(call.payload, 'agent');
+          renderHistoryPanel();
+        }
+        return { title: `Saved to Memory: ${call.payload.slice(0, 48)}`, text: `Saved persistently: "${call.payload}"`, error: false, needsFollowup: false };
+      }
+      if (call.name === 'learn_skill') {
+        if (global.ConstructURsiEngine && typeof global.ConstructURsiEngine.learnSkill === 'function') {
+          const sk = global.ConstructURsiEngine.learnSkill({
+            name: call.skill || call.payload.split('\n')[0],
+            description: call.desc || '',
+            instructions: call.payload,
+            source: 'rsi-agent',
+          });
+          renderHistoryPanel();
+          return {
+            title: `Learned Skill: ${sk.name}`,
+            text: `${sk.description}\n\n${sk.instructions}`,
+            error: false,
+            needsFollowup: false
+          };
+        }
+        return { title: 'RSI engine unavailable', text: 'rsi-engine.js not loaded.', error: true, needsFollowup: false };
+      }
+      if (call.name === 'web_search') {
+        try {
+          if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
+            const res = await global.ConstructUKnowledge.search(call.payload, 'web');
+            const hits = (res && res.results ? res.results : []).slice(0, 5);
+            if (!hits.length) {
+              return { title: `Web Search: "${call.payload}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
+            }
+            const formatted = hits.map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.snippet || ''}`).join('\n\n');
+            return { title: `Web Search: "${call.payload}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
+          }
+        } catch (err) {
+          return { title: `Web Search failed: "${call.payload}"`, text: String(err.message || err), error: true, needsFollowup: true };
+        }
+        return { title: 'Web Search unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'run_code') {
+        const extMap = { rust: 'rs', rs: 'rs', cpp: 'cpp', 'c++': 'cpp', c: 'c', js: 'js', javascript: 'js', ts: 'ts', py: 'py', python: 'py', go: 'go', swift: 'swift', java: 'java' };
+        const normLang = call.lang === 'javascript' ? 'js' : call.lang === 'python' ? 'py' : call.lang === 'rs' ? 'rust' : call.lang;
+        const fname = `agent_run.${extMap[call.lang] || 'txt'}`;
+        try {
+          const res = await fetch('http://127.0.0.1:8766/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lang: normLang, filename: fname, code: call.payload })
+          });
+          const out = await res.json();
+          const combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
+          return {
+            title: `Ran ${call.lang} · exit ${out.exitCode ?? '?'} · ${out.durationMs ?? 0}ms`,
+            text: combined.slice(0, 4000),
+            error: !out.ok,
+            needsFollowup: true
+          };
+        } catch (err) {
+          return { title: `Run ${call.lang} failed (bridge offline)`, text: `Start server_bridge.py to run code locally (${err.message}).`, error: true, needsFollowup: true };
+        }
+      }
+      return { title: `Unknown tool: ${call.name}`, text: '', error: true, needsFollowup: false };
     }
 
     /* LIVE TALK STREAMING (SpeechRecognition + SpeechSynthesis) */
     function speakText(text) {
       if (!state.ttsEnabled || !('speechSynthesis' in global)) return;
-      const clean = text
+      const clean = stripToolTags(text)
         .replace(/<think>[\s\S]*?<\/think>/g, ' ')
         .replace(/```[\s\S]*?```/g, ' code block shown in chat ')
         .trim();
@@ -468,8 +596,13 @@
       dom.chatInput.value = '';
       autoResizeInput();
 
-      if (state.webOnSend) {
-        const webHits = await runWebResearch(text);
+      const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s|current news|weather|stock price|price of|who won|release notes|2026)\b/i.test(text);
+      if (state.webOnSend || autoWebIntent) {
+        const webHits = state.webOnSend
+          ? await runWebResearch(text)
+          : ((global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function')
+              ? ((await global.ConstructUKnowledge.search(text, 'web')).results || [])
+              : []);
         if (webHits.length) {
           const summary = webHits.slice(0, 4).map((r) => `- ${r.title} (${r.url}): ${r.snippet}`).join('\n');
           state.contextItems.push({ kind: 'web', label: `Web: ${text.slice(0, 24)}`, content: summary });
@@ -537,11 +670,22 @@
         ].filter(Boolean).join('\n');
       }
       const memBlock = global.ConstructUChatMemory ? global.ConstructUChatMemory.buildMemoryPrompt(text, chatId) : '';
+      const skillBlock = global.ConstructURsiEngine ? global.ConstructURsiEngine.buildSkillPrompt(text) : '';
+      const promptToSend = /^\/learn(?:\s|$)/i.test(text) && global.ConstructURsiEngine
+        ? global.ConstructURsiEngine.buildLearnPrompt(text.replace(/^\/learn\s*/i, ''))
+        : text;
+      const finalUserText = promptToSend + contextBlock;
+      const finalUserContent = (imageItems.length && state.settings.provider === 'openai')
+        ? [
+            { type: 'text', text: finalUserText },
+            ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
+          ]
+        : finalUserText;
       const priorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
       const apiMessages = [
-        { role: 'system', content: `You are Construct U by TheAiCollective.art — a concise Rust-first AI chat and coding assistant (local FEQ v3.0 + cloud AI). Prefer Rust, C++, TypeScript/React, C, Go, C#, Java, SQL, Swift, Kotlin; avoid Python unless asked. Target: ${target.name}. Use fenced markdown for code.${liveIdeBlock}${memBlock}${ragContext}` },
+        { role: 'system', content: `You are Construct U by TheAiCollective.art — a Rust-first AI studio that grows with the user via built-in RSI skills, persistent cross-session memory, live 10-source web search, real local code execution, and 27L vision. Prefer Rust, C++, TypeScript/React, C, Go, C#, Java, SQL, Swift, Kotlin; avoid Python unless asked. Target: ${target.name}. Use fenced markdown for code. Tools (emit tag on its own line): <tool name="web_search">query</tool> | <tool name="run_code" lang="rust|cpp|c|js|python|go|swift|java">code</tool> | <tool name="remember">fact</tool> | <tool name="learn_skill" skill="slug" desc="<=60 chars.">steps</tool>.${liveIdeBlock}${memBlock}${skillBlock}${ragContext}` },
         ...priorMsgs,
-        { role: 'user', content: userMessageContent }
+        { role: 'user', content: finalUserContent }
       ];
       const userEntry = { role: 'user', content: text };
       if (savedImageRefs.length) userEntry.images = savedImageRefs;
@@ -556,21 +700,66 @@
       state.abortController = new AbortController();
       setStreaming(true);
 
-      const onToken = (tok) => {
-        fullReply += tok;
-        renderRichText(aiBubble, fullReply);
-        dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+      const streamOnce = async (msgs, targetBubble) => {
+        let roundText = '';
+        const onToken = (tok) => {
+          roundText += tok;
+          renderRichText(targetBubble, roundText);
+          dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+        };
+        if (state.settings.provider === 'ollama') {
+          await streamOllama(msgs, onToken, state.abortController.signal);
+        } else if (state.settings.provider === 'openai') {
+          await streamOpenAi(msgs, onToken, state.abortController.signal);
+        } else {
+          await streamWebLLM(msgs, onToken);
+        }
+        return roundText;
       };
 
       try {
-        if (state.settings.provider === 'ollama') {
-          await streamOllama(apiMessages, onToken, state.abortController.signal);
-        } else if (state.settings.provider === 'openai') {
-          await streamOpenAi(apiMessages, onToken, state.abortController.signal);
-        } else {
-          await streamWebLLM(apiMessages, onToken);
+        const workingMsgs = apiMessages.slice();
+        let activeBubble = aiBubble;
+        const toolCardsHost = document.createElement('div');
+        toolCardsHost.className = 'cu-tool-host';
+        const turnToolOutcomes = [];
+        let finalReply = '';
+        for (let round = 0; round < 3; round++) {
+          const roundText = await streamOnce(workingMsgs, activeBubble);
+          fullReply = roundText;
+          const calls = parseToolCalls(roundText);
+          if (!calls.length) {
+            finalReply = roundText;
+            break;
+          }
+          const results = [];
+          let needsFollowup = false;
+          for (const call of calls) {
+            const tr = await executeAutonomousTool(call);
+            turnToolOutcomes.push({ name: call.name, lang: call.lang, error: tr.error });
+            appendToolCard(toolCardsHost, tr.title, tr.text, tr.error);
+            if (tr.needsFollowup) needsFollowup = true;
+            results.push(`[TOOL RESULT: ${call.name}]\n${tr.text}`);
+          }
+          const cleaned = stripToolTags(roundText);
+          renderRichText(activeBubble, cleaned);
+          activeBubble.appendChild(toolCardsHost);
+          if (!needsFollowup || round === 2) {
+            finalReply = cleaned || results.join('\n');
+            break;
+          }
+          workingMsgs.push({ role: 'assistant', content: roundText });
+          workingMsgs.push({ role: 'user', content: results.join('\n\n') + '\n\nNow answer the user using these verified tool results.' });
+          activeBubble = document.createElement('div');
+          activeBubble.className = 'cu-followup-reply';
+          activeBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink !== false ? 'Thinking…' : 'Working…'}</span>`;
+          aiBubble.appendChild(activeBubble);
         }
+        fullReply = finalReply;
         state.messages.push({ role: 'assistant', content: fullReply });
+        if (global.ConstructURsiEngine && typeof global.ConstructURsiEngine.distillTurn === 'function') {
+          global.ConstructURsiEngine.distillTurn(text, fullReply, turnToolOutcomes);
+        }
         if (global.ConstructUChatMemory) {
           global.ConstructUChatMemory.saveOrUpdateChat(chatId, state.messages, true);
           renderHistoryPanel();
@@ -659,9 +848,13 @@
       const q = ((getEl('hist-search') || {}).value || '').trim().toLowerCase();
       const chats = cm.listChats().filter((c) => !q || c.title.toLowerCase().includes(q) || (c.topTopics || []).some((t) => t.includes(q)));
       const mems = cm.listMemories();
+      const rsiSkillsCount = (global.ConstructURsiEngine && typeof global.ConstructURsiEngine.stats === 'function')
+        ? global.ConstructURsiEngine.stats().skills
+        : 0;
       const updateStatus = (mediaSuffix) => {
         if (memSt) {
-          memSt.textContent = `${cm.listChats().length} saved chat(s) · ${mems.length} memory note(s)${mediaSuffix || ''} · ${cm.isMemoryEnabled() ? 'Auto-active' : 'Paused'}`;
+          const skSuffix = rsiSkillsCount > 0 ? ` · ${rsiSkillsCount} skill(s)` : '';
+          memSt.textContent = `${cm.listChats().length} saved chat(s) · ${mems.length} memory note(s)${skSuffix}${mediaSuffix || ''} · ${cm.isMemoryEnabled() ? 'Auto-active' : 'Paused'}`;
         }
       };
       updateStatus('');
@@ -828,8 +1021,11 @@
         });
         const hc = getEl('hist-clear-all-btn');
         if (hc) hc.addEventListener('click', () => {
-          if (global.confirm('Delete ALL saved chat history, images, and learned memories?')) {
+          if (global.confirm('Delete ALL saved chat history, images, learned skills, and memories?')) {
             cm.clearAll();
+            if (global.ConstructURsiEngine && typeof global.ConstructURsiEngine.clearAll === 'function') {
+              global.ConstructURsiEngine.clearAll();
+            }
             resetChatCanvas();
             renderHistoryPanel();
           }
