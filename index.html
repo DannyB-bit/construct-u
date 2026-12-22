@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=33" />
+  <link rel="stylesheet" href="styles.css?v=34" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -269,9 +269,16 @@
         <iframe id="ide-preview-frame" sandbox="allow-scripts" title="Code preview"></iframe>
         <pre class="ide-console-out hidden" id="ide-console-out"></pre>
         <form class="ide-term-form hidden" id="ide-term-form">
-          <span class="ide-term-prompt">&gt;</span>
-          <input type="text" id="ide-term-input" class="panel-input" placeholder="Run command via server_bridge.py (127.0.0.1:8766/exec)..." autocomplete="off" />
+          <select id="ide-term-shell" class="ide-term-shell" aria-label="Terminal shell">
+            <option value="powershell">PowerShell</option>
+            <option value="cmd">CMD</option>
+            <option value="git-bash">Git Bash</option>
+            <option value="wsl">WSL</option>
+          </select>
+          <span class="ide-term-prompt" id="ide-term-prompt">PS&gt;</span>
+          <input type="text" id="ide-term-input" class="panel-input" placeholder="Command... (↑/↓ history)" autocomplete="off" />
           <button type="submit" class="pill-btn small primary">Run</button>
+          <button type="button" class="text-btn" id="ide-term-clear-btn" title="Clear terminal">Clr</button>
         </form>
       </div>
       </div>
@@ -669,6 +676,6 @@
   <script src="rea-engine.js?v=2"></script>
   <script src="gpu-backdrop.js?v=2"></script>
   <script src="debugger.js?v=1"></script>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

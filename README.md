@@ -25,7 +25,7 @@ python -m http.server 8765 --bind 127.0.0.1
 # Open http://127.0.0.1:8765/
 
 # 2. Optional: local compiler/runner, crates.io proxy, LSP & terminal bridge (127.0.0.1:8766, 10s timeout)
-# Endpoints: GET /health, GET /state, GET /lsp/status, GET /rea/status, GET /git/graph, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query, /rea/analyze, /debug/trace
+# Endpoints: GET /health, GET /state, GET /shells, GET /lsp/status, GET /rea/status, GET /git/graph, GET /proxy/crates, POST /run, /verify, /diagnostics, /exec, /lsp/query, /rea/analyze, /debug/trace
 python server_bridge.py
 
 # 3. Optional: zero-dependency WebSocket relay (ws://127.0.0.1:8767/ws) & MCP STDIO server
@@ -76,4 +76,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.11.0` (Private repository — 20 MCP tools, live LLM IDE/Debugger/Git/REA auto-context).
+- Version: `v1.12.0` (Private repository — 20 MCP tools, live LLM auto-context, multi-shell terminal: PowerShell/CMD/Git Bash/WSL/Bash/Zsh).

@@ -22,7 +22,7 @@ from urllib.error import HTTPError, URLError
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.10.0"
+VERSION = "1.12.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -287,29 +287,107 @@ def proxy_crates(query: str, per_page: int = 5) -> dict:
         return {"ok": False, "error": str(exc), "crates": []}
 
 
-def run_shell_exec(command: str, cwd: Path | None = None) -> dict:
+def _find_git_bash() -> str | None:
+    if os.name != "nt":
+        return None
+    for cand in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files (x86)\Git\bin\bash.exe"):
+        if Path(cand).is_file():
+            return cand
+    return None
+
+
+def detect_shells() -> dict:
+    candidates = [
+        ("powershell", "PowerShell", shutil.which("powershell")),
+        ("pwsh", "PowerShell 7", shutil.which("pwsh")),
+        ("cmd", "CMD", shutil.which("cmd") if os.name == "nt" else None),
+        ("git-bash", "Git Bash", _find_git_bash()),
+        ("wsl", "WSL / Linux", shutil.which("wsl") if os.name == "nt" else None),
+        ("bash", "Bash", shutil.which("bash") if os.name != "nt" else None),
+        ("zsh", "Zsh", shutil.which("zsh")),
+        ("sh", "sh", shutil.which("sh")),
+    ]
+    shells = [
+        {"id": sid, "label": lbl, "path": path, "installed": path is not None}
+        for sid, lbl, path in candidates
+        if path is not None or sid in ("powershell", "pwsh", "cmd", "git-bash", "wsl", "bash")
+    ]
+    default_id = next((s["id"] for s in shells if s["installed"] and s["id"] in ("powershell", "pwsh", "bash", "zsh", "sh", "cmd")), "cmd")
+    return {"ok": True, "os": os.name, "defaultShell": default_id, "shells": shells}
+
+
+def run_shell_exec(command: str, cwd: Path | str | None = None, shell_id: str = "auto") -> dict:
     cmd = str(command or "").strip()
     if not cmd:
         return {"ok": False, "exitCode": 2, "stdout": "", "stderr": "Empty command.", "durationMs": 0}
-    target_cwd = (cwd or Path.cwd()).resolve()
+    target_cwd = Path(str(cwd or Path.cwd())).expanduser()
+    if not target_cwd.is_dir():
+        target_cwd = Path.cwd()
+    target_cwd = target_cwd.resolve()
+
+    sh_info = detect_shells()
+    sid = str(shell_id or "auto").strip().lower()
+    if sid == "auto":
+        sid = sh_info["defaultShell"]
+    chosen = next((s for s in sh_info["shells"] if s["id"] == sid and s["installed"]), None)
+    if not chosen:
+        return {"ok": False, "exitCode": 127, "stdout": "", "stderr": f"Shell '{sid}' not installed on this host.", "durationMs": 0, "shell": sid, "cwd": str(target_cwd)}
+
+    marker = "__CU_PWD_MARKER__:"
+    rc_marker = "__CU_RC__:"
+    exe = chosen["path"]
+    if sid == "cmd":
+        wrapped = f'{cmd} & (echo {rc_marker}!ERRORLEVEL!& echo {marker}!CD!)'
+        argv = [exe, "/d", "/v:on", "/c", wrapped]
+    elif sid in ("powershell", "pwsh"):
+        wrapped = f'{cmd}; $__cu_ok=$?; $__cu_rc=if ($__cu_ok) {{ 0 }} elseif ($LASTEXITCODE) {{ $LASTEXITCODE }} else {{ 1 }}; Write-Output ("{rc_marker}" + $__cu_rc); Write-Output ("{marker}" + (Get-Location).Path); exit $__cu_rc'
+        argv = [exe, "-NoProfile", "-NonInteractive", "-Command", wrapped]
+    elif sid == "wsl":
+        wrapped = f'{cmd}; __cu_rc=$?; printf "\\n{rc_marker}%d\\n{marker}%s\\n" "$__cu_rc" "$(pwd)"; exit "$__cu_rc"'
+        argv = [exe, "--cd", str(target_cwd), "sh", "-lc", wrapped]
+    elif sid == "git-bash":
+        wrapped = f'{cmd}; __cu_rc=$?; printf "\\n{rc_marker}%d\\n{marker}%s\\n" "$__cu_rc" "$(pwd -W 2>/dev/null || pwd)"; exit "$__cu_rc"'
+        argv = [exe, "-lc", wrapped]
+    else:
+        # bash, zsh, sh
+        wrapped = f'{cmd}; __cu_rc=$?; printf "\\n{rc_marker}%d\\n{marker}%s\\n" "$__cu_rc" "$(pwd)"; exit "$__cu_rc"'
+        argv = [exe, "-lc", wrapped]
+
     start = time.perf_counter()
     try:
         proc = subprocess.run(
-            cmd, shell=True, cwd=str(target_cwd), capture_output=True, text=True,
+            argv, cwd=str(target_cwd), capture_output=True, text=True,
             timeout=TIMEOUT_SEC, encoding="utf-8", errors="replace",
         )
+        out_lines = []
+        next_cwd = str(target_cwd)
+        exit_code = proc.returncode
+        for line in proc.stdout.splitlines():
+            if line.startswith(marker):
+                cand = line[len(marker):].strip()
+                if cand and (sid == "wsl" or Path(cand).is_dir()):
+                    next_cwd = cand
+            elif line.startswith(rc_marker):
+                raw_rc = line[len(rc_marker):].strip()
+                if raw_rc.lstrip("-").isdigit():
+                    exit_code = int(raw_rc)
+            else:
+                out_lines.append(line)
+        stdout = "\n".join(out_lines)[:16000]
+        stderr = proc.stderr[:16000]
         return {
-            "ok": proc.returncode == 0, "command": cmd, "cwd": str(target_cwd),
-            "exitCode": proc.returncode, "stdout": proc.stdout[:16000], "stderr": proc.stderr[:16000],
+            "ok": exit_code == 0, "shell": sid, "shellLabel": chosen["label"],
+            "command": cmd, "cwd": next_cwd,
+            "exitCode": exit_code, "stdout": stdout, "stderr": stderr,
             "durationMs": round((time.perf_counter() - start) * 1000),
-            "sha256": _sha256(cmd), "stdoutSha256": _sha256(proc.stdout + proc.stderr),
+            "sha256": _sha256(f"{sid}:{cmd}"), "stdoutSha256": _sha256(stdout + stderr),
         }
     except subprocess.TimeoutExpired:
         err = f"Command timed out after {TIMEOUT_SEC}s."
         return {
-            "ok": False, "command": cmd, "cwd": str(target_cwd), "exitCode": 124,
+            "ok": False, "shell": sid, "command": cmd, "cwd": str(target_cwd), "exitCode": 124,
             "stdout": "", "stderr": err, "durationMs": TIMEOUT_SEC * 1000,
-            "sha256": _sha256(cmd), "stdoutSha256": _sha256(err),
+            "sha256": _sha256(f"{sid}:{cmd}"), "stdoutSha256": _sha256(err),
         }
 
 
@@ -636,6 +714,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path == "/git/graph":
             self._send(200, get_git_graph())
             return
+        if parsed.path == "/shells":
+            self._send(200, detect_shells())
+            return
         if parsed.path == "/proxy/crates":
             qs = parse_qs(parsed.query)
             q = qs.get("q", [""])[0]
@@ -664,7 +745,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(200, analyze_local_artifact(str(data.get("path", ""))))
             return
         if self.path == "/exec":
-            self._send(200, run_shell_exec(str(data.get("command", ""))))
+            self._send(200, run_shell_exec(
+                str(data.get("command", "")),
+                data.get("cwd"),
+                str(data.get("shell", "auto")),
+            ))
             return
         lang = str(data.get("lang", "")).strip().lower()
         if self.path == "/diagnostics":
@@ -732,6 +817,13 @@ def _self_test() -> int:
     gg = get_git_graph(Path(__file__).resolve().parent, 8)
     assert gg["ok"] and len(gg["commits"]) >= 1 and gg["commits"][0]["hash"], gg
     print(f"GIT_GRAPH_TEST: PASS -> branch={gg['branch']}, commits={len(gg['commits'])}")
+    shs = detect_shells()
+    inst = [s["id"] for s in shs["shells"] if s["installed"]]
+    assert shs["ok"] and len(inst) >= 1, shs
+    if "powershell" in inst:
+        ps = run_shell_exec("Write-Output 'ps-ok'", shell_id="powershell")
+        assert ps["ok"] and "ps-ok" in ps["stdout"], ps
+    print(f"MULTI_SHELL_TEST: PASS -> installed={inst}, default={shs['defaultShell']}")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 

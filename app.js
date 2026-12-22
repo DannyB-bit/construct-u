@@ -317,7 +317,10 @@
     ideFoldBtn: $('ide-fold-btn'),
     ideTermBtn: $('ide-term-btn'),
     ideTermForm: $('ide-term-form'),
+    ideTermShell: $('ide-term-shell'),
+    ideTermPrompt: $('ide-term-prompt'),
     ideTermInput: $('ide-term-input'),
+    ideTermClearBtn: $('ide-term-clear-btn'),
     orLspRefreshBtn: $('or-lsp-refresh-btn'),
     orLspList: $('or-lsp-list'),
     orReaStatusPill: $('or-rea-status-pill'),
@@ -2989,10 +2992,62 @@
       syncHighlight();
     });
 
-    dom.ideTermBtn.addEventListener('click', () => {
+    const termState = { cwd: null, history: [], histIdx: -1, log: [], loadedShells: false };
+    const SHELL_PROMPTS = { powershell: 'PS>', pwsh: 'PWSH>', cmd: 'CMD>', 'git-bash': 'BASH>', wsl: 'WSL$', bash: '$', zsh: '%', sh: '$' };
+    const syncTermPrompt = () => {
+      const sid = dom.ideTermShell.value;
+      dom.ideTermPrompt.textContent = SHELL_PROMPTS[sid] || '>';
+    };
+    const loadBridgeShells = async () => {
+      if (!state.bridgeOnline) return;
+      try {
+        const r = await fetch(`${BRIDGE_URL}/shells`);
+        const d = await r.json();
+        if (!d || !d.ok || !Array.isArray(d.shells)) return;
+        const prev = dom.ideTermShell.value;
+        dom.ideTermShell.innerHTML = '';
+        d.shells.forEach((sh) => {
+          const opt = document.createElement('option');
+          opt.value = sh.id;
+          opt.textContent = sh.installed ? sh.label : `${sh.label} (missing)`;
+          opt.disabled = !sh.installed;
+          dom.ideTermShell.appendChild(opt);
+        });
+        const match = d.shells.find((s) => s.id === prev && s.installed);
+        dom.ideTermShell.value = match ? match.id : d.defaultShell;
+        termState.loadedShells = true;
+        syncTermPrompt();
+      } catch { /* keep defaults */ }
+    };
+    dom.ideTermShell.addEventListener('change', syncTermPrompt);
+    dom.ideTermClearBtn.addEventListener('click', () => {
+      termState.log = [];
+      showConsole(`Terminal · ${dom.ideTermShell.value} ${termState.cwd ? `(${termState.cwd})` : ''}`, 'Cleared.');
+    });
+    dom.ideTermInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' && termState.history.length) {
+        e.preventDefault();
+        termState.histIdx = termState.histIdx < 0 ? termState.history.length - 1 : Math.max(0, termState.histIdx - 1);
+        dom.ideTermInput.value = termState.history[termState.histIdx];
+      } else if (e.key === 'ArrowDown' && termState.history.length) {
+        e.preventDefault();
+        if (termState.histIdx >= termState.history.length - 1) {
+          termState.histIdx = -1;
+          dom.ideTermInput.value = '';
+        } else if (termState.histIdx >= 0) {
+          termState.histIdx++;
+          dom.ideTermInput.value = termState.history[termState.histIdx];
+        }
+      }
+    });
+
+    dom.ideTermBtn.addEventListener('click', async () => {
       const isHidden = dom.ideTermForm.classList.toggle('hidden');
       if (!isHidden) {
-        showConsole('Terminal · Local Bridge (127.0.0.1:8766/exec)', state.bridgeOnline ? 'Ready. Type a command below and press Enter.' : 'Bridge offline. Start: python server_bridge.py');
+        if (state.bridgeOnline && !termState.loadedShells) await loadBridgeShells();
+        syncTermPrompt();
+        const body = termState.log.length ? termState.log.join('\n\n') : (state.bridgeOnline ? 'Ready. Choose shell (PowerShell / CMD / Git Bash / WSL) and type a command.' : 'Bridge offline. Start: python server_bridge.py');
+        showConsole(`Terminal · ${dom.ideTermShell.value} ${termState.cwd ? `(${termState.cwd})` : ''}`, body);
         dom.ideTermInput.focus();
       }
     });
@@ -3005,17 +3060,27 @@
         showConsole('Terminal Offline', 'Start local bridge first: python server_bridge.py');
         return;
       }
+      termState.history.push(cmd);
+      if (termState.history.length > 60) termState.history.shift();
+      termState.histIdx = -1;
       dom.ideTermInput.value = '';
-      showConsole(`$ ${cmd}`, 'Running...');
+      const sid = dom.ideTermShell.value;
+      const pfx = SHELL_PROMPTS[sid] || '$';
+      showConsole(`Terminal · ${sid} · Running...`, [...termState.log, `${pfx} ${cmd}\nRunning...`].join('\n\n'));
       try {
         const res = await fetch(`${BRIDGE_URL}/exec`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ command: cmd })
+          body: JSON.stringify({ command: cmd, shell: sid, cwd: termState.cwd })
         });
         const out = await res.json();
+        if (out.cwd) termState.cwd = out.cwd;
         const combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
-        showConsole(`$ ${cmd} · exit ${out.exitCode} · ${out.durationMs}ms · sha:${String(out.sha256 || '').slice(0, 8)}`, combined);
-        OR.log.add('terminal', out.ok ? 'exec-ok' : 'exec-fail', `${cmd} (exit=${out.exitCode})`);
+        const entry = `${pfx} ${cmd}  [exit ${out.exitCode} · ${out.durationMs}ms · sha:${String(out.sha256 || '').slice(0, 8)}]\n${combined}`;
+        termState.log.push(entry);
+        if (termState.log.length > 24) termState.log.shift();
+        showConsole(`Terminal · ${out.shellLabel || sid} · ${termState.cwd || ''}`, termState.log.join('\n\n'));
+        dom.ideConsoleOut.scrollTop = dom.ideConsoleOut.scrollHeight;
+        OR.log.add('terminal', out.ok ? 'exec-ok' : 'exec-fail', `[${sid}] ${cmd} (exit=${out.exitCode})`);
       } catch (err) {
         showConsole('Terminal Error', err.message);
       }

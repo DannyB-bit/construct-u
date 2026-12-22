@@ -1808,8 +1808,21 @@ html[data-theme="white"] .or-rag-meta a { color: #0284c7; }
 }
 .ide-term-form .panel-input {
   flex: 1;
+  min-width: 90px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.74rem;
+}
+.ide-term-shell {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.69rem;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text);
+  outline: none;
+  flex-shrink: 0;
+  max-width: 112px;
 }
 .ide-term-prompt {
   font-family: 'JetBrains Mono', monospace;
