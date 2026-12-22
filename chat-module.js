@@ -833,6 +833,16 @@
         renderRichText(ab, `**${tr.title}**\n\`\`\`\n${tr.text.slice(0, 2000)}\n\`\`\``);
         return;
       }
+      if (bo && !bo.isAwakened() && !bo.isAwakeningActive() && state.messages.length === 0 && /^(hi|hey|hello|yo|gm|sup)\b/i.test(text)) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, pendingImages);
+        dom.chatInput.value = ''; autoResizeInput();
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, bo.startAwakening());
+        appendAwakenActions(ab);
+        hook('renderBodyPanel');
+        return;
+      }
+
       if (bo && bo.isAwakeningActive()) {
         const ub = createMessageRow('user'); renderUserBubble(ub, text, pendingImages);
         dom.chatInput.value = ''; autoResizeInput();
@@ -951,7 +961,11 @@
       const promptToSend = /^\/learn(?:\s|$)/i.test(text) && global.ConstructURsiEngine
         ? global.ConstructURsiEngine.buildLearnPrompt(text.replace(/^\/learn\s*/i, ''))
         : text;
-      const finalUserText = promptToSend + contextBlock;
+      const sparseBodyContext = (global.ConstructUBodyOrgans && typeof global.ConstructUBodyOrgans.buildSparseContextBlock === 'function')
+        ? global.ConstructUBodyOrgans.buildSparseContextBlock(text)
+        : '';
+      const dynamicPerTurnContext = `${liveIdeBlock}${memBlock}${skillBlock}${ragContext}${sparseBodyContext}`;
+      const finalUserText = (dynamicPerTurnContext ? `${dynamicPerTurnContext.trim()}\n\n` : '') + promptToSend + contextBlock;
       const finalUserContent = (imageItems.length && state.settings.provider === 'openai')
         ? [
             { type: 'text', text: finalUserText },
@@ -965,8 +979,9 @@
       const livingSystem = (global.ConstructUBodyOrgans && typeof global.ConstructUBodyOrgans.buildLivingSystemPrompt === 'function')
         ? global.ConstructUBodyOrgans.buildLivingSystemPrompt(text, { targetName: target.name })
         : `You are Construct U by TheAiCollective.art — a Rust-first AI studio. Target: ${target.name}.`;
+      // Keep system message 100% static so FEQ's KV + DeltaNet prefix cache hits on EVERY Turn 2+!
       const apiMessages = [
-        { role: 'system', content: `${livingSystem}${liveIdeBlock}${memBlock}${skillBlock}${ragContext}` },
+        { role: 'system', content: livingSystem },
         ...priorMsgs,
         { role: 'user', content: finalUserContent }
       ];
@@ -1082,6 +1097,29 @@
       }
     }
 
+    function showAwakeningBannerIfNeeded() {
+      const bo = global.ConstructUBodyOrgans;
+      if (!bo || typeof bo.shouldAutoAwaken !== 'function' || !bo.shouldAutoAwaken()) return false;
+      const ab = createMessageRow('assistant');
+      renderRichText(ab, bo.startAwakening());
+      const row = document.createElement('div');
+      row.className = 'cu-awaken-actions';
+      const skipBtn = document.createElement('button');
+      skipBtn.type = 'button';
+      skipBtn.className = 'pill-btn small';
+      skipBtn.textContent = 'Skip & chat normally';
+      skipBtn.addEventListener('click', () => {
+        const b = createMessageRow('assistant');
+        renderRichText(b, bo.skipAwakening());
+        hook('renderBodyPanel');
+        row.remove();
+      });
+      row.appendChild(skipBtn);
+      ab.appendChild(row);
+      hook('renderBodyPanel');
+      return true;
+    }
+
     function resetChatCanvas() {
       state.messages = [];
       state.contextItems = [];
@@ -1090,6 +1128,7 @@
       renderContextChips();
       dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
       dom.emptyState.classList.remove('hidden');
+      showAwakeningBannerIfNeeded();
     }
 
     async function openSavedChat(chatId) {
@@ -1133,33 +1172,13 @@
     async function restoreActiveChatOnBoot() {
       let savedId = '';
       try { savedId = localStorage.getItem(STORAGE.activeChat) || ''; } catch (_e) {}
+      const bo = global.ConstructUBodyOrgans;
+      if (bo && typeof bo.shouldAutoAwaken === 'function' && bo.shouldAutoAwaken()) {
+        return showAwakeningBannerIfNeeded();
+      }
       if (savedId) {
         const opened = await openSavedChat(savedId);
         if (opened) return true;
-      }
-      // Hermes-style First-Launch Awakening Ceremony (only when truly fresh & not yet awakened)
-      const bo = global.ConstructUBodyOrgans;
-      const cm = global.ConstructUChatMemory;
-      const chatCount = cm && typeof cm.listChats === 'function' ? cm.listChats().length : 0;
-      if (bo && typeof bo.shouldAutoAwaken === 'function' && bo.shouldAutoAwaken(chatCount)) {
-        const ab = createMessageRow('assistant');
-        renderRichText(ab, bo.startAwakening());
-        const row = document.createElement('div');
-        row.className = 'cu-awaken-actions';
-        const skipBtn = document.createElement('button');
-        skipBtn.type = 'button';
-        skipBtn.className = 'pill-btn small';
-        skipBtn.textContent = 'Skip & chat normally';
-        skipBtn.addEventListener('click', () => {
-          const b = createMessageRow('assistant');
-          renderRichText(b, bo.skipAwakening());
-          hook('renderBodyPanel');
-          row.remove();
-        });
-        row.appendChild(skipBtn);
-        ab.appendChild(row);
-        hook('renderBodyPanel');
-        return true;
       }
       return false;
     }

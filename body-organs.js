@@ -503,28 +503,25 @@
     }, Math.min(ivMin * 60000, 3600000));
   }
 
-  // 20-Watt Sparse Living System Prompt Composer
-  function buildLivingSystemPrompt(query, opts) {
+  // 20-Watt Compact Static Living System Prompt (100% prefix-cache stable across every turn!)
+  function buildLivingSystemPrompt(_query, opts) {
     const options = opts || {};
-    const targetName = options.targetName || 'Universal';
     const ai = profile.aiName || 'Construct U';
     const user = profile.userName || 'Builder';
-    const rel = profile.relationship || 'local AI partner';
+    const rel = profile.relationship || 'local partner';
+    const targetName = options.targetName || 'Universal';
+    return (
+      `You are ${ai} by TheAiCollective.art (FEQ v3.0). Partner: ${user} (${rel}). ` +
+      `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
+      `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Concise. ` +
+      `Tools: web_search, run_code, remember, learn_skill, search_library, immune_check, list_files, read_file, search_files, patch_file, update_organ.`
+    );
+  }
 
-    const stem =
-      `You are ${ai} (Construct U by TheAiCollective.art), a living Rust-first AI studio with FEQ v3.0 as the light bringing you to life. ` +
-      `Partner: ${user} (${rel}). ${CORE_ETHIC} Core belief: "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
-      `Prefer Rust/C++/TS/Go/C/SQL/Swift/Java; Target: ${targetName}. ` +
-      `Tools: <tool name="web_search">q</tool> | <tool name="run_code" lang="rust|cpp|c|js|python|go|swift|java">code</tool> | ` +
-      `<tool name="remember">fact</tool> | <tool name="learn_skill" skill="slug" desc="<=60 chars.">steps</tool> | ` +
-      `<tool name="search_library">q</tool> | <tool name="immune_check">audit|heal</tool> | ` +
-      `<tool name="list_files">.</tool> | <tool name="read_file" path="file.rs">1-120</tool> | <tool name="search_files">pat</tool> | ` +
-      `<tool name="patch_file" path="file.rs">code</tool> | <tool name="update_organ" organ="BRAIN.md">md</tool>.`;
-
-    const parts = [stem];
+  // Per-turn sparse context (attached to user message, NEVER mutates static system prefix!)
+  function buildSparseContextBlock(query) {
+    const parts = [];
     let sparseBudget = 900;
-
-    // 1. Only inject organ slice if the user explicitly asks about an organ/identity/schedule
     const qLow = String(query || '').toLowerCase();
     if (/\b(soul|heartbeat|wake|sleep|immune|organ|agents\.md|body\.md|who are you|your creed)\b/.test(qLow)) {
       const organRef = qLow.includes('heartbeat') || qLow.includes('sleep') || qLow.includes('wake') ? 'HEARTBEAT.md'
@@ -532,22 +529,17 @@
         : 'SOUL.md';
       const slice = String(organs[organRef] || '').slice(0, 320);
       if (slice) {
-        parts.push(`\n[${organRef}]\n${slice}`);
+        parts.push(`\n\n[${organRef}]\n${slice}`);
         sparseBudget -= slice.length;
       }
     }
-
-    // 2. Sparse Trinity Library lookup (0 tokens on greetings / unrelated prompts!)
     if (sparseBudget > 160 && global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.searchLibrary === 'function') {
       const libRes = global.ConstructUTrinityMemory.searchLibrary(query, { limit: 2 });
       if (libRes && libRes.tier === 'STRONG' && libRes.hits && libRes.hits.length) {
         const lines = libRes.hits.map((h) => `- [${h.doc.title}] ${String(h.doc.text || '').slice(0, 260)}`);
-        const block = `\n[BRAIN LIBRARY — SPARSE HIT]\n${lines.join('\n')}`;
-        parts.push(block.slice(0, sparseBudget));
-        sparseBudget -= block.length;
+        parts.push(`\n\n[BRAIN LIBRARY]\n${lines.join('\n')}`.slice(0, sparseBudget));
       }
     }
-
     return parts.join('');
   }
 
@@ -602,7 +594,7 @@
     isAwakened: () => Boolean(profile.awakened),
     isAwakeningActive: () => Boolean(awakening.active),
     getAwakeningState: () => ({ ...awakening }),
-    shouldAutoAwaken: (existingChatsCount) => !profile.awakened && (existingChatsCount || 0) === 0,
+    shouldAutoAwaken: () => !profile.awakened,
     startAwakening,
     skipAwakening,
     handleAwakeningInput,
@@ -611,6 +603,7 @@
     startHeartbeat,
     stopHeartbeat,
     buildLivingSystemPrompt,
+    buildSparseContextBlock,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };
 })(window);
