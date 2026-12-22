@@ -249,20 +249,10 @@
     const thinkOn = s.feqThink !== false;
     const tier = (online && feqStatus.tier) ? String(feqStatus.tier).toUpperCase() : 'NVQ2F-68';
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
-    const modeLabelMap = { exact: 'Exact K=8', turbo: 'Turbo K=6', canp: 'CANP M=6' };
-    const resolved = ls.resolved_mode ? (modeLabelMap[ls.resolved_mode] || String(ls.resolved_mode)) : '';
-    const autoReason = ls.auto_reason ? ` (${ls.auto_reason})` : '';
-    let badgeText = 'FEQ Offline';
-    let badgeTitle = 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0';
-    if (online) {
-      if (activeMode === 'auto') {
-        badgeText = resolved ? `FEQ v3.0 · Auto (${resolved})` : 'FEQ v3.0 · Auto';
-        badgeTitle = `Automatic speed & accuracy routing — FEQ chooses Exact K=8, Turbo K=6, or CANP M=6 per prompt & RAM${autoReason}`;
-      } else {
-        badgeText = `FEQ v3.0 · ${modeLabelMap[activeMode] || activeMode}`;
-        badgeTitle = `FEQ v3.0 engine connected (${activeMode})`;
-      }
-    }
+    const badgeText = online ? 'FEQ v3.0' : 'FEQ Offline';
+    const badgeTitle = online
+      ? 'FEQ v3.0 engine connected — automatic hardware & routing optimization active'
+      : 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0';
     let telemetryText = 'Start with ./scripts/start-feq-studio.sh';
     if (online) {
       const parts = [tier];
