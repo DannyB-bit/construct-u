@@ -38,21 +38,22 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 - **Knowledge & Dep Doctor:** `window.ConstructUKnowledge` (`search`, `auditManifests`, `buildGroundedDigest`, `toolchainInstallHint`)
 - **Per-Language RAG Packs (81/81, 362 built-in chunks):** `window.ConstructULangRAG` (`getPack`, `addChunk`, `removeCustom`, `query`, `queryAll`, `exportPack`, `importPack`, `coverageReport`)
 - **Per-Language Expert RSI Loops & Graphs (81 Experts):** `window.ConstructULangRSI` (`buildGraph`, `runCycle`, `listExperts`, `renderGraphSvg`, `resetExpert`, `onChange`)
+- **Surgical Engine (Impact Radius, Invariants, SHA-256 Receipts, Permissions, Repair Loop):** `window.ConstructUSurgeon` (`analyzeCallGraph`, `computeImpactRadius`, `evaluateInvariants`, `addInvariant`, `createReceipt`, `checkPermission`, `parseErrorLocations`, `buildRepairPrompt`)
 - **IDE Utilities:** `window.ConstructUIdeTools` (`createHistory`, `smartFormat`, `computeDiff`, `highlightCode`, `buildJsPreviewDoc`, `buildZipBlob`)
 
 ## Key Shortcuts
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `knowledge-engine.js` · `server_bridge.py`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `server_bridge.py`
 
 ## Verification Self-Tests
 ```bash
-node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js knowledge-engine.js app.js
+node --check languages.js targets.js ide-tools.js or-suite.js lang-rag.js lang-rsi.js surgeon.js knowledge-engine.js app.js
 python server_bridge.py --self-test
 ```
 
 ## Notes
 - Compiled languages (Rust, C++, Go, Swift, Kotlin, etc.) execute locally only when `server_bridge.py` is running and the compiler is installed on the host.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.1.0` (Private repository).
+- Version: `v1.2.0` (Private repository).

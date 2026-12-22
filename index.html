@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <div class="workspace" id="workspace">
@@ -229,7 +229,10 @@
       <div class="ide-preview-wrap hidden" id="ide-preview-wrap">
         <div class="preview-head">
           <span id="ide-preview-title">Live Sandboxed Preview</span>
-          <button class="icon-btn tiny" id="ide-preview-close" title="Close preview">&times;</button>
+          <div class="or-btn-row">
+            <button type="button" class="text-btn" id="ide-surgery-btn" title="Run Test -> Parse Errors -> Expert RAG -> Repair Prompt">Surgery Loop</button>
+            <button class="icon-btn tiny" id="ide-preview-close" title="Close preview">&times;</button>
+          </div>
         </div>
         <iframe id="ide-preview-frame" sandbox="allow-scripts" title="Code preview"></iframe>
         <pre class="ide-console-out hidden" id="ide-console-out"></pre>
@@ -371,6 +374,31 @@
         </form>
 
         <div class="or-list" id="or-agent-list"></div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-coral">Surgical Invariants Gate</span>
+            <span class="or-pill" id="or-inv-count">6 rules</span>
+          </div>
+          <div class="or-list" id="or-inv-list"></div>
+          <form class="or-inline-form" id="or-inv-form">
+            <input type="text" id="or-inv-label" class="panel-input" placeholder="Rule label (e.g. No panic!)" required />
+            <input type="text" id="or-inv-pattern" class="panel-input" placeholder="Regex pattern" required />
+            <input type="text" id="or-inv-lang" class="panel-input" placeholder="lang (* or rs)" style="max-width:86px" />
+            <button type="submit" class="pill-btn small">+ Rule</button>
+          </form>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">SHA-256 Execution Receipts</span>
+            <div class="or-btn-row">
+              <button type="button" class="text-btn" id="or-rcpt-export-btn">Export JSON</button>
+              <button type="button" class="text-btn" id="or-rcpt-clear-btn">Clear</button>
+            </div>
+          </div>
+          <div class="or-log" id="or-rcpt-list"></div>
+        </div>
 
         <div class="or-card">
           <div class="or-card-head">
@@ -520,8 +548,17 @@
       </div>
       <div class="modal-body">
         <div class="diff-summary" id="diff-summary"></div>
+        <div class="diff-gate-panel" id="diff-gate-panel">
+          <div class="diff-gate-row">
+            <span class="or-pill" id="diff-risk-pill">RISK: LOW</span>
+            <span class="or-pill" id="diff-inv-pill">INVARIANTS: PASS</span>
+          </div>
+          <div class="or-muted small" id="diff-impact-body"></div>
+          <div class="or-muted small" id="diff-inv-body"></div>
+        </div>
         <pre class="diff-view" id="diff-view"></pre>
         <div class="modal-footer-actions">
+          <label class="or-check hidden" id="diff-override-wrap"><input type="checkbox" id="diff-override-chk" /> Override invariant block</label>
           <button type="button" class="pill-btn small" id="diff-reject-btn">Reject</button>
           <button type="button" class="pill-btn small" id="diff-new-btn">Open as New Copy</button>
           <button type="button" class="pill-btn small primary" id="diff-accept-btn">Accept &amp; Save Undo</button>
@@ -533,10 +570,11 @@
   <script src="languages.js?v=2"></script>
   <script src="targets.js?v=1"></script>
   <script src="ide-tools.js?v=1"></script>
-  <script src="or-suite.js?v=1"></script>
+  <script src="or-suite.js?v=2"></script>
   <script src="lang-rag.js?v=1"></script>
   <script src="lang-rsi.js?v=1"></script>
+  <script src="surgeon.js?v=1"></script>
   <script src="knowledge-engine.js?v=1"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

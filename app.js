@@ -15,6 +15,7 @@
   const OR = window.ConstructUOR;
   const LANG_RAG = window.ConstructULangRAG;
   const LANG_RSI = window.ConstructULangRSI;
+  const SURGEON = window.ConstructUSurgeon;
   const KNOW = window.ConstructUKnowledge;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
@@ -55,6 +56,8 @@
     bridgeOnline: false,
     bridgeToolchains: {},
     dirtyIds: new Set(),
+    lastBridgeStderr: '',
+    surgeryAttempt: 0,
     researchMode: 'web',
     researchHistory: [],
     lastResearch: null,
@@ -171,9 +174,25 @@
     diffFilename: $('diff-filename'),
     diffSummary: $('diff-summary'),
     diffView: $('diff-view'),
+    diffRiskPill: $('diff-risk-pill'),
+    diffInvPill: $('diff-inv-pill'),
+    diffImpactBody: $('diff-impact-body'),
+    diffInvBody: $('diff-inv-body'),
+    diffOverrideWrap: $('diff-override-wrap'),
+    diffOverrideChk: $('diff-override-chk'),
     diffRejectBtn: $('diff-reject-btn'),
     diffNewBtn: $('diff-new-btn'),
     diffAcceptBtn: $('diff-accept-btn'),
+    ideSurgeryBtn: $('ide-surgery-btn'),
+    orInvCount: $('or-inv-count'),
+    orInvList: $('or-inv-list'),
+    orInvForm: $('or-inv-form'),
+    orInvLabel: $('or-inv-label'),
+    orInvPattern: $('or-inv-pattern'),
+    orInvLang: $('or-inv-lang'),
+    orRcptList: $('or-rcpt-list'),
+    orRcptExportBtn: $('or-rcpt-export-btn'),
+    orRcptClearBtn: $('or-rcpt-clear-btn'),
     settingsBtn: $('settings-btn'),
     settingsModal: $('settings-modal'),
     closeSettings: $('close-settings-btn'),
@@ -729,7 +748,10 @@
   }
 
   function openDiffModal(existing, newContent) {
-    state.pendingDiff = { targetId: existing.id, name: existing.name, newContent };
+    const langMeta = LANGS.resolveByFilename(existing.name);
+    const impact = SURGEON.computeImpactRadius(existing.name, existing.content, newContent, state.ideFiles);
+    const inv = SURGEON.evaluateInvariants(langMeta.id, newContent);
+    state.pendingDiff = { targetId: existing.id, name: existing.name, newContent, langId: langMeta.id, impact, inv };
     dom.diffFilename.textContent = existing.name;
     const diff = TOOLS.computeDiff(existing.content, newContent);
     let adds = 0, dels = 0;
@@ -742,7 +764,21 @@
       span.textContent = `${d.type === 'add' ? '+' : d.type === 'del' ? '-' : ' '} ${d.line}`;
       dom.diffView.appendChild(span);
     });
-    dom.diffSummary.textContent = `+${adds} added · -${dels} removed`;
+    dom.diffSummary.textContent = `+${adds} added · -${dels} removed · ${langMeta.name}`;
+    dom.diffRiskPill.textContent = `IMPACT RISK: ${impact.risk}`;
+    dom.diffRiskPill.className = `or-pill risk-${impact.risk.toLowerCase()}`;
+    const callersPreview = impact.callers.slice(0, 4).map((c) => `${c.symbol} → ${c.file}:${c.line}`).join(' | ');
+    dom.diffImpactBody.textContent = impact.changed.length
+      ? `Symbols: ${impact.changed.map((c) => `${c.name}(${c.change})`).join(', ')}${callersPreview ? ' · Callers: ' + callersPreview : ''}`
+      : 'Impact: local body edit only (0 signature changes).';
+    dom.diffInvPill.textContent = inv.blocked ? `INVARIANTS: BLOCK (${inv.violations.length})` : inv.passed ? 'INVARIANTS: PASS' : `INVARIANTS: WARN (${inv.violations.length})`;
+    dom.diffInvPill.className = `or-pill ${inv.blocked ? 'miss' : inv.passed ? 'std' : 'ext'}`;
+    dom.diffInvBody.textContent = inv.violations.length
+      ? inv.violations.slice(0, 4).map((v) => `[${v.severity.toUpperCase()}] L${v.line}: ${v.label}`).join(' · ')
+      : 'All surgical invariants passed.';
+    dom.diffOverrideChk.checked = false;
+    dom.diffOverrideWrap.classList.toggle('hidden', !inv.blocked);
+    dom.diffAcceptBtn.disabled = inv.blocked;
     dom.diffModal.classList.remove('hidden');
   }
 
@@ -974,8 +1010,17 @@
         });
         const out = await res.json();
         const combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
-        showConsole(`${meta.name} · exit ${out.exitCode} · ${out.durationMs}ms`, combined);
-        dom.ideStatus.textContent = out.ok ? `Ran OK (${out.durationMs}ms)` : `Exit ${out.exitCode}`;
+        state.lastBridgeStderr = out.ok ? '' : (out.stderr || combined);
+        const inv = SURGEON.evaluateInvariants(meta.id, active.content);
+        const rcpt = await SURGEON.createReceipt({
+          action: 'bridge-run', actor: 'local-bridge', lang: meta.id, osTarget: state.targetId,
+          filename: active.name, code: active.content, stdout: combined,
+          exitCode: out.exitCode, durationMs: out.durationMs,
+          invariantsPassed: inv.passed, risk: inv.blocked ? 'HIGH' : 'LOW'
+        });
+        showConsole(`${meta.name} · exit ${out.exitCode} · ${out.durationMs}ms · sha:${rcpt.sha256.slice(0, 8)}`, combined);
+        dom.ideStatus.textContent = out.ok ? `OK (${out.durationMs}ms) · sha:${rcpt.sha256.slice(0, 6)}` : `Exit ${out.exitCode}`;
+        OR.log.add('local-bridge', out.ok ? 'run-ok' : 'run-fail', `${active.name} exit=${out.exitCode} sha:${rcpt.sha256.slice(0, 8)}`);
       } catch (err) {
         showConsole('Bridge Error', err.message);
         dom.ideStatus.textContent = 'Bridge error';
@@ -1658,12 +1703,25 @@
       closeDiff();
       openCodeInIde(copyName, newContent, true);
     });
-    dom.diffAcceptBtn.addEventListener('click', () => {
+    dom.diffOverrideChk.addEventListener('change', () => {
       if (!state.pendingDiff) return;
-      const { name, newContent } = state.pendingDiff;
+      dom.diffAcceptBtn.disabled = state.pendingDiff.inv.blocked && !dom.diffOverrideChk.checked;
+    });
+    dom.diffAcceptBtn.addEventListener('click', async () => {
+      if (!state.pendingDiff) return;
+      if (state.pendingDiff.inv.blocked && !dom.diffOverrideChk.checked) return;
+      const { name, newContent, langId, impact, inv } = state.pendingDiff;
+      const overridden = inv.blocked && dom.diffOverrideChk.checked;
       closeDiff();
       openCodeInIde(name, newContent, true);
-      dom.ideStatus.textContent = 'Changes accepted (Ctrl+Z to undo)';
+      const rcpt = await SURGEON.createReceipt({
+        action: overridden ? 'diff-accept-override' : 'diff-accept',
+        actor: 'human', lang: langId, osTarget: state.targetId, filename: name,
+        code: newContent, stdout: '', exitCode: 0, durationMs: 0,
+        invariantsPassed: inv.passed, risk: impact.risk
+      });
+      OR.log.add('surgeon', rcpt.action, `${name} · sha:${rcpt.sha256.slice(0, 10)} · ${impact.risk}`);
+      dom.ideStatus.textContent = `Accepted · sha:${rcpt.sha256.slice(0, 8)}`;
     });
     dom.diffModal.addEventListener('click', (e) => { if (e.target === dom.diffModal) closeDiff(); });
 
@@ -2012,7 +2070,7 @@
       dom.orViewAgents.classList.toggle('active', tab === 'agents');
       if (tab === 'deps') renderOrDeps();
       if (tab === 'nurses') { renderOrNurses(); renderOrGuard(); renderOrMcp(); }
-      if (tab === 'agents') { renderOrAgents(); renderOrLog(); }
+      if (tab === 'agents') { renderOrAgents(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
       if (tab === 'code') updateLineNumbers();
     };
 
@@ -2415,9 +2473,100 @@
         const sub = document.createElement('div');
         sub.className = 'or-muted small';
         sub.textContent = `id: ${a.id} · status: ${a.status}`;
-        row.append(head, sub);
+        const scopeRow = document.createElement('div');
+        scopeRow.className = 'or-scope-row';
+        const activeCaps = Array.isArray(a.capabilities) ? a.capabilities : ['read_only', 'propose_diff'];
+        SURGEON.VALID_SCOPES.forEach((sc) => {
+          const lbl = document.createElement('label');
+          lbl.className = 'or-check';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = activeCaps.includes(sc);
+          chk.addEventListener('change', () => {
+            const cur = new Set(OR.agents.list().find((x) => x.id === a.id)?.capabilities || activeCaps);
+            if (chk.checked) cur.add(sc); else cur.delete(sc);
+            OR.agents.setCapabilities(a.id, Array.from(cur));
+          });
+          lbl.append(chk, document.createTextNode(sc));
+          scopeRow.appendChild(lbl);
+        });
+        row.append(head, sub, scopeRow);
         dom.orAgentList.appendChild(row);
       });
+    };
+
+    const renderOrInvariants = () => {
+      const rules = SURGEON.listInvariants();
+      dom.orInvCount.textContent = `${rules.filter((r) => r.enabled).length}/${rules.length} active`;
+      dom.orInvList.innerHTML = '';
+      rules.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = `or-item${r.severity === 'block' ? ' guard-critical' : ' guard-warn'}`;
+        const head = document.createElement('div');
+        head.className = 'or-item-head';
+        const lbl = document.createElement('label');
+        lbl.className = 'or-check';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox'; chk.checked = r.enabled;
+        chk.addEventListener('change', () => SURGEON.toggleInvariant(r.id));
+        lbl.append(chk, document.createTextNode(`${r.label} [${r.lang}]`));
+        const pill = document.createElement('span');
+        pill.className = `or-pill ${r.severity === 'block' ? 'miss' : 'ext'}`;
+        pill.textContent = r.severity;
+        head.append(lbl, pill);
+        row.appendChild(head);
+        dom.orInvList.appendChild(row);
+      });
+    };
+
+    const renderOrReceipts = () => {
+      const list = SURGEON.listReceipts();
+      dom.orRcptList.innerHTML = '';
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted small';
+        empty.textContent = 'No SHA-256 receipts minted yet. Accept a diff or run code via Bridge.';
+        dom.orRcptList.appendChild(empty);
+        return;
+      }
+      list.slice(0, 30).forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'or-log-row';
+        const tm = document.createElement('span'); tm.textContent = r.ts.slice(11, 19);
+        const act = document.createElement('span'); act.className = 'or-log-actor'; act.textContent = r.filename || r.action;
+        const hash = document.createElement('span'); hash.className = 'or-rcpt-hash'; hash.textContent = `sha:${r.sha256.slice(0, 10)}`;
+        const meta = document.createElement('span'); meta.className = 'or-log-detail'; meta.textContent = `${r.action} · exit=${r.exitCode} · ${r.risk} · ${r.invariantsPassed ? 'inv:PASS' : 'inv:WARN'}`;
+        row.append(tm, act, hash, meta);
+        dom.orRcptList.appendChild(row);
+      });
+    };
+
+    const runSurgeryLoop = async () => {
+      const active = getActiveIdeFile();
+      if (!active) return;
+      const meta = LANGS.resolveByFilename(active.name);
+      state.surgeryAttempt = Math.min(5, (state.surgeryAttempt || 0) + 1);
+      await runIdePreview();
+      const inv = SURGEON.evaluateInvariants(meta.id, active.content);
+      const stderr = state.lastBridgeStderr || (inv.violations.length ? inv.violations.map((v) => `L${v.line}: ${v.label}`).join('\n') : '');
+      if (!stderr && inv.passed) {
+        state.surgeryAttempt = 0;
+        OR.log.add('surgeon', 'verify-clean', `${active.name} passed invariants & run`);
+        dom.ideStatus.textContent = `Surgery OK · ${active.name} clean`;
+        return;
+      }
+      const ragHits = LANG_RAG.query(meta.id, stderr || active.name, [], 3);
+      LANG_RSI.runCycle(meta.id, stderr || active.name, state.ideFiles, `Observed during Surgery Pass ${state.surgeryAttempt}: ${stderr.slice(0, 180)}`);
+      const prompt = SURGEON.buildRepairPrompt({
+        filename: active.name, langName: meta.name, osTarget: state.targetId,
+        code: active.content, stderr, ragHits, invariants: inv.violations,
+        attempt: state.surgeryAttempt, maxAttempts: 5
+      });
+      dom.chatInput.value = prompt;
+      autoResizeInput();
+      dom.chatInput.focus();
+      OR.log.add('surgeon', `repair-pass-${state.surgeryAttempt}`, `${active.name} → error distilled to ${meta.id}-expert`);
+      dom.ideStatus.textContent = `Repair pass ${state.surgeryAttempt}/5 staged in chat`;
     };
 
     const renderOrLog = () => {
@@ -2523,6 +2672,23 @@
       URL.revokeObjectURL(a.href);
     });
     dom.orLogClearBtn.addEventListener('click', () => OR.log.clear());
+    dom.ideSurgeryBtn.addEventListener('click', runSurgeryLoop);
+    dom.orInvForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        SURGEON.addInvariant({ label: dom.orInvLabel.value, pattern: dom.orInvPattern.value, lang: dom.orInvLang.value || '*', severity: 'block' });
+        dom.orInvForm.reset();
+        renderOrInvariants();
+      } catch (err) { dom.ideStatus.textContent = `Invalid rule: ${err.message}`; }
+    });
+    dom.orRcptExportBtn.addEventListener('click', () => {
+      const blob = new Blob([SURGEON.exportReceiptsJson()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'construct-u-receipts.json'; a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    dom.orRcptClearBtn.addEventListener('click', () => SURGEON.clearReceipts());
+    SURGEON.onChange(() => { renderOrInvariants(); renderOrReceipts(); });
     OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
       setPanelOpen('right', true);
       switchOrTab('code');

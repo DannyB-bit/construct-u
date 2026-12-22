@@ -1674,3 +1674,24 @@ html[data-theme="white"] .or-rag-meta a { color: #0284c7; }
 }
 
 .or-rsi-graph svg { display: block; width: 100%; height: auto; }
+
+/* SURGICAL CLEARANCE PANEL, AGENT SCOPES & RECEIPTS */
+.diff-gate-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-bg);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.diff-gate-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+.or-pill.risk-low    { color: #5fd38d; border-color: rgba(95, 211, 141, 0.4); }
+.or-pill.risk-medium { color: #e5b94c; border-color: rgba(229, 185, 76, 0.45); }
+.or-pill.risk-high   { color: #ff8c6b; border-color: rgba(234, 83, 35, 0.5); background: rgba(234, 83, 35, 0.12); }
+
+.pill-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.or-scope-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.or-rcpt-hash { color: #0cc7e6; }

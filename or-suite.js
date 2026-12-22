@@ -454,13 +454,22 @@
       endpoint: String(a.endpoint || '').trim(),
       color: /^#[0-9a-fA-F]{6}$/.test(a.color || '') ? a.color : '#0cc7e6',
       status: 'connected',
-      capabilities: Array.isArray(a.capabilities) ? a.capabilities : []
+      capabilities: Array.isArray(a.capabilities) && a.capabilities.length ? a.capabilities : ['read_only', 'propose_diff', 'run_tests']
     };
     agents = agents.filter((x) => x.id !== rec.id);
     agents.push(rec);
     writeStore(STORE_AGENTS, agents);
-    logEvent(rec.name, 'agent-joined', rec.role);
+    logEvent(rec.name, 'agent-joined', `${rec.role} [${rec.capabilities.join(',')}]`);
     return rec;
+  }
+
+  function setCapabilities(id, caps) {
+    const a = agents.find((x) => x.id === String(id || '').toLowerCase());
+    if (!a) return false;
+    a.capabilities = Array.isArray(caps) && caps.length ? caps : ['read_only'];
+    writeStore(STORE_AGENTS, agents);
+    logEvent(a.name, 'caps-updated', a.capabilities.join(','));
+    return true;
   }
 
   function removeAgent(id) {
@@ -470,13 +479,19 @@
   }
 
   function proposePatch(filename, newContent, agentName = 'external-agent') {
+    const found = agents.find((x) => x.id === agentName.toLowerCase() || x.name === agentName);
+    const surgeon = root.ConstructUSurgeon;
+    if (found && surgeon && !surgeon.checkPermission(found, 'propose_diff')) {
+      logEvent(found.name, 'patch-denied', `missing propose_diff scope for ${filename}`);
+      throw new Error(`Agent "${found.name}" lacks propose_diff privilege.`);
+    }
     logEvent(agentName, 'patch-proposed', `${filename} (${String(newContent || '').length} chars)`);
     if (patchHandler) patchHandler(filename, newContent, agentName, requireApproval);
     else throw new Error('No IDE patch handler registered.');
   }
 
   const api = {
-    version: '1.0.0',
+    version: '1.2.0',
     RRF_K,
     scanDependencies,
     generateManifest,
@@ -498,6 +513,7 @@
     agents: {
       list: () => [...agents],
       register: registerAgent,
+      setCapabilities,
       remove: removeAgent,
       proposePatch,
       emitEvent: (agentId, phase, detail) => logEvent(agentId, phase, detail),
