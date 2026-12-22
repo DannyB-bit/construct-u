@@ -1,0 +1,35 @@
+{
+  "name": "Construct U",
+  "short_name": "Construct U",
+  "description": "3-column AI + Human-in-the-Loop Operating Room IDE",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#020102",
+  "theme_color": "#020102",
+  "icons": [
+    {
+      "src": "construct-u-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "construct-u-favicon-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "construct-u-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "construct-u-favicon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
