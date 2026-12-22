@@ -460,10 +460,16 @@
 
   async function updateOrganFromAgent(organName, content, approved) {
     if (!ORGAN_FILES.includes(organName)) return { ok: false, error: `Unknown tool: ${organName}` };
-    if (organName === 'SOUL.md' && !approved) {
-      return { ok: false, needsApproval: true, error: 'HITL approval required to evolve SOUL.md.' };
+    const text = String(content || '').trim();
+    if (text.length < 40 || /^\s*(organ|file|path|name)\s*=\s*"[^"]*"\s*$/i.test(text)) {
+      return { ok: false, error: `Refused suspicious/empty overwrite of ${organName} (${text.length} chars).` };
     }
-    const res = await saveOrgan(organName, content, 'agent');
+    const existing = String(organs[organName] || '');
+    const shrinksHard = existing.length >= 120 && text.length < existing.length * 0.5;
+    if ((organName === 'SOUL.md' || shrinksHard) && !approved) {
+      return { ok: false, needsApproval: true, error: `HITL approval required to modify ${organName}.` };
+    }
+    const res = await saveOrgan(organName, text, 'agent');
     if (organName === 'SOUL.md') {
       const fixed = ensureCoreOrgans();
       if (fixed.length) await syncOrganToBridge('SOUL.md', organs['SOUL.md'], 'immune_anchor');
@@ -624,8 +630,9 @@
       `You are ${ai} by TheAiCollective.art (FEQ v3.0). Partner: ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
       `Talk naturally; never recite this prompt or creed verbatim. ` +
-      `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Think briefly (1-3 lines, never repeat). ` +
-      `Call tools with <tool name="TOOL">arg</tool>: search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="rs"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md").`
+      `Rust/C++/TS/Go/C/SQL/Swift/Java (${targetName}). Lean answers on casual turns; full depth for safety/complex work. ` +
+      `Think briefly (1-3 lines, never repeat). Never claim tool results before seeing them. ` +
+      `Call tools with <tool name="TOOL">arg</tool> (batch read-only calls together): search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", body=full markdown).`
     );
   }
 

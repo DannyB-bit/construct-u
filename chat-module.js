@@ -424,11 +424,12 @@
 
     async function executeAutonomousTool(call) {
       if (call.name === 'remember') {
-        if (global.ConstructUChatMemory) {
-          global.ConstructUChatMemory.addMemory(call.payload, 'agent');
+        const cleanMem = String(call.payload || '').replace(/^\s*(?:note|text|content)\s*=\s*"([\s\S]*)"\s*$/i, '$1').trim();
+        if (global.ConstructUChatMemory && cleanMem) {
+          global.ConstructUChatMemory.addMemory(cleanMem, 'agent');
           renderHistoryPanel();
         }
-        return { title: `Saved to Memory: ${call.payload.slice(0, 48)}`, text: `Saved persistently: "${call.payload}"`, error: false, needsFollowup: false };
+        return { title: `Saved to Memory: ${cleanMem.slice(0, 48)}`, text: `Saved persistently: "${cleanMem}"`, error: !cleanMem, needsFollowup: false };
       }
       if (call.name === 'learn_skill') {
         if (global.ConstructURsiEngine && typeof global.ConstructURsiEngine.learnSkill === 'function') {
@@ -1233,23 +1234,37 @@
             finalReply = roundText;
             break;
           }
-          const results = [];
+          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files']);
+          const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
+          const results = new Array(calls.length);
+          const outcomes = new Array(calls.length);
           let needsFollowup = false;
-          for (const call of calls) {
+
+          const runOne = async (call, idx) => {
             if (loopGuard) {
               const gate = loopGuard.beforeCall(call.name, call.payload);
               if (!gate.allow) {
-                appendToolCard(toolCardsHost, `Loop Guard: ${call.name}`, gate.message, true);
-                results.push(`[TOOL RESULT: ${call.name}]\n${gate.message}`);
-                continue;
+                outcomes[idx] = { title: `Loop Guard: ${call.name}`, text: gate.message, error: true, blocked: true };
+                results[idx] = `[TOOL RESULT: ${call.name}]\n${gate.message}`;
+                return;
               }
             }
             const tr = await executeAutonomousTool(call);
             if (loopGuard) loopGuard.recordResult(call.name, call.payload, tr.error);
             turnToolOutcomes.push({ name: call.name, lang: call.lang, error: tr.error });
-            appendToolCard(toolCardsHost, tr.title, tr.text, tr.error);
+            outcomes[idx] = tr;
             if (tr.needsFollowup) needsFollowup = true;
-            results.push(`[TOOL RESULT: ${call.name}]\n${tr.text}`);
+            results[idx] = `[TOOL RESULT: ${call.name}]\n${tr.text}`;
+          };
+
+          const readIndices = [];
+          const writeIndices = [];
+          calls.forEach((c, i) => (isReadOnly(c) ? readIndices : writeIndices).push(i));
+          if (readIndices.length) await Promise.all(readIndices.map((i) => runOne(calls[i], i)));
+          for (const i of writeIndices) await runOne(calls[i], i);
+          for (let i = 0; i < outcomes.length; i++) {
+            const tr = outcomes[i];
+            if (tr) appendToolCard(toolCardsHost, tr.title, tr.text, tr.error);
           }
           const cleaned = stripToolTags(roundText);
           renderRichText(activeBubble, cleaned);
