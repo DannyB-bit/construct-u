@@ -866,7 +866,8 @@
       // Living Body slash commands & Hermes-style Awakening Ceremony
       const bo = global.ConstructUBodyOrgans;
       const im = global.ConstructUImmuneSystem;
-      const appendAwakenActions = (bubble) => {
+      const appendAwakenActions = (bubble, opts) => {
+        const showBooks = Boolean(opts && opts.showBooks);
         const row = document.createElement('div');
         row.className = 'cu-awaken-actions';
         const skipBtn = document.createElement('button');
@@ -880,16 +881,19 @@
           hook('renderBodyPanel');
           row.remove();
         });
-        const booksBtn = document.createElement('button');
-        booksBtn.type = 'button';
-        booksBtn.className = 'pill-btn small primary';
-        booksBtn.textContent = '+ Add Books / Files';
-        booksBtn.addEventListener('click', () => {
-          const inp = getEl('body-library-input');
-          if (inp) inp.click();
-          else { setPanelOpen('left', true); switchLeftTab('body'); }
-        });
-        row.append(booksBtn, skipBtn);
+        if (showBooks) {
+          const booksBtn = document.createElement('button');
+          booksBtn.type = 'button';
+          booksBtn.className = 'pill-btn small primary';
+          booksBtn.textContent = '+ Add Books / Files';
+          booksBtn.addEventListener('click', () => {
+            const inp = getEl('body-library-input');
+            if (inp) inp.click();
+            else { setPanelOpen('left', true); switchLeftTab('body'); }
+          });
+          row.appendChild(booksBtn);
+        }
+        row.appendChild(skipBtn);
         bubble.appendChild(row);
       };
 
@@ -900,7 +904,7 @@
         state.messages = [{ role: 'assistant', content: greeting }];
         const ab = createMessageRow('assistant');
         renderRichText(ab, greeting);
-        appendAwakenActions(ab);
+        appendAwakenActions(ab, { showBooks: false });
         hook('renderBodyPanel');
         return;
       }
@@ -1241,7 +1245,8 @@
           renderHistoryPanel();
         }
         if (bo && bo.isAwakeningActive()) {
-          appendAwakenActions(aiBubble);
+          const asksForFiles = /\b(book|books|file|files|library|pdf|epub|brain|document|documents|notes)\b/i.test(String(fullReply || ''));
+          appendAwakenActions(aiBubble, { showBooks: asksForFiles });
         }
         speakText(fullReply);
         if (global.ConstructUModelHub && typeof global.ConstructUModelHub.fetchFeqStatus === 'function') {
@@ -1272,15 +1277,6 @@
       renderRichText(ab, greeting);
       const row = document.createElement('div');
       row.className = 'cu-awaken-actions';
-      const booksBtn = document.createElement('button');
-      booksBtn.type = 'button';
-      booksBtn.className = 'pill-btn small primary';
-      booksBtn.textContent = '+ Add Books / Files';
-      booksBtn.addEventListener('click', () => {
-        const inp = getEl('body-library-input');
-        if (inp) inp.click();
-        else { setPanelOpen('left', true); switchLeftTab('body'); }
-      });
       const skipBtn = document.createElement('button');
       skipBtn.type = 'button';
       skipBtn.className = 'pill-btn small';
@@ -1291,7 +1287,7 @@
         hook('renderBodyPanel');
         row.remove();
       });
-      row.append(booksBtn, skipBtn);
+      row.appendChild(skipBtn);
       ab.appendChild(row);
       hook('renderBodyPanel');
       return true;
