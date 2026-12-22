@@ -2289,36 +2289,75 @@
       e.target.value = '';
       if (!files.length || !window.ConstructUTrinityMemory) return;
       const libStatus = $('body-library-status');
+      const formatSz = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
       for (const f of files) {
         if (libStatus) libStatus.textContent = `Indexing ${f.name}…`;
+        const receiptBubble = createMessageRow('user');
+        receiptBubble.classList.add('cu-lib-bubble');
+        const pill = document.createElement('div');
+        pill.className = 'cu-lib-receipt';
+        pill.textContent = `Adding to Brain: ${f.name} (${formatSz(f.size || 0)})…`;
+        receiptBubble.appendChild(pill);
+        if (dom.chatStream) dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+
         let ingested = false;
-        if (state.bridgeOnline) {
-          try {
-            const b64 = arrayBufferToBase64(await f.arrayBuffer());
-            const r = await fetch(`${BRIDGE_URL}/body/library/ingest`, {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ filename: f.name, contentB64: b64, title: f.name.replace(/\.[^.]+$/, '') }),
+        let rec = null;
+        let compressedBytes = 0;
+        let ratio = null;
+        let lastErr = '';
+        try {
+          const b64 = arrayBufferToBase64(await f.arrayBuffer());
+          const r = await fetch(`${BRIDGE_URL}/body/library/ingest`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: f.name, contentB64: b64, title: f.name.replace(/\.[^.]+$/, '') }),
+          });
+          const data = await r.json();
+          if (data && data.ok && Array.isArray(data.chunks)) {
+            rec = await window.ConstructUTrinityMemory.addDocument({
+              id: data.id, filename: data.filename, title: data.title,
+              chunks: data.chunks, addedAt: data.addedAt,
             });
-            const data = await r.json();
-            if (data && data.ok && Array.isArray(data.chunks)) {
-              await window.ConstructUTrinityMemory.addDocument({
-                id: data.id, filename: data.filename, title: data.title,
-                chunks: data.chunks, addedAt: data.addedAt,
-              });
-              ingested = true;
-            }
-          } catch (_e) {}
+            compressedBytes = Number(data.compressedBytes || 0);
+            ratio = typeof data.compressionRatio === 'number' ? data.compressionRatio : null;
+            ingested = true;
+            state.bridgeOnline = true;
+          } else if (data && data.error) {
+            lastErr = String(data.error);
+          }
+        } catch (err) {
+          lastErr = String(err && err.message ? err.message : err);
         }
         if (!ingested) {
           try {
             const txt = await f.text();
-            await window.ConstructUTrinityMemory.addDocument({
+            rec = await window.ConstructUTrinityMemory.addDocument({
               filename: f.name, title: f.name.replace(/\.[^.]+$/, ''), text: txt,
             });
+            ingested = true;
+            lastErr = '';
           } catch (err) {
-            if (libStatus) libStatus.textContent = `Could not read ${f.name}: ${err.message}`;
+            lastErr = String(err && err.message ? err.message : err);
           }
         }
+        if (ingested) {
+          const chunks = (rec && rec.chunkCount) || 0;
+          const compNote = compressedBytes
+            ? ` · ${formatSz(compressedBytes)} zlib${ratio !== null ? ` (${Math.round(ratio * 100)}%)` : ''}`
+            : ' · indexed locally';
+          pill.classList.add('ok');
+          pill.textContent = `Added to Brain: ${f.name} · ${chunks} chunk(s)${compNote}`;
+          addContextItem({
+            kind: 'library',
+            label: `Brain: ${f.name}`,
+            content: `[Added to Personal Library: ${f.name} (${chunks} sparse searchable chunks). You can query it with <tool name="search_library">.]`,
+          });
+          if (libStatus) libStatus.textContent = `Indexed ${f.name} (${chunks} chunks).`;
+        } else {
+          pill.classList.add('err');
+          pill.textContent = `Could not add ${f.name}: ${lastErr || 'Read failed'}`;
+          if (libStatus) libStatus.textContent = `Could not read ${f.name}: ${lastErr || 'Read failed'}`;
+        }
+        if (dom.chatStream) dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
       }
       renderBodyPanel();
     });
