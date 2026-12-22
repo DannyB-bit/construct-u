@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <div class="workspace" id="workspace">
@@ -377,6 +377,18 @@
 
         <div class="or-card">
           <div class="or-card-head">
+            <span class="or-accent-cyan">Checkpoints &amp; Agent Port</span>
+            <span class="or-pill" id="or-pending-rsi-pill">0 pending RSI</span>
+          </div>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small primary" id="or-ckpt-save-btn">+ Checkpoint</button>
+            <button type="button" class="pill-btn small" id="or-snapshot-copy-btn">Copy State JSON</button>
+          </div>
+          <div class="or-log" id="or-ckpt-list"></div>
+        </div>
+
+        <div class="or-card">
+          <div class="or-card-head">
             <span class="or-accent-coral">Surgical Invariants Gate</span>
             <span class="or-pill" id="or-inv-count">6 rules</span>
           </div>
@@ -575,6 +587,7 @@
   <script src="lang-rsi.js?v=1"></script>
   <script src="surgeon.js?v=1"></script>
   <script src="knowledge-engine.js?v=1"></script>
-  <script src="app.js?v=11"></script>
+  <script src="agent-port.js?v=1"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

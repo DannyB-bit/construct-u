@@ -17,6 +17,7 @@
   const LANG_RSI = window.ConstructULangRSI;
   const SURGEON = window.ConstructUSurgeon;
   const KNOW = window.ConstructUKnowledge;
+  const AGENT_PORT = window.ConstructUAgentPort;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
   const closedTabs = [];
@@ -295,7 +296,11 @@
     orAgentList: $('or-agent-list'),
     orLogList: $('or-log-list'),
     orLogExportBtn: $('or-log-export-btn'),
-    orLogClearBtn: $('or-log-clear-btn')
+    orLogClearBtn: $('or-log-clear-btn'),
+    orPendingRsiPill: $('or-pending-rsi-pill'),
+    orCkptSaveBtn: $('or-ckpt-save-btn'),
+    orSnapshotCopyBtn: $('or-snapshot-copy-btn'),
+    orCkptList: $('or-ckpt-list')
   };
 
   function loadJson(key, fallback) {
@@ -1021,6 +1026,12 @@
         showConsole(`${meta.name} · exit ${out.exitCode} · ${out.durationMs}ms · sha:${rcpt.sha256.slice(0, 8)}`, combined);
         dom.ideStatus.textContent = out.ok ? `OK (${out.durationMs}ms) · sha:${rcpt.sha256.slice(0, 6)}` : `Exit ${out.exitCode}`;
         OR.log.add('local-bridge', out.ok ? 'run-ok' : 'run-fail', `${active.name} exit=${out.exitCode} sha:${rcpt.sha256.slice(0, 8)}`);
+        if (out.ok && inv.passed) {
+          const promo = AGENT_PORT.promoteIfVerified(meta.id, rcpt);
+          if (promo.promoted > 0) {
+            dom.ideStatus.textContent = `OK · promoted ${promo.promoted} verified RSI lesson(s)`;
+          }
+        }
       } catch (err) {
         showConsole('Bridge Error', err.message);
         dom.ideStatus.textContent = 'Bridge error';
@@ -2070,7 +2081,7 @@
       dom.orViewAgents.classList.toggle('active', tab === 'agents');
       if (tab === 'deps') renderOrDeps();
       if (tab === 'nurses') { renderOrNurses(); renderOrGuard(); renderOrMcp(); }
-      if (tab === 'agents') { renderOrAgents(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
+      if (tab === 'agents') { renderOrAgents(); renderOrCheckpoints(); renderOrInvariants(); renderOrReceipts(); renderOrLog(); }
       if (tab === 'code') updateLineNumbers();
     };
 
@@ -2556,7 +2567,11 @@
         return;
       }
       const ragHits = LANG_RAG.query(meta.id, stderr || active.name, [], 3);
-      LANG_RSI.runCycle(meta.id, stderr || active.name, state.ideFiles, `Observed during Surgery Pass ${state.surgeryAttempt}: ${stderr.slice(0, 180)}`);
+      AGENT_PORT.stagePendingLesson(meta.id, {
+        query: stderr || active.name,
+        summary: `Observed during Surgery Pass ${state.surgeryAttempt}: ${stderr.slice(0, 180)}`,
+        filename: active.name
+      });
       const prompt = SURGEON.buildRepairPrompt({
         filename: active.name, langName: meta.name, osTarget: state.targetId,
         code: active.content, stderr, ragHits, invariants: inv.violations,
@@ -2565,8 +2580,8 @@
       dom.chatInput.value = prompt;
       autoResizeInput();
       dom.chatInput.focus();
-      OR.log.add('surgeon', `repair-pass-${state.surgeryAttempt}`, `${active.name} → error distilled to ${meta.id}-expert`);
-      dom.ideStatus.textContent = `Repair pass ${state.surgeryAttempt}/5 staged in chat`;
+      OR.log.add('surgeon', `repair-pass-${state.surgeryAttempt}`, `${active.name} → lesson staged (awaiting exit=0 receipt)`);
+      dom.ideStatus.textContent = `Repair pass ${state.surgeryAttempt}/5 staged · lesson pending exit=0`;
     };
 
     const renderOrLog = () => {
@@ -2689,6 +2704,90 @@
     });
     dom.orRcptClearBtn.addEventListener('click', () => SURGEON.clearReceipts());
     SURGEON.onChange(() => { renderOrInvariants(); renderOrReceipts(); });
+
+    const renderOrCheckpoints = () => {
+      const pending = AGENT_PORT.totalPending();
+      dom.orPendingRsiPill.textContent = `${pending} pending RSI`;
+      dom.orPendingRsiPill.classList.toggle('pending', pending > 0);
+      dom.orCkptList.innerHTML = '';
+      const list = AGENT_PORT.listCheckpoints();
+      if (!list.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted small';
+        empty.textContent = 'No checkpoints yet. Save one before risky multi-file edits.';
+        dom.orCkptList.appendChild(empty);
+        return;
+      }
+      list.forEach((c) => {
+        const row = document.createElement('div');
+        row.className = 'or-ckpt-row';
+        const meta = document.createElement('div');
+        meta.className = 'or-ckpt-meta';
+        const lbl = document.createElement('span');
+        lbl.className = 'or-ckpt-label';
+        lbl.textContent = c.label;
+        const hash = document.createElement('span');
+        hash.className = 'or-rcpt-hash';
+        hash.textContent = `${c.fileCount}f · sha:${String(c.sha256 || '').slice(0, 8)}`;
+        meta.append(lbl, hash);
+        const actions = document.createElement('div');
+        actions.className = 'or-ckpt-actions';
+        const rb = document.createElement('button');
+        rb.type = 'button'; rb.className = 'text-btn'; rb.textContent = 'Rollback';
+        rb.addEventListener('click', () => {
+          AGENT_PORT.rollbackCheckpoint(c.id);
+          dom.ideStatus.textContent = `Rolled back to "${c.label}"`;
+        });
+        const rm = document.createElement('button');
+        rm.type = 'button'; rm.className = 'text-btn'; rm.textContent = '×';
+        rm.addEventListener('click', () => AGENT_PORT.removeCheckpoint(c.id));
+        actions.append(rb, rm);
+        row.append(meta, actions);
+        dom.orCkptList.appendChild(row);
+      });
+    };
+
+    AGENT_PORT.bindHost({
+      getFiles: () => state.ideFiles,
+      getActiveId: () => state.activeIdeId,
+      restoreFiles: (files, activeId) => {
+        state.ideFiles = files;
+        state.activeIdeId = activeId || files[0]?.id || null;
+        state.dirtyIds.clear();
+        saveIdeFiles();
+        renderIde();
+      },
+      isDirty: (id) => state.dirtyIds.has(id),
+      getTheme: () => state.theme,
+      getTargetId: () => state.targetId,
+      getBridgeStatus: () => ({ online: state.bridgeOnline, toolchains: state.bridgeToolchains }),
+      getCursor: () => {
+        const val = dom.ideEditor.value.slice(0, dom.ideEditor.selectionStart || 0);
+        const parts = val.split('\n');
+        return { line: parts.length, col: parts[parts.length - 1].length + 1 };
+      },
+      getSelection: () => dom.ideEditor.value.slice(dom.ideEditor.selectionStart || 0, dom.ideEditor.selectionEnd || 0),
+      proposePatch: (filename, newContent, agentName) => {
+        OR.agents.proposePatch(filename, newContent, agentName);
+      }
+    });
+
+    dom.orCkptSaveBtn.addEventListener('click', async () => {
+      const ckpt = await AGENT_PORT.createCheckpoint(`manual-${new Date().toTimeString().slice(0, 5)}`);
+      dom.ideStatus.textContent = `Checkpoint saved · sha:${String(ckpt.sha256).slice(0, 8)}`;
+    });
+    dom.orSnapshotCopyBtn.addEventListener('click', async () => {
+      const snap = await AGENT_PORT.getSnapshot();
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(snap, null, 2));
+        dom.ideStatus.textContent = `Copied state JSON (${snap.files.length} files)`;
+      } catch (err) {
+        console.warn('Clipboard copy failed:', err);
+        showConsole('Agent State Snapshot JSON', JSON.stringify(snap, null, 2));
+        dom.ideStatus.textContent = 'State JSON shown in console';
+      }
+    });
+    AGENT_PORT.onChange(renderOrCheckpoints);
     OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
       setPanelOpen('right', true);
       switchOrTab('code');
@@ -2698,6 +2797,7 @@
     OR.onChange(() => { renderOrNurses(); renderOrMcp(); renderOrAgents(); renderOrLog(); });
     OR.log.add('construct-u', 'or-ready', `81 langs · 29 OS · 9 live knowledge sources · self-aware deps`);
     renderOrDeps();
+    renderOrCheckpoints();
     // Settings events
     dom.settingsBtn.addEventListener('click', openSettings);
     dom.closeSettings.addEventListener('click', () => dom.settingsModal.classList.add('hidden'));

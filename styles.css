@@ -1695,3 +1695,29 @@ html[data-theme="white"] .or-rag-meta a { color: #0284c7; }
 .pill-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 .or-scope-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .or-rcpt-hash { color: #0cc7e6; }
+
+/* CHECKPOINTS & AGENT CONTROL PORT (v1.3.0) */
+.or-ckpt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--panel-bg);
+  color: var(--text-muted);
+}
+.or-ckpt-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+.or-ckpt-label { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.or-ckpt-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.or-pill.pending {
+  color: #eaa71e;
+  border-color: rgba(234, 167, 30, 0.45);
+  background: rgba(234, 167, 30, 0.12);
+}
