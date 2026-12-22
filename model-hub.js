@@ -245,9 +245,7 @@
     feqBar.classList.remove('hidden');
     const s = hostApi.getSettings();
     const online = !!(feqStatus && feqStatus.ok);
-    const activeMode = (online && feqStatus.mode) ? feqStatus.mode : (s.feqMode || 'auto');
     const thinkOn = s.feqThink !== false;
-    const tier = (online && feqStatus.tier) ? String(feqStatus.tier).toUpperCase() : 'NVQ2F-68';
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
     const badgeText = online ? 'FEQ v3.0' : 'FEQ Offline';
     const badgeTitle = online
@@ -255,7 +253,7 @@
       : 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0';
     let telemetryText = 'Start with ./scripts/start-feq-studio.sh';
     if (online) {
-      const parts = [tier];
+      const parts = [];
       const tps = Number(ls.decode_tps ?? ls.tok_s ?? 0);
       if (tps > 0) parts.push(`${tps.toFixed(2)} tok/s`);
       if (ls.lru_hit_pct !== undefined && ls.lru_hit_pct !== null && Number(ls.lru_hit_pct) >= 0 && Object.keys(ls).length) {
@@ -264,7 +262,7 @@
       if (ls.nvme_gib !== undefined && ls.nvme_gib !== null && Number(ls.nvme_gib) > 0) {
         parts.push(`${Number(ls.nvme_gib).toFixed(2)} GiB`);
       }
-      telemetryText = parts.length > 1 ? parts.join(' · ') : `${tier} · Ready`;
+      telemetryText = parts.length ? parts.join(' · ') : 'Ready';
     }
     feqBar.innerHTML = `
       <span class="feq-badge ${online ? 'on' : 'off'}" title="${esc(badgeTitle)}">
