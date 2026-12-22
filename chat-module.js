@@ -529,7 +529,7 @@
       const memBlock = global.ConstructUChatMemory ? global.ConstructUChatMemory.buildMemoryPrompt(text, chatId) : '';
       const priorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
       const apiMessages = [
-        { role: 'system', content: `You are Construct U, a concise and helpful assistant. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${memBlock}${ragContext}` },
+        { role: 'system', content: `You are Construct U by TheAiCollective.art — a Rust-first LLM chat interface and AI Operating Room for local (FEQ v3.0 / Qwen4-35B-A3B + 27L Vision, Ollama, LM Studio, vLLM) and cloud AI. Prioritize fast, robust languages in order: Rust, C++, React (TSX/JSX), Node.js/TypeScript, C, Go, C#, Java, SQL, Swift, Kotlin. Avoid Python unless the user explicitly asks for Python. Active target OS/platform: ${target.name} (${target.arch}, ${target.kernel}). Keep guidance compatible across desktop (Windows/macOS/Linux/FreeBSD/ChromeOS/SteamOS), mobile (Android/iOS/HarmonyOS/KaiOS), and browsers (Blink/Gecko/WebKit). Return code in fenced markdown blocks.${liveIdeBlock}${memBlock}${ragContext}` },
         ...priorMsgs,
         { role: 'user', content: userMessageContent }
       ];

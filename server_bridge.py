@@ -52,6 +52,11 @@ MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
 MAX_REA_BYTES = 2 * 1024 * 1024
 ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765", "null"}
+LOCAL_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$")
+
+
+def _is_allowed_origin(origin: str) -> bool:
+    return origin in ALLOWED_ORIGINS or bool(LOCAL_ORIGIN_RE.match(origin))
 CRATES_UA = "ConstructU-Studio/1.5.0 (https://github.com/DannyB-bit/construct-u)"
 
 REA_VERSION = "7.1.0"
@@ -705,7 +710,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         body = json.dumps(payload).encode("utf-8")
         origin = self.headers.get("Origin", "")
         self.send_response(status)
-        if origin in ALLOWED_ORIGINS:
+        if _is_allowed_origin(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
