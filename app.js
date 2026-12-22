@@ -21,6 +21,7 @@
   const AGENT_PORT = window.ConstructUAgentPort;
   const REA = window.ConstructUREA;
   const GPU_BG = window.ConstructUGpuBackdrop;
+  const DEBUGGER = window.ConstructUDebugger;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
   const closedTabs = [];
@@ -64,6 +65,8 @@
     bridgeRea: null,
     lastReaReport: null,
     foldedActive: false,
+    watchMode: false,
+    liveDiags: [],
     dirtyIds: new Set(),
     lastBridgeStderr: '',
     surgeryAttempt: 0,
@@ -324,7 +327,21 @@
     orReaSendChatBtn: $('or-rea-send-chat-btn'),
     orReaReport: $('or-rea-report'),
     orReaDomainSearch: $('or-rea-domain-search'),
-    orReaDomains: $('or-rea-domains')
+    orReaDomains: $('or-rea-domains'),
+    ideWatchBtn: $('ide-watch-btn'),
+    ideDbgBtn: $('ide-dbg-btn'),
+    ideDiagBar: $('ide-diag-bar'),
+    ideDiagPill: $('ide-diag-pill'),
+    ideDiagChips: $('ide-diag-chips'),
+    ideDbgPanel: $('ide-dbg-panel'),
+    ideDbgTraceBtn: $('ide-dbg-trace-btn'),
+    ideDbgDiffGreenBtn: $('ide-dbg-diff-green-btn'),
+    ideDbgRestoreGreenBtn: $('ide-dbg-restore-green-btn'),
+    ideDbgClearBpBtn: $('ide-dbg-clear-bp-btn'),
+    ideDbgMeta: $('ide-dbg-meta'),
+    ideDbgCmd: $('ide-dbg-cmd'),
+    ideDbgFrames: $('ide-dbg-frames'),
+    ideHealthPill: $('ide-health-pill')
   };
 
   function loadJson(key, fallback) {
@@ -657,23 +674,44 @@
   }
 
   function updateLineNumbers() {
-    const rawLines = dom.ideEditor.value.split('\n');
-    if (!state.idePrefs.wrap) {
-      const nums = [];
-      for (let i = 1; i <= Math.max(1, rawLines.length); i++) nums.push(i);
-      dom.ideLines.textContent = nums.join('\n');
-      return;
-    }
-    const width = Math.max(80, dom.ideEditor.clientWidth - 24);
-    const charW = Math.max(6, (Number(state.idePrefs.fontSize) || 13) * 0.61);
-    const maxCols = Math.max(10, Math.floor(width / charW));
-    const nums = [];
-    rawLines.forEach((line, idx) => {
-      const rows = Math.max(1, Math.ceil((line.length || 1) / maxCols));
-      nums.push(String(idx + 1));
-      for (let r = 1; r < rows; r++) nums.push('');
+    const active = getActiveIdeFile();
+    const fname = active ? active.name : '';
+    const errLines = new Set();
+    const warnLines = new Set();
+    (state.liveDiags || []).forEach((d) => {
+      if (d.severity === 'error') errLines.add(Number(d.line));
+      else warnLines.add(Number(d.line));
     });
-    dom.ideLines.textContent = nums.join('\n');
+    const rawLines = dom.ideEditor.value.split('\n');
+    const frag = document.createDocumentFragment();
+    const addRow = (num, isReal) => {
+      const sp = document.createElement('span');
+      sp.className = 'ln-row';
+      if (isReal) {
+        sp.dataset.line = String(num);
+        if (DEBUGGER && DEBUGGER.hasBreakpoint(fname, num)) sp.classList.add('has-bp');
+        if (errLines.has(num)) sp.classList.add('has-err');
+        else if (warnLines.has(num)) sp.classList.add('has-warn');
+        sp.textContent = String(num);
+      } else {
+        sp.textContent = '\u00a0';
+      }
+      frag.appendChild(sp);
+    };
+    if (!state.idePrefs.wrap) {
+      for (let i = 1; i <= Math.max(1, rawLines.length); i++) addRow(i, true);
+    } else {
+      const width = Math.max(80, dom.ideEditor.clientWidth - 24);
+      const charW = Math.max(6, (Number(state.idePrefs.fontSize) || 13) * 0.61);
+      const maxCols = Math.max(10, Math.floor(width / charW));
+      rawLines.forEach((line, idx) => {
+        const rows = Math.max(1, Math.ceil((line.length || 1) / maxCols));
+        addRow(idx + 1, true);
+        for (let r = 1; r < rows; r++) addRow(idx + 1, false);
+      });
+    }
+    dom.ideLines.innerHTML = '';
+    dom.ideLines.appendChild(frag);
   }
 
   function langKeyFromExt(ext) {
@@ -1074,6 +1112,7 @@
         dom.ideStatus.textContent = out.ok ? `OK (${out.durationMs}ms) · sha:${rcpt.sha256.slice(0, 6)}` : `Exit ${out.exitCode}`;
         OR.log.add('local-bridge', out.ok ? 'run-ok' : 'run-fail', `${active.name} exit=${out.exitCode} sha:${rcpt.sha256.slice(0, 8)}`);
         if (out.ok && inv.passed) {
+          DEBUGGER.recordGreen(active.name, active.content, rcpt.sha256, out.durationMs);
           const promo = AGENT_PORT.promoteIfVerified(meta.id, rcpt);
           if (promo.promoted > 0) {
             dom.ideStatus.textContent = `OK · promoted ${promo.promoted} verified RSI lesson(s)`;
@@ -1577,7 +1616,10 @@
       updateIdeStats();
       if (!dom.ideFindBar.classList.contains('hidden')) updateFindMatches();
       clearTimeout(depScanTimer);
-      depScanTimer = setTimeout(() => dom.orDepsScanBtn?.click(), 450);
+      depScanTimer = setTimeout(() => {
+        dom.orDepsScanBtn?.click();
+        if (typeof runLiveDiagnostics === 'function') runLiveDiagnostics();
+      }, 220);
     });
     ['click', 'keyup'].forEach((ev) => dom.ideEditor.addEventListener(ev, updateIdeStats));
     dom.ideEditor.addEventListener('scroll', () => {
@@ -1791,6 +1833,8 @@
       });
       OR.log.add('surgeon', rcpt.action, `${name} · sha:${rcpt.sha256.slice(0, 10)} · ${impact.risk}`);
       dom.ideStatus.textContent = `Accepted · sha:${rcpt.sha256.slice(0, 8)}`;
+      if (state.watchMode) runIdePreview();
+      if (typeof runLiveDiagnostics === 'function') runLiveDiagnostics();
     });
     dom.diffModal.addEventListener('click', (e) => { if (e.target === dom.diffModal) closeDiff(); });
 
@@ -3038,6 +3082,145 @@
       dom.ideStatus.textContent = `Staged REA prompt for ${state.lastReaReport.name}`;
     });
     renderOrRea();
+
+    /* REAL-TIME SUPER-DEBUGGER WIRING (v1.9.0) */
+    const runLiveDiagnostics = () => {
+      const active = getActiveIdeFile();
+      if (!active || !DEBUGGER) return;
+      const meta = LANGS.resolveByFilename(active.name);
+      const diags = DEBUGGER.analyzeLive(meta.id, active.content, SURGEON);
+      state.liveDiags = diags;
+      const errs = diags.filter((d) => d.severity === 'error').length;
+      const warns = diags.filter((d) => d.severity === 'warning').length;
+      const cls = errs > 0 ? 'err' : warns > 0 ? 'warn' : 'ok';
+      dom.ideDiagPill.textContent = `● ${errs} err · ${warns} warn`;
+      dom.ideDiagPill.className = `ide-health-pill ${cls}`;
+      dom.ideHealthPill.textContent = `● ${errs} err`;
+      dom.ideHealthPill.className = `ide-health-pill ${cls}`;
+      dom.ideDiagChips.innerHTML = '';
+      diags.slice(0, 8).forEach((d) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `ide-diag-chip ${d.severity === 'error' ? 'err' : 'warn'}`;
+        b.textContent = `L${d.line}: ${d.message.slice(0, 28)}`;
+        b.title = `[${d.source}] Line ${d.line}: ${d.message}`;
+        b.addEventListener('click', () => jumpToIdeLocation(active.name, d.line));
+        dom.ideDiagChips.appendChild(b);
+      });
+      updateLineNumbers();
+    };
+
+    const renderDbgPanel = () => {
+      const active = getActiveIdeFile();
+      if (!active || !DEBUGGER) return;
+      const meta = LANGS.resolveByFilename(active.name);
+      const bps = DEBUGGER.listBreakpoints(active.name);
+      const green = DEBUGGER.getLastGreen(active.name);
+      dom.ideDbgMeta.textContent = `BPs (${active.name}): ${bps.length ? bps.join(', ') : 'none (click line #)'} · Last Green: ${green ? `sha:${green.sha256.slice(0, 8)}` : 'none'}`;
+      dom.ideDbgCmd.textContent = DEBUGGER.buildNativeDebugCmd(meta.id, active.name, bps);
+      dom.ideDbgDiffGreenBtn.disabled = !green;
+      dom.ideDbgRestoreGreenBtn.disabled = !green;
+    };
+
+    dom.ideLines.addEventListener('click', (e) => {
+      const row = e.target.closest('.ln-row');
+      if (!row || !row.dataset.line) return;
+      const active = getActiveIdeFile();
+      if (!active || !DEBUGGER) return;
+      const ln = Number(row.dataset.line);
+      const next = DEBUGGER.toggleBreakpoint(active.name, ln);
+      updateLineNumbers();
+      renderDbgPanel();
+      dom.ideStatus.textContent = next.includes(ln) ? `Breakpoint set at L${ln}` : `Breakpoint removed at L${ln}`;
+    });
+
+    dom.ideWatchBtn.addEventListener('click', () => {
+      state.watchMode = !state.watchMode;
+      dom.ideWatchBtn.setAttribute('aria-pressed', String(state.watchMode));
+      dom.ideStatus.textContent = state.watchMode ? 'Watch ON — auto-verifies on save/accept' : 'Watch OFF';
+      if (state.watchMode) runIdePreview();
+    });
+
+    dom.ideDbgBtn.addEventListener('click', () => {
+      const hidden = dom.ideDbgPanel.classList.toggle('hidden');
+      dom.ideDbgBtn.setAttribute('aria-pressed', String(!hidden));
+      if (!hidden) renderDbgPanel();
+    });
+
+    dom.ideDbgClearBpBtn.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      if (active && DEBUGGER) DEBUGGER.clearBreakpoints(active.name);
+      updateLineNumbers();
+      renderDbgPanel();
+    });
+
+    dom.ideDbgDiffGreenBtn.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      const green = active && DEBUGGER ? DEBUGGER.getLastGreen(active.name) : null;
+      if (!green) return;
+      openDiffModal(active, green.code);
+    });
+
+    dom.ideDbgRestoreGreenBtn.addEventListener('click', () => {
+      const active = getActiveIdeFile();
+      const green = active && DEBUGGER ? DEBUGGER.getLastGreen(active.name) : null;
+      if (!green) return;
+      openCodeInIde(active.name, green.code, true);
+      runLiveDiagnostics();
+      dom.ideStatus.textContent = `Restored Last Green (sha:${green.sha256.slice(0, 8)})`;
+    });
+
+    dom.ideDbgTraceBtn.addEventListener('click', async () => {
+      const active = getActiveIdeFile();
+      if (!active || !DEBUGGER) return;
+      const meta = LANGS.resolveByFilename(active.name);
+      const bps = DEBUGGER.listBreakpoints(active.name);
+      dom.ideDbgFrames.innerHTML = '';
+      let res;
+      if (meta.id === 'js' || meta.id === 'mjs') {
+        res = DEBUGGER.traceJs(active.content, bps);
+      } else if (meta.id === 'py' && state.bridgeOnline) {
+        const r = await fetch(`${BRIDGE_URL}/debug/trace`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: active.content, breakpoints: bps })
+        });
+        res = await r.json();
+      } else {
+        const info = document.createElement('div');
+        info.className = 'or-muted small';
+        info.textContent = `Live step-trace supports JS (in-browser) & Python (via bridge). Use command above for ${meta.name}.`;
+        dom.ideDbgFrames.appendChild(info);
+        return;
+      }
+      if (res.error) {
+        const errEl = document.createElement('div');
+        errEl.className = 'or-log-row';
+        errEl.style.color = '#ff8c6b';
+        errEl.textContent = `Error: ${res.error}`;
+        dom.ideDbgFrames.appendChild(errEl);
+      }
+      const frames = res.frames || [];
+      if (!frames.length) {
+        const empty = document.createElement('div');
+        empty.className = 'or-muted small';
+        empty.textContent = '0 frames hit. Check breakpoints or code.';
+        dom.ideDbgFrames.appendChild(empty);
+      }
+      frames.slice(0, 40).forEach((fr) => {
+        const row = document.createElement('div');
+        row.className = 'or-log-row';
+        const ln = document.createElement('span'); ln.className = 'or-log-phase'; ln.textContent = `L${fr.line}`;
+        const vars = document.createElement('span'); vars.className = 'or-log-detail';
+        vars.textContent = Object.entries(fr.locals || {}).map(([k, v]) => `${k}=${v}`).join(' · ') || '(no locals)';
+        row.append(ln, vars);
+        dom.ideDbgFrames.appendChild(row);
+      });
+      dom.ideStatus.textContent = `Traced ${frames.length} frame(s)${res.truncated ? ' (capped)' : ''}`;
+    });
+
+    DEBUGGER.onChange(() => { updateLineNumbers(); if (!dom.ideDbgPanel.classList.contains('hidden')) renderDbgPanel(); });
+    runLiveDiagnostics();
+    renderDbgPanel();
     OR.agents.setPatchHandler((filename, newContent, agentName, requireApproval) => {
       setPanelOpen('right', true);
       switchOrTab('code');

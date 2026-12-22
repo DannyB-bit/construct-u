@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=30" />
+  <link rel="stylesheet" href="styles.css?v=32" />
 </head>
 <body>
   <canvas id="gpu-backdrop" aria-hidden="true"></canvas>
@@ -190,6 +190,8 @@
         <button class="text-btn" id="ide-dup-btn" title="Duplicate file">Dup</button>
         <button class="text-btn" id="ide-format-btn" title="Format code (JSON / smart indent)">Fmt</button>
         <button class="text-btn" id="ide-fold-btn" title="Fold / Unfold brace blocks" aria-pressed="false">Fold</button>
+        <button class="text-btn" id="ide-watch-btn" title="Auto-Verify on save/patch (Watch mode)" aria-pressed="false">Watch</button>
+        <button class="text-btn" id="ide-dbg-btn" title="Toggle Real-Time Debugger (breakpoints, trace, Last Green)" aria-pressed="false">Dbg</button>
         <button class="text-btn" id="ide-term-btn" title="Toggle Embedded Terminal (via local bridge)">Term</button>
         <button class="text-btn" id="ide-find-toggle-btn" title="Find & Replace (Ctrl+F)">Find</button>
         <button class="text-btn" id="ide-goto-btn" title="Go to line (Ctrl+G)">Ln</button>
@@ -222,6 +224,26 @@
           <button class="text-btn" id="ide-replace-btn" title="Replace current match">Replace</button>
           <button class="text-btn" id="ide-replace-all-btn" title="Replace all matches">All</button>
         </div>
+      </div>
+
+      <div class="ide-diag-bar" id="ide-diag-bar">
+        <span class="ide-health-pill ok" id="ide-diag-pill">● 0 err · 0 warn</span>
+        <div class="ide-diag-chips" id="ide-diag-chips"></div>
+      </div>
+
+      <div class="ide-dbg-panel hidden" id="ide-dbg-panel">
+        <div class="or-card-head">
+          <span class="or-accent-cyan">Real-Time Debugger</span>
+          <div class="or-btn-row">
+            <button type="button" class="pill-btn small primary" id="ide-dbg-trace-btn">Trace</button>
+            <button type="button" class="text-btn" id="ide-dbg-diff-green-btn" title="Diff active file vs Last Green">Diff Green</button>
+            <button type="button" class="text-btn" id="ide-dbg-restore-green-btn" title="Restore Last Green verified snapshot">Restore</button>
+            <button type="button" class="text-btn" id="ide-dbg-clear-bp-btn">Clear BPs</button>
+          </div>
+        </div>
+        <div class="or-muted small" id="ide-dbg-meta">Click any line number to toggle a red breakpoint dot.</div>
+        <code class="ide-dbg-cmd" id="ide-dbg-cmd"></code>
+        <div class="or-log" id="ide-dbg-frames"></div>
       </div>
 
       <div class="ide-workspace-split">
@@ -469,13 +491,14 @@
 
       <footer class="ide-statusbar" id="ide-statusbar">
         <span id="ide-cursor-pos">Ln 1, Col 1</span>
-        <span id="ide-doc-stats">1 lines · 0 chars</span>
+        <span id="ide-doc-stats" class="ide-sb-extra">1 lines · 0 chars</span>
+        <span id="ide-health-pill" class="ide-health-pill ok">● 0 err</span>
         <span id="ide-status">Ready</span>
         <span class="ide-status-right">
           <button type="button" class="ide-target-btn" id="ide-bridge-btn" title="Check local runner bridge (127.0.0.1:8766)">Bridge: Off</button>
           <button type="button" class="ide-target-btn" id="ide-target-btn" title="Select target OS / browser matrix">All OS</button>
-          <span id="ide-wrap-label">No Wrap</span>
-          <span>UTF-8</span>
+          <span id="ide-wrap-label" class="ide-sb-extra">No Wrap</span>
+          <span class="ide-sb-extra">UTF-8</span>
           <span class="ide-lang-dot-wrap"><i class="lang-dot" id="ide-lang-dot"></i><span id="ide-lang-name">Rust</span></span>
         </span>
       </footer>
@@ -634,6 +657,7 @@
   <script src="agent-port.js?v=2"></script>
   <script src="rea-engine.js?v=2"></script>
   <script src="gpu-backdrop.js?v=2"></script>
-  <script src="app.js?v=19"></script>
+  <script src="debugger.js?v=1"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

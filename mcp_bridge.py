@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.5.0"
+VERSION = "1.9.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -40,6 +40,7 @@ MCP_TOOLS = [
     {"name": "lsp_status", "description": "Check installed LSP binaries and install hints on this host.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "rea_status", "description": "Check installed morluto/rea (rea-agents@7.1.0) reverse-engineering backends & MCP config.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "rea_analyze", "description": "Safe static binary/artifact triage (magic bytes, SHA-256, entropy, strings, URLs) via local bridge.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "debug_trace", "description": "Run Python sys.settrace breakpoint/variable capture via local bridge (127.0.0.1:8766/debug/trace).", "inputSchema": {"type": "object", "properties": {"code": {"type": "string"}, "breakpoints": {"type": "array", "items": {"type": "integer"}}}, "required": ["code"]}},
     {"name": "list_receipts", "description": "List SHA-256 execution receipts from the live IDE.", "inputSchema": {"type": "object", "properties": {}}},
 ]
 
@@ -255,7 +256,7 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace"):
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":
@@ -264,6 +265,8 @@ def dispatch_mcp_tool(name: str, args: dict) -> dict:
                 return _http_json(f"{BRIDGE_HTTP}/rea/status")
             if name == "rea_analyze":
                 return _http_json(f"{BRIDGE_HTTP}/rea/analyze", args)
+            if name == "debug_trace":
+                return _http_json(f"{BRIDGE_HTTP}/debug/trace", args)
             return _http_json(f"{BRIDGE_HTTP}/lsp/status")
         # Route IDE tools through the live WebSocket relay first
         relay_res = _http_json(f"http://{HOST}:{PORT}/rpc", {"action": name, **(args or {})})

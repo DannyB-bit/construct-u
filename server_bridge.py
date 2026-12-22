@@ -22,7 +22,7 @@ from urllib.error import HTTPError, URLError
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.5.0"
+VERSION = "1.9.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -378,6 +378,68 @@ def query_lsp(lang: str, method: str, filename: str, code: str, line: int = 0, c
                 proc.kill()
 
 
+def trace_python(code: str, breakpoints: list[int] | None = None, max_steps: int = 400) -> dict:
+    """Real Python sys.settrace step & variable capture in an isolated temp subprocess."""
+    py = _pick_cmd("python", "python3")
+    if not py:
+        return {"ok": False, "error": "Python interpreter not found on host.", "frames": []}
+    bps = sorted({int(x) for x in (breakpoints or []) if int(x) >= 1})
+    harness = r'''
+import json, sys, io, contextlib, traceback
+code = sys.stdin.read()
+bps = set(json.loads(sys.argv[1]))
+max_steps = int(sys.argv[2])
+frames = []
+buf = io.StringIO()
+target_name = "<cu_target>"
+
+def _safe(v):
+    try:
+        s = repr(v)
+        return s[:80]
+    except Exception:
+        return "<unrepr>"
+
+def _tracer(frame, event, arg):
+    if frame.f_code.co_filename == target_name and event == "line":
+        ln = frame.f_lineno
+        if (not bps) or (ln in bps):
+            if len(frames) < max_steps:
+                locs = {k: _safe(v) for k, v in list(frame.f_locals.items())[:12] if not k.startswith("__")}
+                frames.append({"line": ln, "event": "line", "func": frame.f_code.co_name, "locals": locs})
+    return _tracer
+
+err = None
+try:
+    compiled = compile(code, target_name, "exec")
+    sys.settrace(_tracer)
+    with contextlib.redirect_stdout(buf):
+        exec(compiled, {"__name__": "__main__"})
+except Exception:
+    err = traceback.format_exc(limit=4)
+finally:
+    sys.settrace(None)
+
+print(json.dumps({"ok": err is None, "frames": frames, "stdout": buf.getvalue()[:4000], "error": err, "truncated": len(frames) >= max_steps}))
+'''
+    try:
+        with tempfile.TemporaryDirectory(prefix="cu_dbg_") as tmp:
+            hp = Path(tmp) / "tracer.py"
+            hp.write_text(harness, encoding="utf-8")
+            proc = subprocess.run(
+                [py, str(hp), json.dumps(bps), str(max(1, min(400, int(max_steps))))],
+                input=code, capture_output=True, text=True, timeout=TIMEOUT_SEC,
+                encoding="utf-8", errors="replace", cwd=tmp,
+            )
+            if proc.returncode != 0 or not proc.stdout.strip():
+                return {"ok": False, "frames": [], "error": proc.stderr[:2000] or "Tracer exited with error."}
+            return json.loads(proc.stdout.strip().splitlines()[-1])
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "frames": [], "error": f"Trace timed out after {TIMEOUT_SEC}s."}
+    except Exception as exc:
+        return {"ok": False, "frames": [], "error": str(exc)}
+
+
 def _pick_cmd(primary: str, fallback: str | None = None) -> str | None:
     if shutil.which(primary):
         return primary
@@ -536,7 +598,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze"):
+        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze", "/debug/trace"):
             self._send(404, {"ok": False, "error": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -547,6 +609,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             self._send(400, {"ok": False, "error": f"Bad JSON: {exc}"})
+            return
+        if self.path == "/debug/trace":
+            self._send(200, trace_python(str(data.get("code", "")), data.get("breakpoints") or []))
             return
         if self.path == "/rea/analyze":
             self._send(200, analyze_local_artifact(str(data.get("path", ""))))
@@ -614,6 +679,9 @@ def _self_test() -> int:
     rea_self = analyze_local_artifact(str(Path(__file__).resolve()))
     assert rea_self["ok"] and len(rea_self["sha256"]) == 64 and rea_self["stringCount"] > 10, rea_self
     print(f"REA_HOST_TEST: PASS -> {rea_st['installedCount']}/{rea_st['totalCount']} tools installed, self entropy={rea_self['entropy']}")
+    tr = trace_python("x = 2\ny = x * 5\nprint(y)\n", [2, 3])
+    assert tr["ok"] and len(tr["frames"]) == 2 and tr["frames"][0]["locals"].get("x") == "2", tr
+    print(f"PY_DEBUG_TRACE_TEST: PASS -> {len(tr['frames'])} bp frame(s), stdout={tr['stdout'].strip()}")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 
