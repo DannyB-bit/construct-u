@@ -1908,6 +1908,50 @@ html[data-theme="dark"] .tok-str { color: #b9f29d; }
 html[data-theme="dark"] .tok-num { color: #ffba82; }
 html[data-theme="dark"] .ide-target-btn.online { border-color: #6ee7a0; color: #6ee7a0; }
 
+/* WEBGPU / WEBGL2 OBSIDIAN BACKDROP (DARK THEME, v1.7.0) */
+#gpu-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+html[data-theme="dark"] #gpu-backdrop.active {
+  opacity: 1;
+}
+
+.workspace {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme="dark"] .workspace,
+html[data-theme="dark"] .center-column,
+html[data-theme="dark"] .chat-stream,
+html[data-theme="dark"] .empty-state {
+  background: transparent;
+}
+
+html[data-theme="dark"] .top-bar {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+}
+
+html[data-theme="dark"] .composer-box {
+  background: rgba(14, 14, 16, 0.78);
+  backdrop-filter: blur(16px);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .composer-box:focus-within {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
 html[data-theme="dark"] .send-btn {
   background: #ffffff;
   color: #000000;

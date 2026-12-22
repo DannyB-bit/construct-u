@@ -20,6 +20,7 @@
   const EDITOR_PRO = window.ConstructUEditorPro;
   const AGENT_PORT = window.ConstructUAgentPort;
   const REA = window.ConstructUREA;
+  const GPU_BG = window.ConstructUGpuBackdrop;
   const history = TOOLS.createHistory();
   const diskHandles = new Map();
   const closedTabs = [];
@@ -363,6 +364,7 @@
     document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.themeChoice === valid);
     });
+    if (GPU_BG) GPU_BG.setActive(valid === 'dark');
   }
 
   function setPanelOpen(side, open) {
@@ -3079,6 +3081,7 @@
   }
 
   setTheme(state.theme);
+  if (GPU_BG) GPU_BG.init(document.getElementById('gpu-backdrop'));
   applyIdePrefs();
   renderIde();
   bindEvents();
