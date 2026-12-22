@@ -2000,7 +2000,7 @@ html[data-theme="dark"] .composer-box:focus-within {
 /* CENTER HERO CREST (SIGNATURE EDITION, v1.8.3) */
 .hero-crest {
   display: block;
-  width: clamp(190px, 34vh, 295px);
+  width: clamp(230px, 46vh, 370px);
   height: auto;
   max-width: 72vw;
   object-fit: contain;
