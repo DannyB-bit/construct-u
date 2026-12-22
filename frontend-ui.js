@@ -157,7 +157,7 @@
             <div class="fe-row fe-between"><strong class="fe-eyebrow">Live Workspace</strong><span class="fe-live-pill">A2A Ready</span></div>
             <button type="button" class="fe-quick-link" id="fe-q-space">Enter 3D Space Builder <span>→</span></button>
             <button type="button" class="fe-quick-link" id="fe-q-gui">Skin Construct U GUI <span>→</span></button>
-            <button type="button" class="fe-quick-link" id="fe-q-a2a">Inspect 24 A2A Skills <span>→</span></button>
+            <button type="button" class="fe-quick-link" id="fe-q-a2a">Inspect 29 A2A Skills <span>→</span></button>
           </div>
         </aside>
         <section class="fe-feed-main">
@@ -655,7 +655,7 @@
           </div>
           ${skills.length ? `
             <input id="fe-skill-filter" class="fe-input" placeholder="Filter ${skills.length} discovered skills..." value="${esc(skillFilter)}" />
-            <div class="fe-skill-grid">${filtered.map((s) => `<button type="button" class="fe-skill-chip" data-skill="${esc(s.id)}" title="${esc(s.description || '')}">${esc(s.id)}</button>`).join('')}</div>` : '<p class="fe-muted">Click <strong>Discover</strong> to load all 24 live A2A skills as interactive buttons.</p>'}
+            <div class="fe-skill-grid">${filtered.map((s) => `<button type="button" class="fe-skill-chip" data-skill="${esc(s.id)}" title="${esc(s.description || '')}">${esc(s.id)}</button>`).join('')}</div>` : '<p class="fe-muted">Click <strong>Discover</strong> to load all 29 live A2A skills as interactive buttons.</p>'}
         </div>
         <div class="fe-card cu-spot">
           <div class="fe-row fe-between"><h3>Task Runner (<code>message/send</code>)</h3><button type="button" class="fe-btn" id="fe-copy-task">Copy JSON</button></div>
