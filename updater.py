@@ -44,41 +44,87 @@ def check_construct_u(fetch_remote: bool = True) -> dict:
     }
 
 
-def _find_rustup() -> str | None:
-    p = shutil.which("rustup")
-    if p:
-        return p
+def _find_bin(names: list[str], extra_dirs: list[Path] | None = None) -> str | None:
+    for n in names:
+        p = shutil.which(n)
+        if p:
+            return p
+    dirs = list(extra_dirs or [])
     if os.name == "nt":
-        cand = Path.home() / ".cargo" / "bin" / "rustup.exe"
-        if cand.is_file():
-            return str(cand)
+        dirs.extend([Path.home() / ".cargo" / "bin", Path(r"C:\mingw64\bin"), Path(r"C:\msys64\ucrt64\bin"), Path(r"C:\msys64\mingw64\bin")])
+        wroot = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
+        if wroot.is_dir():
+            for pkg in wroot.glob("BrechtSanders.WinLibs*"):
+                dirs.extend(pkg.glob("**/mingw64/bin"))
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        for n in names:
+            for ext in ("", ".exe", ".cmd"):
+                cand = d / f"{n}{ext}"
+                if cand.is_file():
+                    return str(cand)
     return None
 
 
+def _parse_rustup_check(text: str, active_tc: str) -> tuple[bool, str, str]:
+    """Return (has_real_update, current_ver, latest_ver) only when from_ver != to_ver."""
+    for ln in text.splitlines():
+        if active_tc and active_tc in ln:
+            m = re.search(r"(\d+\.\d+\.\d+)[^->]*->\s*(\d+\.\d+\.\d+)", ln)
+            if m:
+                return (m.group(1) != m.group(2)), m.group(1), m.group(2)
+    for ln in text.splitlines():
+        m = re.search(r"update available\s*:?\s*(\d+\.\d+\.\d+)[^->]*->\s*(\d+\.\d+\.\d+)", ln, re.I)
+        if m and m.group(1) != m.group(2):
+            return True, m.group(1), m.group(2)
+    return False, "", ""
+
+
 def _check_rust(fast: bool) -> dict:
-    rp = _find_rustup()
+    rp = _find_bin(["rustup"])
     if not rp:
-        return {"id": "rs", "name": "Rust (rustup)", "installed": False, "hasUpdate": False, "note": "Not installed"}
+        return {"id": "rs", "name": "Rust (rustc / rustup)", "installed": False, "hasUpdate": False, "note": "Not installed on this PC"}
+    _, act_out, _ = _run([rp, "show", "active-toolchain"], timeout=5)
+    active_tc = (act_out.strip().split()[0] if act_out.strip() else "").split("-x86_64")[0]
+    active_full = act_out.strip().split()[0] if act_out.strip() else ""
+    _, rv_out, _ = _run([rp, "run", active_full, "rustc", "--version"] if active_full else [rp, "--version"], timeout=5)
+    cur_m = re.search(r"(\d+\.\d+\.\d+)", rv_out)
+    cur_ver = cur_m.group(1) if cur_m else rv_out.strip()
+    if not cur_ver or "error" in rv_out.lower():
+        return {"id": "rs", "name": "Rust (rustc / rustup)", "installed": False, "hasUpdate": False, "note": "rustup present but active rustc broken/missing"}
     if fast:
-        rc, out, _ = _run([rp, "--version"], timeout=4)
-        return {"id": "rs", "name": "Rust (rustup)", "installed": rc == 0, "current": out.strip(), "hasUpdate": False, "note": "Installed (click Check Now for remote check)", "command": "rustup update"}
-    rc, out, err = _run([rp, "check"], timeout=12)
-    has_upd = "update available" in (out + err).lower()
-    return {
-        "id": "rs", "name": "Rust (rustup)", "installed": True, "hasUpdate": has_upd,
-        "note": (out.strip().splitlines() or ["Checked"])[0][:140], "command": "rustup update",
-    }
+        return {"id": "rs", "name": "Rust (rustc / rustup)", "installed": True, "current": cur_ver, "hasUpdate": False, "note": f"Installed ({active_full or active_tc})", "command": "rustup update"}
+    _, out, err = _run([rp, "check"], timeout=12)
+    has_upd, f_ver, t_ver = _parse_rustup_check(out + "\n" + err, active_full)
+    note = f"Update available: {f_ver} -> {t_ver} ({active_full})" if has_upd else f"Up to date ({cur_ver})"
+    return {"id": "rs", "name": "Rust (rustc / rustup)", "installed": True, "current": f_ver or cur_ver, "latest": t_ver or cur_ver, "hasUpdate": has_upd, "note": note, "command": "rustup update"}
+
+
+def _check_js() -> dict:
+    np = _find_bin(["node"])
+    if not np:
+        return {"id": "js", "name": "JavaScript (Node.js)", "installed": False, "hasUpdate": False, "note": "Not installed on this PC"}
+    _, out, _ = _run([np, "--version"], timeout=4)
+    return {"id": "js", "name": "JavaScript (Node.js)", "installed": True, "current": out.strip(), "hasUpdate": False, "note": f"Detected at {np}"}
+
+
+def _check_python() -> dict:
+    pp = _find_bin(["python", "python3"])
+    if not pp:
+        return {"id": "py", "name": "Python", "installed": False, "hasUpdate": False, "note": "Not installed on this PC"}
+    _, out, _ = _run([pp, "--version"], timeout=4)
+    return {"id": "py", "name": "Python", "installed": True, "current": out.strip(), "hasUpdate": False, "note": f"Detected at {pp}"}
 
 
 def _check_ts_npm(fast: bool) -> dict:
-    tsc = shutil.which("tsc")
+    tsc = _find_bin(["tsc"])
     if not tsc:
-        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": False, "hasUpdate": False, "note": "tsc not installed", "command": "npm install -g typescript typescript-language-server"}
-    rc_v, cur_v, _ = _run(["cmd", "/c", "tsc", "--version"] if os.name == "nt" else ["tsc", "--version"], timeout=5)
+        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": False, "hasUpdate": False, "note": "Not installed on this PC", "command": "npm install -g typescript typescript-language-server"}
+    rc_v, cur_v, _ = _run(["cmd", "/c", tsc, "--version"] if os.name == "nt" else [tsc, "--version"], timeout=5)
     cur_str = cur_v.strip()
     if fast:
-        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": True, "current": cur_str, "hasUpdate": False, "note": "Ready (click Check Now for npm check)", "command": "npm update -g typescript typescript-language-server"}
-    # Fast direct npm registry check (<1s) instead of slow `npm outdated -g` subprocess (~21s)
+        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": True, "current": cur_str, "hasUpdate": False, "note": "Installed locally", "command": "npm update -g typescript typescript-language-server"}
     m = re.search(r"(\d+\.\d+\.\d+)", cur_str)
     cur_sem = m.group(1) if m else ""
     try:
@@ -88,36 +134,32 @@ def _check_ts_npm(fast: bool) -> dict:
         has_upd = bool(cur_sem and latest and cur_sem != latest)
         return {
             "id": "ts", "name": "TypeScript / LSP (npm)", "installed": True,
-            "current": cur_str, "latest": latest, "hasUpdate": has_upd,
+            "current": cur_sem or cur_str, "latest": latest, "hasUpdate": has_upd,
             "note": f"Update available: {cur_sem} -> {latest}" if has_upd else f"Up to date ({latest or cur_str})",
             "command": "npm update -g typescript typescript-language-server",
         }
     except Exception as exc:
-        return {
-            "id": "ts", "name": "TypeScript / LSP (npm)", "installed": True,
-            "current": cur_str, "hasUpdate": False, "note": f"Registry check skipped ({type(exc).__name__})",
-            "command": "npm update -g typescript typescript-language-server",
-        }
+        return {"id": "ts", "name": "TypeScript / LSP (npm)", "installed": True, "current": cur_sem or cur_str, "hasUpdate": False, "note": f"Registry check skipped ({type(exc).__name__})", "command": "npm update -g typescript typescript-language-server"}
 
 
 def _check_cpp() -> dict:
-    gpp = shutil.which("g++") or shutil.which("clang++")
+    gpp = _find_bin(["g++", "clang++"])
     if not gpp:
-        return {"id": "cpp", "name": "C / C++ (g++)", "installed": False, "hasUpdate": False, "note": "Not installed"}
+        return {"id": "cpp", "name": "C / C++ (g++)", "installed": False, "hasUpdate": False, "note": "Not installed on this PC"}
     _, out, _ = _run([gpp, "--version"], timeout=4)
-    return {"id": "cpp", "name": "C / C++ (g++)", "installed": True, "current": (out.splitlines() or [""])[0][:80], "hasUpdate": False, "note": "Managed via winget/brew/apt", "command": "winget upgrade --id BrechtSanders.WinLibs.POSIX.UCRT"}
+    return {"id": "cpp", "name": "C / C++ (g++)", "installed": True, "current": (out.splitlines() or [""])[0][:80], "hasUpdate": False, "note": f"Detected at {gpp}", "command": "winget upgrade --id BrechtSanders.WinLibs.POSIX.UCRT"}
 
 
 def check_all(fast: bool = False) -> dict:
     if fast:
-        items = [check_construct_u(fetch_remote=False), _check_rust(True), _check_ts_npm(True), _check_cpp()]
+        items = [check_construct_u(fetch_remote=False), _check_rust(True), _check_ts_npm(True), _check_js(), _check_python(), _check_cpp()]
     else:
         with ThreadPoolExecutor(max_workers=3) as pool:
             f_git = pool.submit(check_construct_u, True)
             f_rs = pool.submit(_check_rust, False)
             f_ts = pool.submit(_check_ts_npm, False)
-            items = [f_git.result(), f_rs.result(), f_ts.result(), _check_cpp()]
-    updates_avail = sum(1 for i in items if i.get("hasUpdate"))
+            items = [f_git.result(), f_rs.result(), f_ts.result(), _check_js(), _check_python(), _check_cpp()]
+    updates_avail = sum(1 for i in items if i.get("installed") and i.get("hasUpdate"))
     return {"ok": True, "fast": fast, "updatesAvailable": updates_avail, "items": items, "checkedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
 
@@ -132,7 +174,7 @@ def apply_update(target_id: str, approved: bool = False) -> dict:
     if tid == "construct-u":
         rc, out, err = _run(["git", "pull", "--ff-only", "origin", "main"], timeout=30, cwd=ROOT)
     elif tid == "rs":
-        rp = _find_rustup()
+        rp = _find_bin(["rustup"])
         if not rp:
             return {"ok": False, "exitCode": 127, "error": "rustup not installed."}
         rc, out, err = _run([rp, "update"], timeout=120)
@@ -146,8 +188,12 @@ def apply_update(target_id: str, approved: bool = False) -> dict:
 
 
 def _self_test() -> int:
+    # Verify rustup parser rejects identical-version false positives!
+    assert _parse_rustup_check("stable-x86_64-pc-windows-gnu - update available: 1.100.1 -> 1.100.1", "stable-x86_64-pc-windows-gnu")[0] is False
+    has_u, fv, tv = _parse_rustup_check("stable-x86_64-pc-windows-msvc - update available: 1.96.1 -> 1.100.1", "stable-x86_64-pc-windows-msvc")
+    assert has_u is True and fv == "1.96.1" and tv == "1.100.1"
     res = check_all(fast=True)
-    assert res["ok"] and len(res["items"]) == 4 and res["items"][0]["id"] == "construct-u", res
+    assert res["ok"] and len(res["items"]) == 6 and res["items"][0]["id"] == "construct-u", res
     denied = apply_update("construct-u", approved=False)
     assert not denied["ok"] and denied["exitCode"] == 403 and denied["needsApproval"] is True, denied
     bad = apply_update("rm -rf /", approved=True)
