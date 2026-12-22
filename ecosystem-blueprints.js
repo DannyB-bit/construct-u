@@ -122,6 +122,20 @@
       filename: 'weathernext_ref.json',
       code: '{\n  "repo": "https://github.com/google-deepmind/weathernext",\n  "compute": "Google Colab Pro / Kaggle GPU / Cloud TPU"\n}\n',
     },
+    {
+      id: 'iiab', tier: 'Tier 1 · Offline Pi 4', lang: 'sh', title: 'iiab/iiab — Internet-in-a-Box Offline Library',
+      repo: 'https://github.com/iiab/iiab',
+      summary: 'Turns a Raspberry Pi 4 into a 100% offline Wi-Fi library (Wikipedia, StackOverflow, DevDocs, Maps, e-books). Plugs directly into Construct U /iiab/status & /iiab/search.',
+      filename: 'iiab_pi4_install.sh',
+      code: '# Run on Raspberry Pi OS 64-bit (192.168.1.207):\ncurl iiab.io/install.txt | bash\n# After install, probe inside Construct U FrontEnd -> Blueprints -> IIAB / Kiwix:\n#   http://box.lan  or  http://192.168.1.207:8080\n',
+    },
+    {
+      id: 'kiwix-tools', tier: 'Tier 1 · Offline ZIM', lang: 'sh', title: 'kiwix/kiwix-tools — Local .zim Search Server',
+      repo: 'https://github.com/kiwix/kiwix-tools',
+      summary: 'Standalone lightweight HTTP server for serving Wikipedia, StackOverflow, and DevDocs .zim archives over LAN with zero internet.',
+      filename: 'kiwix_serve.sh',
+      code: '# Serve local .zim archives on port 8080 (connect Construct U IIAB_URL=http://127.0.0.1:8080)\nkiwix-serve --port 8080 /path/to/wikipedia_en_mini.zim /path/to/stackoverflow.zim\n',
+    },
   ];
 
   async function fetchHostStatus() {
@@ -133,5 +147,5 @@
     }
   }
 
-  global.ConstructUEcosystem = { VERSION: '1.15.0', BLUEPRINTS, fetchHostStatus };
+  global.ConstructUEcosystem = { VERSION: '1.16.0', BLUEPRINTS, fetchHostStatus };
 })(window);

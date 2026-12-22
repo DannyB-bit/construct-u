@@ -26,7 +26,7 @@ from a2a_support import build_agent_card, handle_a2a_message
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -58,6 +58,8 @@ MCP_TOOLS = [
     {"name": "sandbox_status", "description": "Check whether pydantic/monty (deny-by-default Rust Python VM) and google/osv-scanner (CVE scanner) are installed on this host.", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "run_sandbox", "description": "Execute safe subset Python inside pydantic/monty deny-by-default Rust VM (fail-closed if not installed).", "inputSchema": {"type": "object", "properties": {"code": {"type": "string"}, "inputs": {"type": "object"}}, "required": ["code"]}},
     {"name": "security_osv_scan", "description": "Run google/osv-scanner CVE vulnerability audit on a project folder (fail-closed if not installed).", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}},
+    {"name": "iiab_status", "description": "Probe local/LAN Internet-in-a-Box (IIAB) / Kiwix server for installed offline .zim libraries.", "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}}},
+    {"name": "iiab_search", "description": "Search offline Wikipedia/StackOverflow/DevDocs .zim books on a LAN IIAB / Kiwix server.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "url": {"type": "string"}, "book": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["q"]}},
 ]
 
 
@@ -289,7 +291,7 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search"):
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":
@@ -309,6 +311,18 @@ def dispatch_mcp_tool(name: str, args: dict) -> dict:
             if name == "security_osv_scan":
                 q = f"?path={quote(str(args['path']))}" if args.get("path") else ""
                 return _http_json(f"{BRIDGE_HTTP}/security/osv{q}")
+            if name == "iiab_status":
+                q = f"?url={quote(str(args['url']))}" if args.get("url") else ""
+                return _http_json(f"{BRIDGE_HTTP}/iiab/status{q}")
+            if name == "iiab_search":
+                qp = f"?q={quote(str(args.get('q', '')))}"
+                if args.get("url"):
+                    qp += f"&url={quote(str(args['url']))}"
+                if args.get("book"):
+                    qp += f"&book={quote(str(args['book']))}"
+                if args.get("limit"):
+                    qp += f"&limit={int(args['limit'])}"
+                return _http_json(f"{BRIDGE_HTTP}/iiab/search{qp}")
             return _http_json(f"{BRIDGE_HTTP}/lsp/status")
         # Route IDE tools through the live WebSocket relay first
         relay_res = _http_json(f"http://{HOST}:{PORT}/rpc", {"action": name, **(args or {})})

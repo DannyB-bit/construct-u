@@ -452,6 +452,21 @@
         <div class="fe-two-col" id="fe-sb-grid"><div class="fe-muted">Probing host tools...</div></div>
         <pre class="fe-code hidden" id="fe-osv-out"></pre>
       </div>
+      <div class="fe-card cu-spot fe-preset-card">
+        <div class="fe-row fe-between">
+          <div><h3>IIAB / Kiwix Offline Knowledge Library</h3><span class="fe-muted">Connect a Raspberry Pi 4 or LAN Internet-in-a-Box (<code>http://192.168.1.207:8080</code> or <code>http://box.lan</code>)</span></div>
+          <span class="fe-chip" id="fe-iiab-badge">Not probed</span>
+        </div>
+        <div class="fe-row">
+          <input id="fe-iiab-url" class="fe-input fe-mono" value="${esc((global.localStorage && global.localStorage.getItem('construct_u_iiab_url')) || 'http://192.168.1.207:8080')}" placeholder="http://box.lan or http://192.168.1.207:8080" />
+          <button type="button" class="fe-btn fe-btn-primary" id="fe-iiab-probe">Probe Library</button>
+        </div>
+        <div class="fe-row">
+          <input id="fe-iiab-q" class="fe-input" placeholder="Search offline Wikipedia / StackOverflow / DevDocs .zim..." />
+          <button type="button" class="fe-btn" id="fe-iiab-search">Search Offline</button>
+        </div>
+        <pre class="fe-code hidden" id="fe-iiab-out"></pre>
+      </div>
       <div class="fe-bp-grid">
         ${list.map((b) => `
           <article class="fe-card cu-spot fe-bp-card">
@@ -487,6 +502,35 @@
       try {
         const r = await fetch('http://127.0.0.1:8766/security/osv');
         out.textContent = JSON.stringify(await r.json(), null, 2);
+      } catch (err) { out.textContent = `Error: ${err.message}`; }
+    });
+    const saveIiabUrl = () => {
+      const u = stage.querySelector('#fe-iiab-url').value.trim();
+      if (u && global.localStorage) global.localStorage.setItem('construct_u_iiab_url', u);
+      return u;
+    };
+    stage.querySelector('#fe-iiab-probe').addEventListener('click', async () => {
+      const u = saveIiabUrl();
+      const out = stage.querySelector('#fe-iiab-out');
+      const badge = stage.querySelector('#fe-iiab-badge');
+      out.classList.remove('hidden');
+      out.textContent = `Probing ${u} via :8766/iiab/status ...`;
+      try {
+        const d = await (await fetch(`http://127.0.0.1:8766/iiab/status?url=${encodeURIComponent(u)}`)).json();
+        badge.textContent = d.reachable ? `Online · ${d.bookCount} ZIMs · ${d.latencyMs}ms` : 'Offline';
+        out.textContent = JSON.stringify(d, null, 2).slice(0, 3600);
+      } catch (err) { badge.textContent = 'Bridge Offline'; out.textContent = `Error: ${err.message}`; }
+    });
+    stage.querySelector('#fe-iiab-search').addEventListener('click', async () => {
+      const u = saveIiabUrl();
+      const q = stage.querySelector('#fe-iiab-q').value.trim();
+      if (!q) return;
+      const out = stage.querySelector('#fe-iiab-out');
+      out.classList.remove('hidden');
+      out.textContent = `Searching offline library for "${q}" ...`;
+      try {
+        const d = await (await fetch(`http://127.0.0.1:8766/iiab/search?q=${encodeURIComponent(q)}&url=${encodeURIComponent(u)}&limit=8`)).json();
+        out.textContent = JSON.stringify(d, null, 2).slice(0, 3600);
       } catch (err) { out.textContent = `Error: ${err.message}`; }
     });
     stage.querySelectorAll('[data-bp-id]').forEach((btn) => btn.addEventListener('click', () => {

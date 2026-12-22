@@ -2,7 +2,7 @@
   "name": "Construct U Operating Room",
   "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
   "url": "http://127.0.0.1:8767/a2a",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "protocolVersion": "0.2.5",
   "provider": {
     "organization": "Construct U (Localhost)",
@@ -500,6 +500,42 @@
       "id": "security_osv_scan",
       "name": "Security Osv Scan",
       "description": "Run google/osv-scanner CVE vulnerability audit on a project folder (fail-closed if not installed).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "iiab_status",
+      "name": "Iiab Status",
+      "description": "Probe local/LAN Internet-in-a-Box (IIAB) / Kiwix server for installed offline .zim libraries.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "iiab_search",
+      "name": "Iiab Search",
+      "description": "Search offline Wikipedia/StackOverflow/DevDocs .zim books on a LAN IIAB / Kiwix server.",
       "tags": [
         "construct-u",
         "ide",

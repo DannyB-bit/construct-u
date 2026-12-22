@@ -167,6 +167,22 @@
           };
         });
       }
+    },
+    iiab: {
+      name: 'IIAB Offline',
+      group: ['web', 'code', 'academic'],
+      async run(q) {
+        const customUrl = (typeof localStorage !== 'undefined' && localStorage.getItem('construct_u_iiab_url')) || '';
+        const qp = `q=${encodeURIComponent(q)}&limit=5${customUrl ? `&url=${encodeURIComponent(customUrl)}` : ''}`;
+        const d = await fetchJsonWithTimeout(`http://127.0.0.1:8766/iiab/search?${qp}`, 2800);
+        if (!d || !d.reachable) throw new Error((d && d.error) || 'IIAB/Kiwix offline');
+        return (d.results || []).map((r) => ({
+          title: r.title,
+          url: r.url,
+          snippet: r.snippet || 'Offline IIAB / Kiwix ZIM entry',
+          source: 'IIAB Offline'
+        }));
+      }
     }
   };
 

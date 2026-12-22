@@ -21,10 +21,11 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from security_sandbox import detect_monty, detect_osv_scanner, run_monty_sandbox, run_osv_scan
+from iiab_offline import detect_iiab, search_kiwix
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -726,6 +727,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             target = qs.get("path", [None])[0]
             self._send(200, run_osv_scan(target))
+            return
+        if parsed.path == "/iiab/status":
+            qs = parse_qs(parsed.query)
+            url = qs.get("url", [None])[0]
+            self._send(200, detect_iiab(url))
+            return
+        if parsed.path == "/iiab/search":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            url = qs.get("url", [None])[0]
+            book = qs.get("book", [""])[0]
+            lim = int(qs.get("limit", ["8"])[0] or "8")
+            self._send(200, search_kiwix(q, url, book, lim))
             return
         if parsed.path == "/proxy/crates":
             qs = parse_qs(parsed.query)
