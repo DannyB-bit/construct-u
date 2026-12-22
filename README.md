@@ -66,7 +66,7 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `frontend-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `ecosystem-blueprints.js` · `frontend-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `security_sandbox.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
 
 ## Brand & App Store Icon Pack (`v1.8.0+`)
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
@@ -87,4 +87,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.13.0` (Private repository — `FrontEnd` door-icon 3D A2A portal, 24 MCP/A2A tools, beginner-to-pro + AI-friendly docs, live LLM auto-context, multi-shell terminal: PowerShell/CMD/Git Bash/WSL/Bash/Zsh).
+- Version: `v1.15.0` (Private repository — `FrontEnd` Cult-UI 3D A2A portal, `Blueprints` ecosystem pack, fail-closed `pydantic/monty` & `google/osv-scanner` routes, 27 MCP/A2A tools, beginner-to-pro + AI-friendly docs, multi-shell terminal).

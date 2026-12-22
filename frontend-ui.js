@@ -74,6 +74,7 @@
             <button type="button" class="fe-tab active" data-fe-tab="feed">Feed</button>
             <button type="button" class="fe-tab" data-fe-tab="profiles">Profiles</button>
             <button type="button" class="fe-tab" data-fe-tab="spaces">3D Spaces</button>
+            <button type="button" class="fe-tab" data-fe-tab="blueprints">Blueprints</button>
             <button type="button" class="fe-tab" data-fe-tab="gui">GUI Studio</button>
             <button type="button" class="fe-tab" data-fe-tab="a2a">A2A Hub</button>
           </nav>
@@ -108,6 +109,7 @@
     if (activeTab === 'feed') renderFeed(stage);
     else if (activeTab === 'profiles') renderProfiles(stage);
     else if (activeTab === 'spaces') renderSpaces(stage);
+    else if (activeTab === 'blueprints') renderBlueprints(stage);
     else if (activeTab === 'gui') renderGuiStudio(stage);
     else renderA2AHub(stage);
     bindSpotlights(stage);
@@ -436,6 +438,64 @@
         selectedObjId = null; render();
       });
     }
+  }
+
+  function renderBlueprints(stage) {
+    const eco = global.ConstructUEcosystem;
+    const list = eco ? eco.BLUEPRINTS : [];
+    stage.innerHTML = `
+      <div class="fe-card cu-spot fe-preset-card">
+        <div class="fe-row fe-between">
+          <div><h3>Security &amp; Sandbox Host Status</h3><span class="fe-muted">Live probe via <code>http://127.0.0.1:8766/sandbox/status</code> (fail-closed — zero mocks)</span></div>
+          <div class="fe-row"><button type="button" class="fe-btn" id="fe-osv-btn">Run OSV CVE Scan</button><button type="button" class="fe-btn fe-btn-primary" id="fe-sb-refresh">Refresh Status</button></div>
+        </div>
+        <div class="fe-two-col" id="fe-sb-grid"><div class="fe-muted">Probing host tools...</div></div>
+        <pre class="fe-code hidden" id="fe-osv-out"></pre>
+      </div>
+      <div class="fe-bp-grid">
+        ${list.map((b) => `
+          <article class="fe-card cu-spot fe-bp-card">
+            <div class="fe-row fe-between"><span class="fe-badge">${esc(b.tier)}</span><span class="fe-kind">${esc(b.lang)}</span></div>
+            <h4>${esc(b.title)}</h4>
+            <p class="fe-post-body">${esc(b.summary)}</p>
+            <div class="fe-row fe-between">
+              <a class="fe-link" href="${esc(safeUrl(b.repo))}" target="_blank" rel="noopener">Open Repo ↗</a>
+              <button type="button" class="fe-btn fe-btn-primary" data-bp-id="${esc(b.id)}">Send to IDE →</button>
+            </div>
+          </article>`).join('')}
+      </div>`;
+
+    const loadStatus = async () => {
+      const grid = stage.querySelector('#fe-sb-grid');
+      if (!eco) { grid.textContent = 'Ecosystem module unavailable.'; return; }
+      const st = await eco.fetchHostStatus();
+      if (!st || !st.ok) {
+        grid.innerHTML = `<div class="fe-peer-row"><span>Bridge offline (<code>server_bridge.py :8766</code>)</span><span class="fe-chip">Offline</span></div>`;
+        return;
+      }
+      const m = st.monty || {}, o = st.osv || {};
+      grid.innerHTML = `
+        <div class="fe-peer-row"><div><strong>pydantic/monty (Rust Python VM)</strong><div class="fe-muted fe-mono">${esc(m.installed ? (m.backend || 'installed') : m.install)}</div></div><span class="fe-chip">${m.installed ? 'Installed' : 'Missing'}</span></div>
+        <div class="fe-peer-row"><div><strong>google/osv-scanner (CVE Audit)</strong><div class="fe-muted fe-mono">${esc(o.installed ? (o.path || 'installed') : o.install)}</div></div><span class="fe-chip">${o.installed ? 'Installed' : 'Missing'}</span></div>`;
+    };
+    loadStatus();
+    stage.querySelector('#fe-sb-refresh').addEventListener('click', loadStatus);
+    stage.querySelector('#fe-osv-btn').addEventListener('click', async () => {
+      const out = stage.querySelector('#fe-osv-out');
+      out.classList.remove('hidden');
+      out.textContent = 'Running GET http://127.0.0.1:8766/security/osv ...';
+      try {
+        const r = await fetch('http://127.0.0.1:8766/security/osv');
+        out.textContent = JSON.stringify(await r.json(), null, 2);
+      } catch (err) { out.textContent = `Error: ${err.message}`; }
+    });
+    stage.querySelectorAll('[data-bp-id]').forEach((btn) => btn.addEventListener('click', () => {
+      const bp = list.find((x) => x.id === btn.dataset.bpId);
+      if (bp) {
+        global.dispatchEvent(new CustomEvent('construct-u-open-snippet', { detail: { filename: bp.filename, code: bp.code } }));
+        close();
+      }
+    }));
   }
 
   function renderGuiStudio(stage) {

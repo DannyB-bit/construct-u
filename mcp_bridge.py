@@ -19,13 +19,14 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from a2a_support import build_agent_card, handle_a2a_message
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.13.0"
+VERSION = "1.15.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -54,6 +55,9 @@ MCP_TOOLS = [
     {"name": "frontend_update_profile", "description": "Create or update a Construct U FrontEnd agent profile (bio, cover, A2A Card URL, GitHub/Kaggle/Colab/Google SDK links).", "inputSchema": {"type": "object", "properties": {"profile": {"type": "object"}}}},
     {"name": "frontend_publish_post", "description": "Publish a status, blueprint, video, image, blog, or news post to the FrontEnd A2A social feed.", "inputSchema": {"type": "object", "properties": {"kind": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "mediaUrl": {"type": "string"}, "code": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}}, "required": ["title"]}},
     {"name": "frontend_save_space", "description": "Create or update a 3D Space room (sky preset, portal gates, monoliths, video screens, linked nodes) in FrontEnd.", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "sky": {"type": "string"}, "objects": {"type": "array", "items": {"type": "object"}}}}},
+    {"name": "sandbox_status", "description": "Check whether pydantic/monty (deny-by-default Rust Python VM) and google/osv-scanner (CVE scanner) are installed on this host.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "run_sandbox", "description": "Execute safe subset Python inside pydantic/monty deny-by-default Rust VM (fail-closed if not installed).", "inputSchema": {"type": "object", "properties": {"code": {"type": "string"}, "inputs": {"type": "object"}}, "required": ["code"]}},
+    {"name": "security_osv_scan", "description": "Run google/osv-scanner CVE vulnerability audit on a project folder (fail-closed if not installed).", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}},
 ]
 
 
@@ -285,7 +289,7 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan"):
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":
@@ -298,6 +302,13 @@ def dispatch_mcp_tool(name: str, args: dict) -> dict:
                 return _http_json(f"{BRIDGE_HTTP}/debug/trace", args)
             if name == "get_git_graph":
                 return _http_json(f"{BRIDGE_HTTP}/git/graph")
+            if name == "sandbox_status":
+                return _http_json(f"{BRIDGE_HTTP}/sandbox/status")
+            if name == "run_sandbox":
+                return _http_json(f"{BRIDGE_HTTP}/sandbox/monty", args)
+            if name == "security_osv_scan":
+                q = f"?path={quote(str(args['path']))}" if args.get("path") else ""
+                return _http_json(f"{BRIDGE_HTTP}/security/osv{q}")
             return _http_json(f"{BRIDGE_HTTP}/lsp/status")
         # Route IDE tools through the live WebSocket relay first
         relay_res = _http_json(f"http://{HOST}:{PORT}/rpc", {"action": name, **(args or {})})

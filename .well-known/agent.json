@@ -2,7 +2,7 @@
   "name": "Construct U Operating Room",
   "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
   "url": "http://127.0.0.1:8767/a2a",
-  "version": "1.13.0",
+  "version": "1.15.0",
   "protocolVersion": "0.2.5",
   "provider": {
     "organization": "Construct U (Localhost)",
@@ -446,6 +446,60 @@
       "id": "frontend_save_space",
       "name": "Frontend Save Space",
       "description": "Create or update a 3D Space room (sky preset, portal gates, monoliths, video screens, linked nodes) in FrontEnd.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "sandbox_status",
+      "name": "Sandbox Status",
+      "description": "Check whether pydantic/monty (deny-by-default Rust Python VM) and google/osv-scanner (CVE scanner) are installed on this host.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "run_sandbox",
+      "name": "Run Sandbox",
+      "description": "Execute safe subset Python inside pydantic/monty deny-by-default Rust VM (fail-closed if not installed).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "security_osv_scan",
+      "name": "Security Osv Scan",
+      "description": "Run google/osv-scanner CVE vulnerability audit on a project folder (fail-closed if not installed).",
       "tags": [
         "construct-u",
         "ide",

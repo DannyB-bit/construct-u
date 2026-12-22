@@ -2544,3 +2544,8 @@ html[data-theme="grey"] .fe-act-btn.on, html[data-theme="grey"] .fe-act-btn.acce
 html[data-fe-mod="on"] body { font-family: var(--fe-font, inherit); }
 html[data-fe-mod="on"] .composer { border-radius: var(--fe-radius, 22px) !important; backdrop-filter: blur(var(--fe-blur, 14px)); box-shadow: 0 0 28px color-mix(in srgb, var(--fe-accent-a, #00e5ff) 24%, transparent); border-color: color-mix(in srgb, var(--fe-accent-a, #00e5ff) 45%, transparent) !important; }
 html[data-fe-mod="on"] .brand-title { background: linear-gradient(95deg, var(--fe-accent-a, #00e5ff), var(--fe-accent-b, #ff2d6f)); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+
+/* Ecosystem Blueprints Grid (v1.15.0) */
+.fe-bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 13px; }
+.fe-bp-card h4 { margin: 0; font-size: 0.96rem; letter-spacing: -0.02em; }
+.fe-bp-card .fe-post-body { flex: 1; }

@@ -20,9 +20,11 @@ from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
+from security_sandbox import detect_monty, detect_osv_scanner, run_monty_sandbox, run_osv_scan
+
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.12.0"
+VERSION = "1.15.0"
 TIMEOUT_SEC = 10
 MAX_BODY = 512 * 1024
 MAX_STATE_FILE = 256 * 1024
@@ -717,6 +719,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if parsed.path == "/shells":
             self._send(200, detect_shells())
             return
+        if parsed.path == "/sandbox/status":
+            self._send(200, {"ok": True, "monty": detect_monty(), "osv": detect_osv_scanner()})
+            return
+        if parsed.path == "/security/osv":
+            qs = parse_qs(parsed.query)
+            target = qs.get("path", [None])[0]
+            self._send(200, run_osv_scan(target))
+            return
         if parsed.path == "/proxy/crates":
             qs = parse_qs(parsed.query)
             q = qs.get("q", [""])[0]
@@ -726,7 +736,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze", "/debug/trace"):
+        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze", "/debug/trace", "/sandbox/monty"):
             self._send(404, {"ok": False, "error": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -740,6 +750,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/debug/trace":
             self._send(200, trace_python(str(data.get("code", "")), data.get("breakpoints") or []))
+            return
+        if self.path == "/sandbox/monty":
+            self._send(200, run_monty_sandbox(str(data.get("code", "")), data.get("inputs")))
             return
         if self.path == "/rea/analyze":
             self._send(200, analyze_local_artifact(str(data.get("path", ""))))
