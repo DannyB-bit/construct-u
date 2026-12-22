@@ -15,7 +15,7 @@ A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio designed f
 
 ## Architecture
 
-- **Center Column (Chat — stays intact):** Minimal `Construct U` header & transparent **Signature Edition crest** (`construct-u-collective-signature-transparent-1024.png`, `clamp(230px, 46vh, 370px)`) with responsive `@container` top-bar spacing when both panels are open. Supports Ollama NDJSON streaming, OpenAI-compatible SSE endpoints, optional WebLLM (`../web-llm.js`), Live Talk (`SpeechRecognition` / `speechSynthesis`), and fenced code blocks with `Copy` & `Edit in IDE →`.
+- **Center Column (Chat — stays intact):** Minimal `Construct U` header & transparent **Signature Edition crest** (`construct-u-collective-signature-transparent-1024.png`, `clamp(230px, 46vh, 370px)`) with responsive `@container` top-bar spacing when both panels are open. Features the **Door Icon (`FrontEnd`)** next to the Settings gear that warps through an Oncyber-inspired wind-tunnel animation into the **`FrontEnd` A2A Spatial Hub** (`Feed` for videos/images/blueprints/blogs/news/comments, `Profiles` linking GitHub/Kaggle/Colab/Google SDK/HF/X/Discord, interactive `3D Spaces` builder, live `GUI Studio`, and `A2A Hub`). Supports Ollama NDJSON streaming, OpenAI-compatible SSE endpoints, optional WebLLM (`../web-llm.js`), Live Talk (`SpeechRecognition` / `speechSynthesis`), and fenced code blocks with `Copy` & `Edit in IDE →`.
 - **Left Slide-In Panel (`Ctrl+B`):**
   - **Files:** upload or drag-and-drop local files, preview, attach to chat context, or send to the IDE.
   - **Web Research (9-Source RRF `k=60`):** live parallel search across **Wikipedia**, **DuckDuckGo**, **HackerNews**, **StackOverflow**, **GitHub**, **OpenAlex**, **MDN Docs**, **crates.io**, and **npm** (`Deep Web`, `Coding Truth`, and `Academic` modes), channel health chips with latency (`ms`), instant memory cache, research history, and **Grounded Answer Digest** with inline `[1]`..`[n]` citations.
@@ -66,7 +66,7 @@ Optional WebLLM browser backend: place `web-llm.js` at `../web-llm.js` relative 
 `Ctrl+B` Left panel · `Ctrl+J` Right OR panel · `Ctrl+S` Save · `Ctrl+D` Next occurrence · `Ctrl+/` Toggle comment · `Ctrl+F` Find/Replace · `Ctrl+G` Go to line · `Ctrl+Z` / `Ctrl+Y` Undo/Redo · `Ctrl+Shift+T` Reopen closed tab · `Alt+Z` Word wrap · `Shift+Tab` Unindent.
 
 ## Files
-`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
+`index.html` · `styles.css` · `app.js` · `languages.js` · `targets.js` · `ide-tools.js` · `or-suite.js` · `lang-rag.js` · `lang-rsi.js` · `surgeon.js` · `knowledge-engine.js` · `editor-pro.js` · `agent-port.js` · `rea-engine.js` · `gpu-backdrop.js` · `debugger.js` · `frontend-engine.js` · `frontend-portal.js` · `frontend-ui.js` · `manifest.webmanifest` · `favicon.svg` · `server_bridge.py` · `mcp_bridge.py` · `a2a_support.py` · `.well-known/agent.json` · `AGENTS.md` · `llms.txt` · `docs/*`
 
 ## Brand & App Store Icon Pack (`v1.8.0+`)
 - **Black App Store / PWA:** `construct-u-favicon-1024.png`, `construct-u-icon-512.png`, `construct-u-favicon-256.png`, `construct-u-icon-192.png`, `construct-u-icon-180.png`
@@ -87,4 +87,4 @@ python mcp_bridge.py --self-test
 - `crates.io` searches route automatically through `server_bridge.py` (`/proxy/crates`) when online, eliminating `HTTP 403` User-Agent blocks.
 - RSI lessons observed during a Surgery Pass are staged first and promoted into a language Expert's RAG pack & graph **only after** a verified `exitCode === 0` & `invariantsPassed === true` SHA-256 receipt lands.
 - API keys entered in Settings are stored only in browser `localStorage` on your device.
-- Version: `v1.12.0` (Private repository — 20 MCP tools, A2A `0.2.5` Agent Card & JSON-RPC, beginner-to-pro + AI-friendly docs, live LLM auto-context, multi-shell terminal: PowerShell/CMD/Git Bash/WSL/Bash/Zsh).
+- Version: `v1.13.0` (Private repository — `FrontEnd` door-icon 3D A2A portal, 24 MCP/A2A tools, beginner-to-pro + AI-friendly docs, live LLM auto-context, multi-shell terminal: PowerShell/CMD/Git Bash/WSL/Bash/Zsh).

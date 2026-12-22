@@ -287,6 +287,26 @@
         return checkpoints.map(({ id, ts, label, fileCount, sha256 }) => ({ id, ts, label, fileCount, sha256 }));
       case 'list_receipts':
         return surgeon ? surgeon.listReceipts() : [];
+      case 'frontend_get_profile': {
+        const fe = root.ConstructUFrontEndData;
+        if (!fe) throw new Error('FrontEnd module unavailable.');
+        return { ok: true, profile: fe.getActiveProfile(), spaces: fe.getState().spaces.map((s) => ({ id: s.id, name: s.name, sky: s.sky, objectCount: (s.objects || []).length })), postCount: fe.getState().posts.length };
+      }
+      case 'frontend_update_profile': {
+        const fe = root.ConstructUFrontEnd;
+        if (!fe) throw new Error('FrontEnd module unavailable.');
+        return { ok: true, profile: fe.saveProfile(cmd.profile || cmd) };
+      }
+      case 'frontend_publish_post': {
+        const fe = root.ConstructUFrontEnd;
+        if (!fe) throw new Error('FrontEnd module unavailable.');
+        return { ok: true, post: fe.publishPost(cmd.post || cmd) };
+      }
+      case 'frontend_save_space': {
+        const fe = root.ConstructUFrontEnd;
+        if (!fe) throw new Error('FrontEnd module unavailable.');
+        return { ok: true, space: fe.saveSpace(cmd.space || cmd) };
+      }
       default:
         throw new Error(`Unknown action: ${cmd.action}`);
     }

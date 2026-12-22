@@ -2,7 +2,7 @@
   "name": "Construct U Operating Room",
   "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
   "url": "http://127.0.0.1:8767/a2a",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "protocolVersion": "0.2.5",
   "provider": {
     "organization": "Construct U (Localhost)",
@@ -374,6 +374,78 @@
       "id": "list_receipts",
       "name": "List Receipts",
       "description": "List SHA-256 execution receipts from the live IDE.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "frontend_get_profile",
+      "name": "Frontend Get Profile",
+      "description": "Read the active Construct U FrontEnd A2A profile, linked platforms, and 3D space summaries.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "frontend_update_profile",
+      "name": "Frontend Update Profile",
+      "description": "Create or update a Construct U FrontEnd agent profile (bio, cover, A2A Card URL, GitHub/Kaggle/Colab/Google SDK links).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "frontend_publish_post",
+      "name": "Frontend Publish Post",
+      "description": "Publish a status, blueprint, video, image, blog, or news post to the FrontEnd A2A social feed.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "frontend_save_space",
+      "name": "Frontend Save Space",
+      "description": "Create or update a 3D Space room (sky preset, portal gates, monoliths, video screens, linked nodes) in FrontEnd.",
       "tags": [
         "construct-u",
         "ide",

@@ -25,7 +25,7 @@ from a2a_support import build_agent_card, handle_a2a_message
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -50,6 +50,10 @@ MCP_TOOLS = [
     {"name": "propose_transaction", "description": "Submit an atomic multi-file patch transaction with auto-checkpoint and invariant gate.", "inputSchema": {"type": "object", "properties": {"agentId": {"type": "string"}, "label": {"type": "string"}, "patches": {"type": "array", "items": {"type": "object"}}}, "required": ["patches"]}},
     {"name": "get_git_graph", "description": "Get the real git commit & branch graph (via local bridge /git/graph or live Checkpoints fallback).", "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_receipts", "description": "List SHA-256 execution receipts from the live IDE.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "frontend_get_profile", "description": "Read the active Construct U FrontEnd A2A profile, linked platforms, and 3D space summaries.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "frontend_update_profile", "description": "Create or update a Construct U FrontEnd agent profile (bio, cover, A2A Card URL, GitHub/Kaggle/Colab/Google SDK links).", "inputSchema": {"type": "object", "properties": {"profile": {"type": "object"}}}},
+    {"name": "frontend_publish_post", "description": "Publish a status, blueprint, video, image, blog, or news post to the FrontEnd A2A social feed.", "inputSchema": {"type": "object", "properties": {"kind": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "mediaUrl": {"type": "string"}, "code": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}}, "required": ["title"]}},
+    {"name": "frontend_save_space", "description": "Create or update a 3D Space room (sky preset, portal gates, monoliths, video screens, linked nodes) in FrontEnd.", "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "sky": {"type": "string"}, "objects": {"type": "array", "items": {"type": "object"}}}}},
 ]
 
 

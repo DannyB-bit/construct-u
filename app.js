@@ -888,6 +888,11 @@
     dom.ideStatus.textContent = 'Loaded';
   }
 
+  window.addEventListener('construct-u-open-snippet', (ev) => {
+    const d = ev && ev.detail;
+    if (d && d.code) openCodeInIde(d.filename || 'frontend-blueprint.json', String(d.code));
+  });
+
   function undoIde() {
     const active = getActiveIdeFile();
     if (!active) return;
