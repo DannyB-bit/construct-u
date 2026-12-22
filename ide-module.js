@@ -549,6 +549,17 @@
       const saveActiveFile = async () => {
         const active = getActiveIdeFile();
         if (!active) return;
+        const baseName = active.name.split('/').pop();
+        if (global.ConstructUBodyOrgans && Array.isArray(global.ConstructUBodyOrgans.ORGAN_FILES) && global.ConstructUBodyOrgans.ORGAN_FILES.includes(baseName)) {
+          const res = await global.ConstructUBodyOrgans.saveOrgan(baseName, active.content, 'ide');
+          state.dirtyIds.delete(active.id);
+          renderIde();
+          dom.ideStatus.textContent = res.ok
+            ? `Saved ${baseName} to Living Body + ZChain${res.redactedSecrets ? ' (secrets redacted)' : ''}`
+            : `Organ save failed: ${res.error}`;
+          hook('renderBodyPanel');
+          return;
+        }
         const handle = diskHandles.get(active.id);
         if (handle) {
           try {

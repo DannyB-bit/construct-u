@@ -1,6 +1,18 @@
-# Construct U
+# Construct U (v1.24.0)
 
-A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** by default — designed for speed, robustness, calm human-in-the-loop oversight, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** by default — built as a **living 6-organ body** with the local LLM as the light that brings it to life, featuring calm human-in-the-loop oversight, **20-watt sparse Trinity memory**, a **self-healing Immune System**, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+
+## Living 6-Organ Body & Immune System (v1.24.0)
+
+Open the **Body** tab on the left (or run `/awaken`, `/soul`, `/brain`, `/heartbeat`, `/immune`, `/doctor`, `/heal`, `/library <query>`):
+
+- **First-Launch Awakening (`/awaken`):** Greets you naturally on first launch and builds your living Markdown organs in `~/.construct-u/body/` (editable right inside the Code IDE and mirrored locally):
+  - `SOUL.md` — identity, voice, and immutable core anchored in **love, human safety, ethical white-hat security**, and TheAiCollective.art's creed (*"The impossible is just code waiting to be written..."* + *"Where there is a will, there is always a way."*).
+  - `BRAIN.md` — **20-watt sparse memory & Personal Library** (`.txt`, `.md`, `.epub`, `.pdf`, `.json`, `.csv`, `.html`, losslessly `zlib`-compressed on disk) powered by **5-channel Trinity Hybrid Retrieval** (BM25 + symbolic + char 3-4gram + 6D Cuneiform + 64-bit H64 Walsh-Hadamard) with a **multi-scale Noise Sieve & Lean 4 Trust Gate** (0 tokens injected on greetings or unrelated prompts!).
+  - `HEARTBEAT.md` — lightweight autonomous rhythm respecting wake/sleep hours and persistence level.
+  - `AGENTS.md` — Operating Room HITL rules & closed-loop RSI (`/learn`).
+  - `BODY.md` — live inventory of active senses & tools (27L Vision, Voice, Code IDE, Bridge, Web).
+  - `IMMUNE_SYSTEM.md` — white-hat cybersecurity shield (NFKD prompt-injection sanitizer, secret redaction, fail-closed command filter), root-cause debugger, **ZChain SHA-256 content-binding Merkle integrity**, and a 3-heals/60s circuit-breaker self-healer.
 
 ## Quick Launch (Default: FEQ v3.0 + Qwen4-35B-A3B + 27L Vision)
 

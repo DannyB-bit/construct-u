@@ -413,10 +413,121 @@
       btn.setAttribute('aria-selected', String(active));
     });
     $('left-tab-files').classList.toggle('active', tabName === 'files');
+    const bodyTab = $('left-tab-body');
+    if (bodyTab) bodyTab.classList.toggle('active', tabName === 'body');
     $('left-tab-research').classList.toggle('active', tabName === 'research');
     const histTab = $('left-tab-history');
     if (histTab) histTab.classList.toggle('active', tabName === 'history');
     if (tabName === 'history' && typeof renderHistoryPanel === 'function') renderHistoryPanel();
+    if (tabName === 'body' && typeof renderBodyPanel === 'function') renderBodyPanel();
+  }
+
+  function arrayBufferToBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function renderBodyPanel() {
+    const bo = window.ConstructUBodyOrgans;
+    const tm = window.ConstructUTrinityMemory;
+    const im = window.ConstructUImmuneSystem;
+    if (!bo) return;
+    const prof = bo.getProfile();
+    const aiNameEl = $('body-ai-name');
+    if (aiNameEl) aiNameEl.textContent = `${prof.aiName || 'Construct U'} · Body`;
+    const statusEl = $('body-status-line');
+    if (statusEl) statusEl.textContent = prof.awakened
+      ? `Awake for ${prof.userName || 'Builder'} · ${prof.relationship || 'local partner'}`
+      : 'Unawakened — click Awaken to build SOUL, BRAIN & HEARTBEAT.';
+
+    const grid = $('body-organs-grid');
+    if (grid) {
+      grid.innerHTML = '';
+      for (const org of bo.listOrgans()) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'body-organ-btn';
+        const nm = document.createElement('span');
+        nm.className = 'body-organ-name';
+        nm.textContent = org.name;
+        const meta = document.createElement('span');
+        meta.className = 'body-organ-meta';
+        meta.textContent = `${org.bytes} B · Edit in IDE`;
+        btn.append(nm, meta);
+        btn.addEventListener('click', () => {
+          setPanelOpen('right', true);
+          openCodeInIde(org.name, org.content, true);
+        });
+        grid.appendChild(btn);
+      }
+    }
+
+    const libStatus = $('body-library-status');
+    const libList = $('body-library-list');
+    if (tm) {
+      const docs = tm.listDocuments();
+      const chunks = docs.reduce((s, d) => s + (d.chunkCount || 0), 0);
+      if (libStatus) libStatus.textContent = `${docs.length} doc(s) · ${chunks} sparse chunk(s) · 0-token idle.`;
+      if (libList) {
+        libList.innerHTML = docs.length ? docs.map((d) => `
+          <div class="body-lib-row">
+            <span class="body-lib-title" title="${escapeHtml(d.filename || d.title)}">${escapeHtml(d.title)}</span>
+            <span class="body-lib-meta">${d.chunkCount}c</span>
+            <button type="button" class="hist-del-btn" data-del-lib="${escapeHtml(d.id)}" title="Remove document">&times;</button>
+          </div>`).join('') : '<div class="or-muted small">No books or files yet. Click + Add Books to feed your Brain.</div>';
+        libList.querySelectorAll('[data-del-lib]').forEach((b) => b.addEventListener('click', async () => {
+          const id = b.dataset.delLib;
+          await tm.deleteDocument(id);
+          if (state.bridgeOnline) {
+            fetch(`${BRIDGE_URL}/body/library/delete`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id }),
+            }).catch(() => {});
+          }
+          renderBodyPanel();
+        }));
+      }
+    }
+
+    const hb = prof.heartbeat || {};
+    const hbPill = $('body-hb-pill');
+    const hbStatus = $('body-hb-status');
+    if (hbPill) {
+      const awake = bo.isAwakeNow();
+      hbPill.textContent = !hb.enabled ? 'Manual' : (awake ? 'Awake' : 'Sleeping');
+    }
+    if (hbStatus) {
+      const wk = String(hb.wakeHour ?? 8).padStart(2, '0');
+      const sl = String(hb.sleepHour ?? 22).padStart(2, '0');
+      hbStatus.textContent = hb.enabled
+        ? `Every ${hb.intervalMin || 60}m · ${wk}:00–${sl}:00 · ${hb.persistence || 'balanced'}`
+        : `Manual mode · ${hb.persistence || 'balanced'}`;
+    }
+
+    const imPill = $('body-immune-pill');
+    const imStatus = $('body-immune-status');
+    const imLog = $('body-immune-log');
+    if (im) {
+      const aud = im.getLastAudit();
+      if (imPill) imPill.textContent = aud ? (aud.coreHealthy ? `OK · ${aud.score}` : `ALERT · ${aud.score}`) : 'Shield ON';
+      if (imStatus) {
+        const zc = tm ? tm.verifyChain() : null;
+        imStatus.textContent = zc
+          ? `ZChain: ${zc.valid ? 'VALID' : 'TAMPERED'} (${zc.length}) · ${String(zc.merkleRoot || '').slice(0, 10)}`
+          : 'White-hat shield active.';
+      }
+      if (imLog) {
+        const entries = im.getLog().slice(0, 6);
+        imLog.innerHTML = entries.length ? entries.map((e) =>
+          `<div class="body-immune-entry ${escapeHtml(e.kind)}">${escapeHtml(e.ts.slice(11, 19))} [${escapeHtml(e.kind)}] ${escapeHtml(e.message)}</div>`
+        ).join('') : '';
+      }
+    }
   }
 
   function bindResizer(resizerEl, side) {
@@ -2124,6 +2235,92 @@
     hooks.renderOrLspMatrix = renderOrLspMatrix;
     hooks.renderOrRea = renderOrRea;
     hooks.runLiveDiagnostics = runLiveDiagnostics;
+    hooks.renderBodyPanel = renderBodyPanel;
+
+    // Living Body tab actions (v1.24.0)
+    const awakenBtn = $('body-awaken-btn');
+    if (awakenBtn) awakenBtn.addEventListener('click', () => {
+      if (!window.ConstructUBodyOrgans) return;
+      const b = createMessageRow('assistant');
+      renderRichText(b, window.ConstructUBodyOrgans.startAwakening());
+      renderBodyPanel();
+    });
+    const libInput = $('body-library-input');
+    if (libInput) libInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length || !window.ConstructUTrinityMemory) return;
+      const libStatus = $('body-library-status');
+      for (const f of files) {
+        if (libStatus) libStatus.textContent = `Indexing ${f.name}…`;
+        let ingested = false;
+        if (state.bridgeOnline) {
+          try {
+            const b64 = arrayBufferToBase64(await f.arrayBuffer());
+            const r = await fetch(`${BRIDGE_URL}/body/library/ingest`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ filename: f.name, contentB64: b64, title: f.name.replace(/\.[^.]+$/, '') }),
+            });
+            const data = await r.json();
+            if (data && data.ok && Array.isArray(data.chunks)) {
+              await window.ConstructUTrinityMemory.addDocument({
+                id: data.id, filename: data.filename, title: data.title,
+                chunks: data.chunks, addedAt: data.addedAt,
+              });
+              ingested = true;
+            }
+          } catch (_e) {}
+        }
+        if (!ingested) {
+          try {
+            const txt = await f.text();
+            await window.ConstructUTrinityMemory.addDocument({
+              filename: f.name, title: f.name.replace(/\.[^.]+$/, ''), text: txt,
+            });
+          } catch (err) {
+            if (libStatus) libStatus.textContent = `Could not read ${f.name}: ${err.message}`;
+          }
+        }
+      }
+      renderBodyPanel();
+    });
+    const libSearchForm = $('body-library-search-form');
+    if (libSearchForm) libSearchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = ($('body-library-search-input') || {}).value || '';
+      if (!q.trim() || !window.ConstructUTrinityMemory) return;
+      const res = window.ConstructUTrinityMemory.searchLibrary(q.trim(), { limit: 3 });
+      const b = createMessageRow('assistant');
+      renderRichText(b, res.tier !== 'MISS' && res.hits.length
+        ? `**Library (${res.tier}) for "${q.trim()}"**\n` + res.hits.map((h) => `- **${h.doc.title}** (${h.score}): ${String(h.doc.text || '').slice(0, 220)}…`).join('\n')
+        : `**Library:** honest **MISS** for "${q.trim()}" (${res.diagnostic}).`);
+    });
+    const hbPulseBtn = $('body-hb-pulse-btn');
+    if (hbPulseBtn) hbPulseBtn.addEventListener('click', async () => {
+      if (!window.ConstructUBodyOrgans) return;
+      await window.ConstructUBodyOrgans.runPulseNow();
+      renderBodyPanel();
+    });
+    const hbEditBtn = $('body-hb-edit-btn');
+    if (hbEditBtn) hbEditBtn.addEventListener('click', () => {
+      if (!window.ConstructUBodyOrgans) return;
+      setPanelOpen('right', true);
+      openCodeInIde('HEARTBEAT.md', window.ConstructUBodyOrgans.getOrgan('HEARTBEAT.md'), true);
+    });
+    const immAuditBtn = $('body-immune-audit-btn');
+    if (immAuditBtn) immAuditBtn.addEventListener('click', async () => {
+      if (!window.ConstructUImmuneSystem) return;
+      await window.ConstructUImmuneSystem.runFullAudit();
+      renderBodyPanel();
+    });
+    const immHealBtn = $('body-immune-heal-btn');
+    if (immHealBtn) immHealBtn.addEventListener('click', async () => {
+      if (!window.ConstructUImmuneSystem) return;
+      await window.ConstructUImmuneSystem.selfHealAll({ issue: 'body_tab_button' });
+      renderBodyPanel();
+    });
+    if (window.ConstructUBodyOrgans) window.ConstructUBodyOrgans.onChange(() => renderBodyPanel());
+    if (window.ConstructUImmuneSystem) window.ConstructUImmuneSystem.onChange(() => renderBodyPanel());
     renderOrCheckpoints();
     // Settings events
     dom.settingsBtn.addEventListener('click', openSettings);
@@ -2202,11 +2399,19 @@
   }
 
   if (GPU_BG) GPU_BG.init(document.getElementById('gpu-backdrop'));
+  if (window.ConstructUBodyOrgans) window.ConstructUBodyOrgans.init();
+  if (window.ConstructUTrinityMemory) window.ConstructUTrinityMemory.hydrateLibraryFromDb().then(() => renderBodyPanel()).catch(() => {});
   applyIdePrefs();
   renderIde();
   bindEvents();
   renderHistoryPanel();
+  renderBodyPanel();
   restoreActiveChatOnBoot();
-  checkBridge(false).then(() => dom.orDepsScanBtn?.click());
+  checkBridge(false).then(async () => {
+    dom.orDepsScanBtn?.click();
+    if (window.ConstructUBodyOrgans) await window.ConstructUBodyOrgans.syncFromBridge();
+    if (window.ConstructUImmuneSystem) await window.ConstructUImmuneSystem.runFullAudit();
+    renderBodyPanel();
+  });
   dom.chatInput.focus();
 })();

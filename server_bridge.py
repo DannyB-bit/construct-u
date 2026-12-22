@@ -4,6 +4,7 @@ Binds strictly to 127.0.0.1:8766 with a 10s execution timeout and temp cleanup.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -24,10 +25,14 @@ from security_sandbox import detect_monty, detect_osv_scanner, run_monty_sandbox
 from iiab_offline import detect_iiab, search_kiwix
 from toolchain_installer import get_catalog as get_toolchain_catalog, install_toolchain
 from updater import check_all as check_updates, apply_update
+from body_engine import BodyStore, ImmuneSystemBackend
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.21.0"
+VERSION = "1.24.0"
+
+BODY_STORE = BodyStore()
+IMMUNE = ImmuneSystemBackend(BODY_STORE)
 
 
 def _augment_path() -> None:
@@ -48,7 +53,7 @@ def _augment_path() -> None:
 _augment_path()
 TIMEOUT_SEC = 10
 COMPILE_TIMEOUT_SEC = 30
-MAX_BODY = 512 * 1024
+MAX_BODY = 8 * 1024 * 1024
 MAX_STATE_FILE = 256 * 1024
 MAX_REA_BYTES = 2 * 1024 * 1024
 ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765", "null"}
@@ -349,6 +354,13 @@ def run_shell_exec(command: str, cwd: Path | str | None = None, shell_id: str = 
     cmd = str(command or "").strip()
     if not cmd:
         return {"ok": False, "exitCode": 2, "stdout": "", "stderr": "Empty command.", "durationMs": 0}
+    wh = IMMUNE.scan(command=cmd)["command"]
+    if not wh.get("allowed", True):
+        return {
+            "ok": False, "exitCode": 126, "blockedByImmune": True,
+            "stdout": "", "stderr": wh.get("reason", "Blocked by Immune System."),
+            "durationMs": 0, "command": cmd, "sha256": _sha256(cmd),
+        }
     target_cwd = Path(str(cwd or Path.cwd())).expanduser()
     if not target_cwd.is_dir():
         target_cwd = Path.cwd()
@@ -784,10 +796,35 @@ class BridgeHandler(BaseHTTPRequestHandler):
             pp = int(qs.get("per_page", ["5"])[0] or "5")
             self._send(200, proxy_crates(q, pp))
             return
+        if parsed.path == "/body/list":
+            self._send(200, BODY_STORE.list_organs())
+            return
+        if parsed.path == "/body/read":
+            qs = parse_qs(parsed.query)
+            name = qs.get("name", [""])[0]
+            self._send(200, BODY_STORE.read_organ(name))
+            return
+        if parsed.path == "/body/library/list":
+            self._send(200, BODY_STORE.list_library())
+            return
+        if parsed.path == "/body/library/search":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            lim = int(qs.get("limit", ["4"])[0] or "4")
+            self._send(200, BODY_STORE.search_library(q, lim))
+            return
+        if parsed.path == "/immune/audit":
+            self._send(200, IMMUNE.audit())
+            return
         self._send(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze", "/debug/trace", "/sandbox/monty", "/toolchain/install", "/updates/apply"):
+        if self.path not in (
+            "/run", "/verify", "/diagnostics", "/exec", "/lsp/query", "/rea/analyze",
+            "/debug/trace", "/sandbox/monty", "/toolchain/install", "/updates/apply",
+            "/body/write", "/body/profile", "/body/library/ingest", "/body/library/delete",
+            "/immune/scan", "/immune/heal",
+        ):
             self._send(404, {"ok": False, "error": "Not found"})
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -798,6 +835,36 @@ class BridgeHandler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             self._send(400, {"ok": False, "error": f"Bad JSON: {exc}"})
+            return
+        if self.path == "/body/write":
+            self._send(200, BODY_STORE.write_organ(
+                str(data.get("name", "")),
+                str(data.get("content", "")),
+                str(data.get("actor", "user")),
+            ))
+            return
+        if self.path == "/body/profile":
+            self._send(200, BODY_STORE.update_profile(data.get("profile") or {}))
+            return
+        if self.path == "/body/library/ingest":
+            raw_b64 = data.get("contentB64")
+            raw_bytes = base64.b64decode(raw_b64) if raw_b64 else None
+            txt = data.get("text") if raw_bytes is None else None
+            self._send(200, BODY_STORE.ingest_library_item(
+                str(data.get("filename", "note.txt")),
+                raw_bytes=raw_bytes,
+                text=str(txt) if txt is not None else None,
+                title=data.get("title"),
+            ))
+            return
+        if self.path == "/body/library/delete":
+            self._send(200, BODY_STORE.delete_library_item(str(data.get("id", ""))))
+            return
+        if self.path == "/immune/scan":
+            self._send(200, IMMUNE.scan(str(data.get("text", "")), str(data.get("command", ""))))
+            return
+        if self.path == "/immune/heal":
+            self._send(200, IMMUNE.self_heal(data.get("issue")))
             return
         if self.path == "/debug/trace":
             self._send(200, trace_python(str(data.get("code", "")), data.get("breakpoints") or []))
@@ -898,6 +965,14 @@ def _self_test() -> int:
         ps = run_shell_exec("Write-Output 'ps-ok'", shell_id="powershell")
         assert ps["ok"] and "ps-ok" in ps["stdout"], ps
     print(f"MULTI_SHELL_TEST: PASS -> installed={inst}, default={shs['defaultShell']}")
+    with tempfile.TemporaryDirectory(prefix="cu_bridge_body_") as btmp:
+        bs = BodyStore(Path(btmp))
+        im = ImmuneSystemBackend(bs)
+        assert len(bs.list_organs()["organs"]) == 6
+        assert im.audit(feq_url="")["coreHealthy"]
+        blk = run_shell_exec("rm -rf /")
+        assert not blk["ok"] and blk["exitCode"] == 126 and blk.get("blockedByImmune"), blk
+    print("BODY_AND_IMMUNE_BRIDGE_TEST: PASS")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 

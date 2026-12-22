@@ -263,7 +263,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill)"(?:\s+[^>]*)?>([\s\S]*?)(?:<\/tool>|$)/gi;
+      const toolRe = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check)"(?:\s+[^>]*)?>([\s\S]*?)(?:<\/tool>|$)/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -280,6 +280,8 @@
         const label = kind === 'web_search' ? 'Web Search'
           : kind === 'run_code' ? `Run ${lang || 'code'}`
           : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
+          : kind === 'search_library' ? 'Search Library'
+          : kind === 'immune_check' ? 'Immune System'
           : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
@@ -318,7 +320,7 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill)"([^>]*)>([\s\S]*?)<\/tool>/gi;
+      const re = /<tool\s+name="(web_search|run_code|remember|learn_skill|search_library|immune_check)"([^>]*)>([\s\S]*?)<\/tool>/gi;
       let m;
       while ((m = re.exec(String(text || ''))) !== null) {
         const name = m[1].toLowerCase();
@@ -336,7 +338,7 @@
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill)"[^>]*>[\s\S]*?<\/tool>/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|run_code|remember|learn_skill|search_library|immune_check)"[^>]*>[\s\S]*?<\/tool>/gi, '').trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError) {
@@ -393,7 +395,45 @@
         }
         return { title: 'Web Search unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
       }
+      if (call.name === 'search_library') {
+        const tm = global.ConstructUTrinityMemory;
+        if (tm && typeof tm.searchLibrary === 'function') {
+          const res = tm.searchLibrary(call.payload, { limit: 3 });
+          if (res.tier !== 'MISS' && res.hits && res.hits.length) {
+            const formatted = res.hits.map((h, i) => `[${i + 1}] ${h.doc.title} (score ${h.score})\n${String(h.doc.text || '').slice(0, 420)}`).join('\n\n');
+            return { title: `Library: "${call.payload}" (${res.hits.length} ${res.tier})`, text: formatted, error: false, needsFollowup: true };
+          }
+          return { title: `Library: "${call.payload}" (MISS)`, text: 'No corroborated match in Personal Library.', error: false, needsFollowup: true };
+        }
+        return { title: 'Library unavailable', text: 'trinity-memory.js not loaded.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'immune_check') {
+        const im = global.ConstructUImmuneSystem;
+        if (!im) return { title: 'Immune system unavailable', text: 'immune-system.js not loaded.', error: true, needsFollowup: true };
+        const mode = String(call.payload || 'audit').toLowerCase().trim();
+        if (mode === 'heal') {
+          const r = await im.selfHealAll({ issue: 'agent_tool' });
+          hook('renderBodyPanel');
+          return {
+            title: r.ok ? 'Immune Self-Heal Complete' : 'Immune Breaker Tripped',
+            text: (r.actions && r.actions.length ? r.actions.join('\n') : r.error || 'Done'),
+            error: !r.ok,
+            needsFollowup: true,
+          };
+        }
+        const a = await im.runFullAudit();
+        hook('renderBodyPanel');
+        const lines = (a.checks || []).map((c) => `${c.passed ? 'PASS' : 'FAIL'} ${c.name}: ${c.details}`).join('\n');
+        return { title: `Immune Audit (${a.score}/100)`, text: lines, error: !a.coreHealthy, needsFollowup: true };
+      }
       if (call.name === 'run_code') {
+        const im = global.ConstructUImmuneSystem;
+        if (im && typeof im.checkWhiteHatToolPolicy === 'function') {
+          const pol = im.checkWhiteHatToolPolicy('run_code', call.payload);
+          if (!pol.allowed) {
+            return { title: `Blocked (${call.lang})`, text: pol.reason, error: true, needsFollowup: true };
+          }
+        }
         const extMap = { rust: 'rs', rs: 'rs', cpp: 'cpp', 'c++': 'cpp', c: 'c', js: 'js', javascript: 'js', ts: 'ts', py: 'py', python: 'py', go: 'go', swift: 'swift', java: 'java' };
         const normLang = call.lang === 'javascript' ? 'js' : call.lang === 'python' ? 'py' : call.lang === 'rs' ? 'rust' : call.lang;
         const fname = `agent_run.${extMap[call.lang] || 'txt'}`;
@@ -404,7 +444,11 @@
             body: JSON.stringify({ lang: normLang, filename: fname, code: call.payload })
           });
           const out = await res.json();
-          const combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
+          let combined = [out.stdout, out.stderr].filter(Boolean).join('\n') || '(no output)';
+          if (!out.ok && im && typeof im.diagnoseFailure === 'function') {
+            const diag = im.diagnoseFailure(normLang, call.payload, out.stderr || combined, out.exitCode ?? 1);
+            if (diag) combined += `\n\n[IMMUNE DIAGNOSIS: ${diag.errorType}] ${diag.rootCause} Hint: ${diag.hint}`;
+          }
           return {
             title: `Ran ${call.lang} · exit ${out.exitCode ?? '?'} · ${out.durationMs ?? 0}ms`,
             text: combined.slice(0, 4000),
@@ -591,10 +635,118 @@
       const text = rawTrimmed || 'Describe this image in detail.';
       stopVoiceInput();
       const chatId = ensureActiveChatId();
+
+      // Living Body slash commands & Hermes-style Awakening Ceremony
+      const bo = global.ConstructUBodyOrgans;
+      const im = global.ConstructUImmuneSystem;
+      const appendAwakenActions = (bubble) => {
+        const row = document.createElement('div');
+        row.className = 'cu-awaken-actions';
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'pill-btn small';
+        skipBtn.textContent = 'Skip & chat normally';
+        skipBtn.addEventListener('click', () => {
+          if (!bo) return;
+          const b = createMessageRow('assistant');
+          renderRichText(b, bo.skipAwakening());
+          hook('renderBodyPanel');
+          row.remove();
+        });
+        const booksBtn = document.createElement('button');
+        booksBtn.type = 'button';
+        booksBtn.className = 'pill-btn small primary';
+        booksBtn.textContent = '+ Add Books / Files';
+        booksBtn.addEventListener('click', () => {
+          const inp = getEl('body-library-input');
+          if (inp) inp.click();
+          else { setPanelOpen('left', true); switchLeftTab('body'); }
+        });
+        row.append(booksBtn, skipBtn);
+        bubble.appendChild(row);
+      };
+
+      if (/^\/awaken\b/i.test(text) && bo) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, bo.startAwakening());
+        appendAwakenActions(ab);
+        hook('renderBodyPanel');
+        return;
+      }
+      const organMatch = text.match(/^\/(body|soul|brain|heartbeat|agents|immune)\b/i);
+      if (organMatch && bo) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const key = organMatch[1].toLowerCase();
+        const map = { soul: 'SOUL.md', brain: 'BRAIN.md', heartbeat: 'HEARTBEAT.md', agents: 'AGENTS.md', immune: 'IMMUNE_SYSTEM.md', body: 'BODY.md' };
+        const fname = map[key] || 'BODY.md';
+        setPanelOpen('left', true); switchLeftTab('body');
+        hook('openCodeInIde', fname, bo.getOrgan(fname), true);
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, `Opened **${fname}** in the Code IDE. Edit it anytime and press **Save / Ctrl+S** to persist to disk and ZChain.`);
+        return;
+      }
+      if (/^\/(doctor|heal)\b/i.test(text) && im) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const ab = createMessageRow('assistant');
+        if (/^\/heal\b/i.test(text)) {
+          const res = await im.selfHealAll({ issue: 'slash_heal' });
+          hook('renderBodyPanel');
+          renderRichText(ab, res.ok
+            ? `**Self-Heal Complete**\n${res.actions.map((a) => `- ${a}`).join('\n')}`
+            : `**Heal Blocked:** ${res.error}`);
+        } else {
+          const aud = await im.runFullAudit();
+          hook('renderBodyPanel');
+          renderRichText(ab, `**Immune Audit · ${aud.score}/100**\n` + aud.checks.map((c) => `- ${c.passed ? 'PASS' : 'FAIL'} **${c.name}**: ${c.details}`).join('\n'));
+        }
+        return;
+      }
+      const libMatch = text.match(/^\/library\s+([\s\S]+)/i);
+      if (libMatch && global.ConstructUTrinityMemory) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, []);
+        dom.chatInput.value = ''; autoResizeInput();
+        const q = libMatch[1].trim();
+        const res = global.ConstructUTrinityMemory.searchLibrary(q, { limit: 4 });
+        const ab = createMessageRow('assistant');
+        if (res.tier !== 'MISS' && res.hits.length) {
+          renderRichText(ab, `**Personal Library (${res.tier}) for "${q}"**\n` + res.hits.map((h) => `- **${h.doc.title}** (${h.score}): ${String(h.doc.text || '').slice(0, 220)}…`).join('\n'));
+        } else {
+          renderRichText(ab, `**Personal Library:** honest **MISS** for "${q}" (${res.diagnostic}). Add books/files in the **Body** tab.`);
+        }
+        return;
+      }
+
+      if (bo && bo.isAwakeningActive()) {
+        const ub = createMessageRow('user'); renderUserBubble(ub, text, pendingImages);
+        dom.chatInput.value = ''; autoResizeInput();
+        const reply = await bo.handleAwakeningInput(text);
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, reply.message);
+        if (!reply.done) appendAwakenActions(ab);
+        hook('renderBodyPanel');
+        speakText(reply.message);
+        return;
+      }
+
       const userBubble = createMessageRow('user');
       renderUserBubble(userBubble, text, pendingImages);
       dom.chatInput.value = '';
       autoResizeInput();
+
+      // White-hat prompt-injection & secret notice (non-destructive)
+      if (im && typeof im.sanitizeInput === 'function') {
+        const sec = im.sanitizeInput(text);
+        if (sec.flagged) {
+          const warnRow = document.createElement('div');
+          warnRow.className = 'body-immune-entry shield';
+          warnRow.textContent = `Immune Shield: ${sec.reason}`;
+          userBubble.appendChild(warnRow);
+        }
+      }
 
       const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s|current news|weather|stock price|price of|who won|release notes|2026)\b/i.test(text);
       if (state.webOnSend || autoWebIntent) {
@@ -681,9 +833,15 @@
             ...imageItems.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } }))
           ]
         : finalUserText;
-      const priorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
+      const rawPriorMsgs = state.messages.map((m) => ({ role: m.role, content: m.content }));
+      const priorMsgs = (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.compressHistory === 'function')
+        ? global.ConstructUTrinityMemory.compressHistory(rawPriorMsgs, 2200).messages
+        : rawPriorMsgs;
+      const livingSystem = (global.ConstructUBodyOrgans && typeof global.ConstructUBodyOrgans.buildLivingSystemPrompt === 'function')
+        ? global.ConstructUBodyOrgans.buildLivingSystemPrompt(text, { targetName: target.name })
+        : `You are Construct U by TheAiCollective.art — a Rust-first AI studio. Target: ${target.name}.`;
       const apiMessages = [
-        { role: 'system', content: `You are Construct U by TheAiCollective.art — a Rust-first AI studio that grows with the user via built-in RSI skills, persistent cross-session memory, live 10-source web search, real local code execution, and 27L vision. Prefer Rust, C++, TypeScript/React, C, Go, C#, Java, SQL, Swift, Kotlin; avoid Python unless asked. Target: ${target.name}. Use fenced markdown for code. Tools (emit tag on its own line): <tool name="web_search">query</tool> | <tool name="run_code" lang="rust|cpp|c|js|python|go|swift|java">code</tool> | <tool name="remember">fact</tool> | <tool name="learn_skill" skill="slug" desc="<=60 chars.">steps</tool>.${liveIdeBlock}${memBlock}${skillBlock}${ragContext}` },
+        { role: 'system', content: `${livingSystem}${liveIdeBlock}${memBlock}${skillBlock}${ragContext}` },
         ...priorMsgs,
         { role: 'user', content: finalUserContent }
       ];
@@ -723,6 +881,9 @@
         const toolCardsHost = document.createElement('div');
         toolCardsHost.className = 'cu-tool-host';
         const turnToolOutcomes = [];
+        const loopGuard = (global.ConstructUImmuneSystem && typeof global.ConstructUImmuneSystem.createToolLoopGuard === 'function')
+          ? global.ConstructUImmuneSystem.createToolLoopGuard({ warnAt: 2, blockAt: 3 })
+          : null;
         let finalReply = '';
         for (let round = 0; round < 3; round++) {
           const roundText = await streamOnce(workingMsgs, activeBubble);
@@ -735,7 +896,16 @@
           const results = [];
           let needsFollowup = false;
           for (const call of calls) {
+            if (loopGuard) {
+              const gate = loopGuard.beforeCall(call.name, call.payload);
+              if (!gate.allow) {
+                appendToolCard(toolCardsHost, `Loop Guard: ${call.name}`, gate.message, true);
+                results.push(`[TOOL RESULT: ${call.name}]\n${gate.message}`);
+                continue;
+              }
+            }
             const tr = await executeAutonomousTool(call);
+            if (loopGuard) loopGuard.recordResult(call.name, call.payload, tr.error);
             turnToolOutcomes.push({ name: call.name, lang: call.lang, error: tr.error });
             appendToolCard(toolCardsHost, tr.title, tr.text, tr.error);
             if (tr.needsFollowup) needsFollowup = true;
@@ -832,8 +1002,35 @@
     async function restoreActiveChatOnBoot() {
       let savedId = '';
       try { savedId = localStorage.getItem(STORAGE.activeChat) || ''; } catch (_e) {}
-      if (!savedId) return false;
-      return openSavedChat(savedId);
+      if (savedId) {
+        const opened = await openSavedChat(savedId);
+        if (opened) return true;
+      }
+      // Hermes-style First-Launch Awakening Ceremony (only when truly fresh & not yet awakened)
+      const bo = global.ConstructUBodyOrgans;
+      const cm = global.ConstructUChatMemory;
+      const chatCount = cm && typeof cm.listChats === 'function' ? cm.listChats().length : 0;
+      if (bo && typeof bo.shouldAutoAwaken === 'function' && bo.shouldAutoAwaken(chatCount)) {
+        const ab = createMessageRow('assistant');
+        renderRichText(ab, bo.startAwakening());
+        const row = document.createElement('div');
+        row.className = 'cu-awaken-actions';
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'pill-btn small';
+        skipBtn.textContent = 'Skip & chat normally';
+        skipBtn.addEventListener('click', () => {
+          const b = createMessageRow('assistant');
+          renderRichText(b, bo.skipAwakening());
+          hook('renderBodyPanel');
+          row.remove();
+        });
+        row.appendChild(skipBtn);
+        ab.appendChild(row);
+        hook('renderBodyPanel');
+        return true;
+      }
+      return false;
     }
 
     function renderHistoryPanel() {

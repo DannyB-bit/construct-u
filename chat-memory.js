@@ -118,7 +118,11 @@
   }
 
   function upsertMemory(text, category, sourceChatId, sourceTitle) {
-    const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    let raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (global.ConstructUImmuneSystem && typeof global.ConstructUImmuneSystem.scanAndRedactSecrets === 'function') {
+      raw = global.ConstructUImmuneSystem.scanAndRedactSecrets(raw).redacted;
+    }
+    const clean = raw.slice(0, 140);
     if (clean.length < 6) return null;
     const key = clean.toLowerCase();
     const existing = state.memories.find((m) => m.text.toLowerCase() === key);
@@ -137,6 +141,9 @@
     };
     state.memories.unshift(item);
     if (state.memories.length > MAX_MEMORIES) state.memories = state.memories.slice(0, MAX_MEMORIES);
+    if (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.appendNode === 'function') {
+      global.ConstructUTrinityMemory.appendNode('memory', { id: item.id, category: item.category, text: item.text });
+    }
     return item;
   }
 
@@ -212,18 +219,49 @@
 
   function buildMemoryPrompt(query, activeChatId) {
     if (!state.memoryEnabled) return '';
-    const lines = [];
-    const mems = state.memories.slice(0, 10);
-    if (mems.length) {
-      lines.push('\n\n[USER MEMORY — Learned from Saved Chats]');
-      for (const m of mems) lines.push(`- (${m.category}) ${m.text}`);
+    const q = String(query || '').trim();
+    if (!q) return '';
+
+    // 20-Watt Sparse Brain Activation via Trinity Hybrid Retrieval + Noise Sieve + Trust Gate
+    const tm = global.ConstructUTrinityMemory;
+    if (tm && typeof tm.searchSparse === 'function') {
+      const memDocs = state.memories.map((m) => ({
+        id: m.id,
+        title: m.category || 'memory',
+        text: m.text || '',
+        kind: 'memory',
+        raw: m,
+      }));
+      const res = tm.searchSparse(q, memDocs, { limit: 3 });
+      const lines = [];
+      if (res && res.tier === 'STRONG' && res.hits && res.hits.length) {
+        lines.push('\n\n[SPARSE MEMORY — TRINITY HIT]');
+        for (const h of res.hits) lines.push(`- (${h.doc.raw.category}) ${h.doc.raw.text}`);
+      }
+      const chatDocs = state.chats
+        .filter((c) => c.id !== activeChatId)
+        .slice(0, 30)
+        .map((c) => ({
+          id: c.id,
+          title: c.title || 'chat',
+          text: (c.messages || []).filter((m) => m.role === 'user').map((m) => String(m.content || '')).join(' ').slice(0, 400),
+          kind: 'chat',
+          raw: c,
+        }));
+      if (chatDocs.length) {
+        const cres = tm.searchSparse(q, chatDocs, { limit: 2 });
+        if (cres && cres.tier === 'STRONG' && cres.hits && cres.hits.length) {
+          lines.push('\n[RELEVANT PAST CHATS]');
+          for (const h of cres.hits) lines.push(`- "${h.doc.title}": ${String(h.doc.text || '').slice(0, 140)}`);
+        }
+      }
+      return lines.join('\n');
     }
-    const rel = findRelevantSnippets(query, activeChatId, 2);
-    if (rel.length) {
-      lines.push('\n[RELEVANT PAST CHATS]');
-      for (const r of rel) lines.push(`- "${r.title}": ${r.excerpt}`);
-    }
-    return lines.join('\n');
+
+    // Fallback when trinity-memory.js is not loaded
+    const rel = findRelevantSnippets(q, activeChatId, 2);
+    if (!rel.length) return '';
+    return '\n\n[RELEVANT PAST CHATS]\n' + rel.map((r) => `- "${r.title}": ${r.excerpt}`).join('\n');
   }
 
   global.ConstructUChatMemory = {
