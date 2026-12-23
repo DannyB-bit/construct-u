@@ -74,6 +74,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.target }}
+          retention-days: 3
           path: |
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
@@ -147,6 +148,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
+          retention-days: 3
           path: desktop/Construct-U-android-arm64.apk
 
   publish-release:
