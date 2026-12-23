@@ -3,10 +3,14 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Construct U</title>
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#020102" />
+  <meta name="theme-color" content="#121212" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Construct U" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=6" />
   <link rel="shortcut icon" type="image/svg+xml" href="favicon.svg?v=6" />
@@ -16,7 +20,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=51" />
+  <link rel="stylesheet" href="styles.css?v=52" />
 </head>
 
 <body>
@@ -906,6 +910,7 @@
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
   <script src="model-hub.js?v=10"></script>
+  <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
   <script src="media-studio.js?v=1"></script>
   <script src="trinity-memory.js?v=1"></script>
@@ -918,6 +923,11 @@
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
   <script src="app.js?v=35"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+    }
+  </script>
 </body>
 
 </html>

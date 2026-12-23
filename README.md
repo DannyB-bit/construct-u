@@ -50,6 +50,21 @@ irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/instal
 > feq --help
 > ```
 
+### Install Anywhere (Desktop, Phones, Tablets &amp; Cloud)
+
+| Platform | Best Way to Install |
+| :--- | :--- |
+| **macOS / Linux / Raspberry Pi / SteamOS** | `curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh \| bash` *(includes native app icon)* |
+| **Windows 10 / 11 (PowerShell)** | `irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 \| iex` *(includes desktop shortcut)* |
+| **iPhone, iPad &amp; Android Tablets/Phones (Zero-Build PWA)** | Open your hosted or LAN Construct U URL in Safari / Chrome → tap **Share → Add to Home Screen** (or **Install App**). Offline-cached shell + touch-optimized slide-over drawers! |
+| **Android (Local CLI + Studio via Termux)** | Install Termux → `pkg install git python clang` → run `install.sh` (auto-compiles `ARM64 NEON` FEQ!) |
+| **Native App Packages (`.dmg`, `.msi`, `.AppImage`, `.apk`, `.ipa`)** | See **[`desktop/README.md`](desktop/README.md)** — zero-bloat Rust **Tauri v2** wrapper (`~10 MB`, `~30 MB` RAM). |
+
+### Legal, Privacy &amp; Licensing
+- **License:** Apache License 2.0 © 2026 **TheAiCollective.art** — see **[LICENSE](LICENSE)** &amp; **[NOTICE](NOTICE)** (includes proper Apache-2.0 attribution for optional `Qwen/Qwen4-35B-A3B` weights by Alibaba Cloud / Qwen Team).
+- **Terms &amp; Zero-Liability Disclaimer:** **[TERMS.md](TERMS.md)** — Construct U &amp; FEQ run **100% locally on your device** at your sole responsibility, provided **"AS IS"** with zero liability to TheAiCollective.art. (Mandatory acceptance modal displays on first launch.)
+- **Privacy Statement:** **[PRIVACY.md](PRIVACY.md)** — **zero telemetry, zero analytics, zero cloud tracking.**
+
 ### Option 2 — Already Cloned This Repo?
 One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision) if missing, builds the native engine, and opens Construct U with **automatic speed & accuracy routing (`Auto`: picks `Exact K=8` / `Turbo K=6` / `CANP M=6` per prompt & RAM)**, `<think>` toggle, and automatic **27L Vision** image attach/paste/drop:
 
