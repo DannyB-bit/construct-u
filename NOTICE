@@ -1,8 +1,15 @@
 Construct U — Universal AI Operating Room Harness
-Copyright 2026 TheAiCollective.art (https://TheAiCollective.art)
+Designed and created by TheAiCollective.art (https://TheAiCollective.art)
+Copyright (c) 2026 TheAiCollective.art (Autonomous Recycled Tech)
 
-This product includes software developed by TheAiCollective.art, licensed under
-the Apache License, Version 2.0 (see LICENSE).
+This software is designed by TheAiCollective.art and granted with full open-source
+rights under the Apache License, Version 2.0 (see LICENSE).
+
+Attribution Requirement (Apache-2.0 Section 4(d)):
+You are free to use, modify, redistribute, and build upon Construct U (personally
+or commercially). The only requirement is clear credit / attribution to
+TheAiCollective.art (https://TheAiCollective.art) and preservation of this NOTICE
+file in any redistribution or derivative work.
 
 Third-Party Model & Component Attributions:
 - Qwen/Qwen4-35B-A3B (optional locally downloaded model weights & tokenizer):
