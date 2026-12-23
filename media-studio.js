@@ -222,10 +222,23 @@
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return { ok: false, error: 'Canvas 2D context unavailable.' };
 
+    const cleanCode = code
+      .replace(/^```[\w-]*\n?/i, '')
+      .replace(/\n?```\s*$/i, '')
+      .trim();
+
+    const safeDoc = {
+      getElementById: () => canvas,
+      querySelector: () => canvas,
+      createElement: (tag) => (String(tag || '').toLowerCase() === 'canvas' ? canvas : document.createElement(tag)),
+    };
+
     let drawFn;
     try {
+      // Nested block lets LLM boilerplate like `const ctx = canvas.getContext('2d'); const w = 160;`
+      // shadow parameters cleanly without throwing SyntaxError: Identifier already declared.
       // eslint-disable-next-line no-new-func
-      drawFn = new Function('ctx', 'w', 'h', 'frame', 'totalFrames', 't', code);
+      drawFn = new Function('ctx', 'w', 'h', 'frame', 'totalFrames', 't', 'canvas', 'document', `{\n${cleanCode}\n}`);
     } catch (err) {
       return { ok: false, error: `Canvas code syntax error: ${err.message}` };
     }
@@ -233,7 +246,7 @@
     try {
       if (!isGif) {
         ctx.clearRect(0, 0, w, h);
-        drawFn(ctx, w, h, 0, 1, 0);
+        drawFn(ctx, w, h, 0, 1, 0, canvas, safeDoc);
         const dataUrl = canvas.toDataURL('image/png');
         const item = addItem({
           id, title, format: 'png', width: w, height: h, frames: 1, fps: 1,
@@ -245,7 +258,7 @@
       for (let f = 0; f < frames; f++) {
         ctx.clearRect(0, 0, w, h);
         const t = frames > 1 ? f / frames : 0;
-        drawFn(ctx, w, h, f, frames, t);
+        drawFn(ctx, w, h, f, frames, t, canvas, safeDoc);
         rgbaFrames.push(new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data));
       }
       const enc = encodeGif(rgbaFrames, w, h, fps);
