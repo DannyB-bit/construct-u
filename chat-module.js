@@ -1484,24 +1484,23 @@
           }
           if (!calls.length) {
             finalReply = stripToolTags(roundText) || roundText;
-            // Fallback 1: If user asked to create/draw/generate an image or GIF and the model emitted
-            // raw SVG or Canvas JS code instead of <tool name="render_media">, render it automatically!
-            const mediaIntent = /\b(image|picture|photo|drawing|draw|illustration|graphic|logo|icon|svg|gif|animation|animate|render)\b/i.test(text)
-              && /\b(create|make|generate|draw|design|paint|render|build|show)\b/i.test(text);
+            // Fallback 1: If the model emitted raw SVG or Canvas 2D drawing code (even on follow-ups like "make it")
+            // instead of <tool name="render_media">, render it automatically inline + Left Panel Media!
             const snippetIntent = /\b(snippet|copy|paste|example|how to|explain|tutorial)\b/i.test(text);
-            const fencedMatches = [...finalReply.matchAll(/```([\w+-]*)\n?([\s\S]*?)```/g)];
-            if (mediaIntent && !snippetIntent && fencedMatches.length && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.renderMedia === 'function') {
+            const fencedMatches = [...finalReply.matchAll(/```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g)]
+              .filter((m) => (m[2] || '').trim().length > 12);
+            if (!snippetIntent && fencedMatches.length && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.renderMedia === 'function') {
               const mediaFence = fencedMatches.find((m) => {
                 const fl = (m[1] || '').toLowerCase();
                 const body = m[2] || '';
-                return fl === 'svg' || /<svg[\s>]/i.test(body) || (['js', 'javascript', 'html'].includes(fl) && /(getContext\s*\(\s*['"]2d['"]\)|ctx\.)/.test(body));
+                return fl === 'svg' || /<svg[\s>]/i.test(body) || (['js', 'javascript', 'html'].includes(fl) && /(getContext\s*\(\s*['"]2d['"]\)|ctx\.(fillRect|arc|beginPath|moveTo|fill\())/.test(body));
               });
               if (mediaFence) {
                 const fl = (mediaFence[1] || '').toLowerCase();
                 const body = mediaFence[2].trim();
                 const isSvg = fl === 'svg' || /<svg[\s>]/i.test(body);
                 const svgSlice = isSvg ? ((body.match(/<svg[\s\S]*?<\/svg>/i) || [body])[0]) : body;
-                const wantGif = /\b(gif|animat)/i.test(text);
+                const wantGif = /\b(gif|animat)/i.test(text + ' ' + body);
                 const fmt = isSvg ? 'svg' : (wantGif ? 'gif' : 'png');
                 const mRes = global.ConstructUMediaStudio.renderMedia({
                   format: fmt,
