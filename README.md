@@ -60,6 +60,26 @@ irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/instal
 | **Android (Local CLI + Studio via Termux)** | Install Termux → `pkg install git python clang` → run `install.sh` (auto-compiles `ARM64 NEON` FEQ!) |
 | **Native App Packages (`.dmg`, `.msi`, `.AppImage`, `.apk`, `.ipa`)** | See **[`desktop/README.md`](desktop/README.md)** — zero-bloat Rust **Tauri v2** wrapper (`~10 MB`, `~30 MB` RAM). |
 
+
+### Automatic Hardware Scaling & Expected Throughput (FEQ v4.5.1)
+
+FEQ automatically probes CPU SIMD (`AVX2/FMA/F16C`, `ARM64 NEON`), physical cores, live free RAM, NVMe queue depth, and GPU (`Metal`/`CUDA`/`ROCm`) via `autotune.py` + `qmxy_tune` (verified by `tests/test_device_autotune.py` across 10 device tiers & live RAM-pressure drops):
+
+| Device Tier | Auto Config (`LRU` / Routing / Context) | Decode (`tok/s`) | Reading / Prefill (`tok/s`) | Basis |
+| :--- | :--- | :---: | :---: | :---: |
+| **2017 MacBook Pro (8 GiB · i5-7267U)** | `1.6 GiB` NVMe Stream · `Turbo K=6` · `4K` ctx | **`3.5 – 4.0`** *(peak `5.7 – 10+`)* | **`26.0`** | **Measured** |
+| **Raspberry Pi 5 / 8 GiB ARM64** | `1.6 GiB` NVMe Stream · `Turbo K=6` · `4K` ctx | `~3 – 6` | `~20 – 30` | Roofline Est. |
+| **Android Phone (8 GiB · SD 8 Gen 3)** | `1.2 GiB` LMK-Safe · `Turbo K=6` · `4K` ctx | `~5 – 9` | `~35 – 55` | Roofline Est. |
+| **Steam Deck / Mini-PC (16 GiB)** | **`8.2 GiB` 100% Pinned** · `Exact K=8` · `8K` ctx | **`~14 – 22`** | **`~70 – 110`** | Roofline Est. |
+| **Android Flagship / Tablet (16 GiB)** | **`8.2 GiB` 100% Pinned** · `Exact K=8` · `8K` ctx | **`~18 – 28`** | **`~90 – 140`** | Roofline Est. |
+| **MacBook Air M3 (16 GiB · Metal)** | **`8.2 GiB` 100% Pinned** · `Exact K=8` · `8K` ctx | **`~25 – 40`** | **`~160 – 240`** | Roofline Est. |
+| **Windows Laptop (16 GiB · RTX 4060)** | **`8.2 GiB` 100% Pinned** · `Exact K=8` · `CUDA` | **`~30 – 50`** | **`~250 – 400`** | Roofline Est. |
+| **Ryzen 9 Desktop (32 GiB · CPU / +24G GPU)** | **`15.6 GiB` 100% Pinned** · `Exact K=8` · `16K` ctx | **`~28 – 42`** / **`~120 – 180+`** | **`~150 – 240`** / **`~800+`** | Roofline Est. |
+| **MacBook Pro M4 Pro (24 GiB · Metal)** | **`15.6 GiB` 100% Pinned** · `Exact K=8` · `16K` ctx | **`~55 – 85`** | **`~350 – 550`** | Roofline Est. |
+| **Mac Studio M3 Max (64 GiB · Metal)** | **`15.6 GiB` 100% Pinned** · `Exact K=8` · `32K` ctx | **`~75 – 115+`** | **`~500 – 800+`** | Roofline Est. |
+
+*(Zero manual flags needed: once a device has ≥16 GiB RAM, FEQ automatically pins all 10,240 `NVQ2F-68` experts in RAM for `0` SSD reads, switches to `Exact K=8`, and enables `85–100%` startup `HOT_PREWARM`.)*
+
 ### Legal, Privacy &amp; Licensing
 - **License:** Apache License 2.0 © 2026 **TheAiCollective.art** — see **[LICENSE](LICENSE)** &amp; **[NOTICE](NOTICE)** (includes proper Apache-2.0 attribution for optional `Qwen/Qwen4-35B-A3B` weights by Alibaba Cloud / Qwen Team).
 - **Terms &amp; Zero-Liability Disclaimer:** **[TERMS.md](TERMS.md)** — Construct U &amp; FEQ run **100% locally on your device** at your sole responsibility, provided **"AS IS"** with zero liability to TheAiCollective.art. (Mandatory acceptance modal displays on first launch.)
