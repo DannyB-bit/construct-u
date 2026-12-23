@@ -1,20 +1,37 @@
-# Construct U (v1.25.0)
+<div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
+  <h1 style="color:#ffffff; margin:0 0 8px 0; font-size:2.3em;">Construct U (v1.26.0)</h1>
+  <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
+    <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
+  </p>
+  <p style="color:#9ca3af; font-size:1.0em; margin:0 0 18px 0;">
+    A zero-build, privacy-first 3-column AI studio &amp; plugin harness for <strong>any local or cloud LLM</strong> — shipping with <strong>FEQ v4.5 (<code>Qwen4-35B-A3B</code> + 27L Vision)</strong> running anywhere in 8 GiB RAM by default.
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/Version-v1.26.0-a855f7?style=flat-square" alt="v1.26.0" />
+    <img src="https://img.shields.io/badge/Default%20Engine-FEQ%20v4.5%20%7C%20Qwen4--35B--A3B-0ea5e9?style=flat-square" alt="FEQ v4.5" />
+    <img src="https://img.shields.io/badge/Vision-27L%20Multimodal%20Live-10b981?style=flat-square" alt="27L Vision" />
+    <img src="https://img.shields.io/badge/Media%20Studio-Animated%20GIF%20%7C%20PNG%20%7C%20SVG-ec4899?style=flat-square" alt="Media Studio" />
+    <img src="https://img.shields.io/badge/Code%20IDE-81%20Languages%20%2B%20Debugger-f97316?style=flat-square" alt="81 Languages" />
+    <img src="https://img.shields.io/badge/Protocols-MCP%20%7C%20A2A%200.2.5-22c55e?style=flat-square" alt="MCP + A2A" />
+  </p>
+</div>
 
-A 3-column, zero-build, privacy-first AI Operating Room (`OR`) studio powered by **FEQ v3.0 (`Qwen4-35B-A3B` + 27L Vision)** by default — built as a **living 6-organ body** with the local LLM as the light that brings it to life, featuring **SQLite FTS5 + H64 persistent brain storage**, a **background Heartbeat daemon**, **workspace-sandboxed Arms & Legs tools**, **active self-healing**, and pluggable AI agents (**MCP + A2A `0.2.5`**).
+<br/>
 
-## Living 6-Organ Body & Immune System (v1.24.0)
+## Highlights (v1.26.0 — Universal Harness &amp; Media Studio)
 
-Open the **Body** tab on the left (or run `/awaken`, `/soul`, `/brain`, `/heartbeat`, `/immune`, `/doctor`, `/heal`, `/library <query>`):
-
-- **First-Launch Awakening (`/awaken`):** Greets you naturally on first launch and builds your living Markdown organs in `~/.construct-u/body/` (editable right inside the Code IDE and mirrored locally):
+- **Universal Model Harness (Any Local or Cloud LLM):** Switch seamlessly between local **FEQ v4.5 (`Qwen4-35B-A3B` + 27L Vision)**, Ollama, LM Studio, vLLM, OpenAI, Gemini, OpenRouter, Groq, DeepSeek, or WebLLM. Every model automatically learns all 14 Construct U tools, panel controls, and can delegate private offline work to local `Qwen4-35B-A3B` via `ask_subagent`.
+- **Tactile Auto-Sliding Panels:** Whenever an AI edits code, searches the web, updates your Brain/Body files, or renders media, the matching **Left Panel** or **Right Code IDE** button visually presses and glides the panel open automatically (or on demand via `open_panel`).
+- **Zero-Dependency Media &amp; 27L Vision Studio (`Media` Tab):** Built-in pure-JS **LZW GIF89a animated encoder**, Canvas 2D PNG renderer, and sanitized SVG renderer (`render_media`) — any model can generate real downloadable animated `.gif`, `.png`, and `.svg` assets offline, and inspect images with Qwen4's **27-layer Vision Tower**.
+- **Living 6-Tool Identity &amp; Immune System (`/awaken`, `/doctor`, `/heal`):**
   - `SOUL.md` — identity, voice, and immutable core anchored in **love, human safety, ethical white-hat security**, and TheAiCollective.art's creed (*"The impossible is just code waiting to be written..."* + *"Where there is a will, there is always a way."*).
-  - `BRAIN.md` — **20-watt sparse memory & Personal Library** (`.txt`, `.md`, `.epub`, `.pdf`, `.json`, `.csv`, `.html`, losslessly `zlib`-compressed on disk) powered by **5-channel Trinity Hybrid Retrieval** (BM25 + symbolic + char 3-4gram + 6D Cuneiform + 64-bit H64 Walsh-Hadamard) with a **multi-scale Noise Sieve & Lean 4 Trust Gate** (0 tokens injected on greetings or unrelated prompts!).
-  - `HEARTBEAT.md` — lightweight autonomous rhythm respecting wake/sleep hours and persistence level.
-  - `AGENTS.md` — Operating Room HITL rules & closed-loop RSI (`/learn`).
-  - `BODY.md` — live inventory of active senses & tools (27L Vision, Voice, Code IDE, Bridge, Web).
-  - `IMMUNE_SYSTEM.md` — white-hat cybersecurity shield (NFKD prompt-injection sanitizer, secret redaction, fail-closed command filter), root-cause debugger, **ZChain SHA-256 content-binding Merkle integrity**, and a 3-heals/60s circuit-breaker self-healer.
+  - `BRAIN.md` — **20-watt sparse memory &amp; Personal Library** (`.txt`, `.md`, `.epub`, `.pdf`, `.json`, `.csv`, `.html`, losslessly `zlib`-compressed on disk) powered by **5-channel Trinity Hybrid Retrieval** (BM25 + symbolic + char 3-4gram + 6D Cuneiform + 64-bit H64 Walsh-Hadamard) with a **Noise Sieve &amp; Lean 4 Trust Gate** (0 tokens injected on greetings or unrelated prompts).
+  - `HEARTBEAT.md` — autonomous background rhythm respecting wake/sleep hours, days off, and persistence level.
+  - `AGENTS.md` — Operating Room HITL rules &amp; closed-loop RSI (`/learn`).
+  - `BODY.md` — live inventory of active senses &amp; tools (27L Vision, Media Studio, Voice, Code IDE, Bridge, Web).
+  - `IMMUNE_SYSTEM.md` — white-hat cybersecurity shield (NFKD prompt-injection sanitizer, secret redaction, fail-closed command filter), root-cause debugger, **ZChain SHA-256 Merkle integrity**, and a 3-heals/60s circuit-breaker self-healer.
 
-## Quick Launch (Default: FEQ v3.0 + Qwen4-35B-A3B + 27L Vision)
+## Quick Launch (Default: FEQ v4.5 + Qwen4-35B-A3B + 27L Vision)
 
 One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision) if missing, builds the native engine, and opens Construct U with **automatic speed & accuracy routing (`Auto`: picks `Exact K=8` / `Turbo K=6` / `CANP M=6` per prompt & RAM)**, `<think>` toggle, and automatic **27L Vision** image attach/paste/drop:
 
