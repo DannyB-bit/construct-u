@@ -117,8 +117,15 @@ COMPILE_TIMEOUT_SEC = 30
 MAX_BODY = 8 * 1024 * 1024
 MAX_STATE_FILE = 256 * 1024
 MAX_REA_BYTES = 2 * 1024 * 1024
-ALLOWED_ORIGINS = {"http://127.0.0.1:8765", "http://localhost:8765", "null"}
-LOCAL_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$")
+ALLOWED_ORIGINS = {
+    "http://127.0.0.1:8765",
+    "http://localhost:8765",
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "null",
+}
+LOCAL_ORIGIN_RE = re.compile(r"^(?:https?://(?:127\.0\.0\.1|localhost|tauri\.localhost)|tauri://localhost)(?::\d+)?$")
 
 
 def _is_allowed_origin(origin: str) -> bool:
