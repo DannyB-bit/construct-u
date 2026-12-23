@@ -33,6 +33,24 @@
 
 ## Quick Launch (Default: FEQ v4.5 + Qwen4-35B-A3B + 27L Vision)
 
+### Option 1 — One-Shot Full Studio Install (Brand-New Machine)
+Installs **Construct U**, **FEQ v4.5 (`pip`)**, downloads **`Qwen4-35B-A3B` (`FEQ-NVQ2F-68` + 27L Vision)**, compiles the native C11 SIMD/GPU engine, creates your desktop app icon, and opens the studio automatically:
+
+```bash
+# macOS / Linux / Raspberry Pi / SteamOS
+curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash
+
+# Windows PowerShell
+irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex
+```
+
+> **Want to FEQ & quantize a *different* model without Construct U?** Install the standalone `feq` Python CLI & C11 engine directly:
+> ```bash
+> pip install "feq[all] @ git+https://github.com/DannyB-bit/Framework-Engine-Quantized.git"
+> feq --help
+> ```
+
+### Option 2 — Already Cloned This Repo?
 One command auto-installs `feq[hub]`, downloads `TheAiCollectiveART/Qwen4-35b-a3b-Anywhere` (`FEQ-NVQ2F-68` + 27L Vision) if missing, builds the native engine, and opens Construct U with **automatic speed & accuracy routing (`Auto`: picks `Exact K=8` / `Turbo K=6` / `CANP M=6` per prompt & RAM)**, `<think>` toggle, and automatic **27L Vision** image attach/paste/drop:
 
 ```bash
