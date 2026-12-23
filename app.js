@@ -735,6 +735,8 @@
     dom.endpointInput.value = state.settings.endpoint;
     dom.modelInput.value = state.settings.model;
     dom.apikeyInput.value = state.settings.apiKey || '';
+    const imgSel = $('image-engine-select');
+    if (imgSel) imgSel.value = state.settings.imageEngine || 'auto';
     dom.settingsStatus.textContent = '';
     syncSettingsFields();
     dom.settingsModal.classList.remove('hidden');
@@ -2501,12 +2503,14 @@
     dom.providerSelect.addEventListener('change', syncSettingsFields);
     dom.webllmLoadBtn.addEventListener('click', loadWebLLMModel);
     dom.saveSettingsBtn.addEventListener('click', () => {
+      const imgSel = $('image-engine-select');
       state.settings = {
         ...state.settings,
         provider: dom.providerSelect.value,
         endpoint: dom.endpointInput.value.trim(),
         model: dom.modelInput.value.trim() || 'qwen4-35b-a3b',
         apiKey: dom.apikeyInput.value.trim(),
+        imageEngine: imgSel ? imgSel.value : (state.settings.imageEngine || 'auto'),
         feqMode: state.settings.feqMode || 'auto',
         feqThink: state.settings.feqThink !== false
       };

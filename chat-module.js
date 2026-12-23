@@ -325,7 +325,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|render_media|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
+      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -351,6 +351,7 @@
           : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
             : kind === 'run_code' ? `Run ${lang || 'code'}`
               : kind === 'render_media' ? 'Render Media / GIF'
+                : kind === 'generate_image' ? 'Generate Photorealistic Image'
                 : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
                 : kind === 'search_library' ? 'Search Library'
                   : kind === 'immune_check' ? 'Immune System'
@@ -401,7 +402,7 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|lookup_db|run_code|render_media|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
+      const re = /<tool\s+name="(web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
       const attr = (attrs, key) => {
         const mm = attrs.match(new RegExp(`\\b${key}="([^"]*)"`, 'i'));
         return mm ? mm[1].trim() : '';
@@ -449,7 +450,7 @@
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|render_media|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError, mediaItem) {
@@ -549,12 +550,36 @@
       // Tactile auto-slide: visually press the panel button & glide the right/left panel open as the AI works!
       if (['list_files', 'read_file', 'search_files', 'patch_file', 'run_code'].includes(call.name)) {
         agentSlidePanel('right', null, true);
-      } else if (call.name === 'render_media') {
+      } else if (call.name === 'render_media' || call.name === 'generate_image') {
         agentSlidePanel('left', 'media', true);
       } else if (['update_organ', 'immune_check', 'search_library', 'remember', 'learn_skill'].includes(call.name)) {
         agentSlidePanel('left', 'body', true);
       } else if (['web_search', 'lookup_db'].includes(call.name)) {
         agentSlidePanel('left', 'research', true);
+      }
+      if (call.name === 'generate_image' || (call.name === 'render_media' && ['photo', 'image', 'realistic', 'jpg', 'jpeg'].includes(call.format))) {
+        const ms = global.ConstructUMediaStudio;
+        if (!ms || typeof ms.generateImage !== 'function') {
+          return { title: 'Photorealistic Image Studio unavailable', text: 'media-studio.js not loaded.', error: true, needsFollowup: false };
+        }
+        const res = await ms.generateImage({
+          prompt: call.payload,
+          title: call.title || 'ai-art',
+          width: call.width || 768,
+          height: call.height || 768,
+          settings: state.settings,
+        });
+        if (!res.ok) {
+          return { title: 'Image generation failed', text: res.error || 'Error', error: true, needsFollowup: false };
+        }
+        const it = res.item;
+        return {
+          title: `Generated Image (${res.engine || 'AI'} · ${it.width}×${it.height} · ${(it.bytes / 1024).toFixed(1)} KB)`,
+          text: `Prompt: ${call.payload}\nSaved to Left Panel → Media with Download button.`,
+          error: false,
+          needsFollowup: false,
+          mediaItem: it,
+        };
       }
       if (call.name === 'render_media') {
         const ms = global.ConstructUMediaStudio;
@@ -1484,9 +1509,46 @@
           }
           if (!calls.length) {
             finalReply = stripToolTags(roundText) || roundText;
-            // Fallback 1: If the model emitted raw SVG or Canvas 2D drawing code (even on follow-ups like "make it")
+            const snippetIntent = /\b(snippet|copy|paste|example|how to|explain|tutorial|code)\b/i.test(text);
+            const wantSvgOrGif = /\b(svg|gif|animat|chart|diagram|vector)\b/i.test(text);
+            const prevUserMsg = [...state.messages].reverse().slice(1).find((m) => m.role === 'user')?.content || '';
+            const isFollowUpMake = /^(make it|do it|generate it|create it|render it|draw it|yes|go ahead|please)\b/i.test(text.trim());
+            const effectivePrompt = isFollowUpMake && prevUserMsg ? prevUserMsg : text;
+            const wantsRealisticImage = !snippetIntent && !wantSvgOrGif
+              && /\b(image|picture|photo|photorealistic|realistic|portrait|art|artwork|painting|wallpaper|drawing|flower|landscape|scene)\b/i.test(effectivePrompt)
+              && /\b(create|make|generate|draw|paint|render|design|show)\b/i.test(effectivePrompt);
+
+            // Fallback 0: User asked for a realistic image/art and the model didn't invoke <tool name="generate_image">!
+            if (wantsRealisticImage && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.generateImage === 'function' && (state.settings.imageEngine || 'auto') !== 'offline') {
+              const cleanPrompt = effectivePrompt.replace(/^(can you|please|could you|hey|create|make|generate|draw|render|show me)\s+(an?\s+)?(realistic\s+)?(image|picture|photo|drawing|artwork)\s+(of\s+)?/i, '').trim() || effectivePrompt;
+              const statusEl = document.createElement('div');
+              statusEl.className = 'cu-web-live-card searching';
+              statusEl.innerHTML = `<div class="cu-web-live-head"><span class="cu-web-radar"></span><span class="cu-web-live-title">Generating photorealistic image: "${cleanPrompt.slice(0, 60).replace(/[<>&"]/g, '')}"…</span><span class="cu-web-live-badge">AI ART</span></div>`;
+              activeBubble.innerHTML = '';
+              activeBubble.appendChild(statusEl);
+              dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+              const gRes = await global.ConstructUMediaStudio.generateImage({
+                prompt: cleanPrompt,
+                title: cleanPrompt.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 30) || 'ai-image',
+                width: 768,
+                height: 768,
+                settings: state.settings,
+              });
+              statusEl.remove();
+              if (gRes && gRes.ok && gRes.item) {
+                agentSlidePanel('left', 'media', true);
+                const msgText = `Here is your photorealistic image of **${cleanPrompt}** (${gRes.engine}):`;
+                renderRichText(activeBubble, msgText);
+                appendToolCard(toolCardsHost, `Generated Image (${gRes.engine} · ${gRes.item.width}×${gRes.item.height})`, `Prompt: ${cleanPrompt}\nSaved to Left Panel → Media with Download button.`, false, gRes.item);
+                activeBubble.appendChild(toolCardsHost);
+                finalReply = msgText;
+                break;
+              }
+              renderRichText(activeBubble, finalReply);
+            }
+
+            // Fallback 1: If the model emitted raw SVG or Canvas 2D drawing code (for SVG/GIFs)
             // instead of <tool name="render_media">, render it automatically inline + Left Panel Media!
-            const snippetIntent = /\b(snippet|copy|paste|example|how to|explain|tutorial)\b/i.test(text);
             const fencedMatches = [...finalReply.matchAll(/```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g)]
               .filter((m) => (m[2] || '').trim().length > 12);
             if (!snippetIntent && fencedMatches.length && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.renderMedia === 'function') {
@@ -1541,7 +1603,7 @@
             }
             break;
           }
-          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media']);
+          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
           const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
           const results = new Array(calls.length);
           const outcomes = new Array(calls.length);

@@ -779,6 +779,17 @@
           <span>API Key (stored locally in browser only)</span>
           <input type="password" id="apikey-input" placeholder="Optional for local endpoints" autocomplete="off" />
         </label>
+        <label class="field">
+          <span>Photorealistic Image Generator</span>
+          <select id="image-engine-select">
+            <option value="auto">Auto · Best Available (Gemini Imagen / OpenAI / Local FLUX / Free FLUX)</option>
+            <option value="gemini">Google Gemini Imagen 3 (uses Gemini API key)</option>
+            <option value="openai">OpenAI gpt-image-1 (uses OpenAI API key)</option>
+            <option value="local">Local FLUX / Stable Diffusion (127.0.0.1:7860)</option>
+            <option value="pollinations">Free Cloud FLUX / Sana (Zero-Key)</option>
+            <option value="offline">100% Offline Only (SVG / GIF / Canvas)</option>
+          </select>
+        </label>
         <div class="field">
           <span>Theme</span>
           <div class="theme-switcher settings-theme-switcher" role="group" aria-label="Theme">
@@ -928,17 +939,17 @@
   <script src="model-hub.js?v=12"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
-  <script src="media-studio.js?v=3"></script>
+  <script src="media-studio.js?v=4"></script>
   <script src="trinity-memory.js?v=1"></script>
   <script src="immune-system.js?v=2"></script>
-  <script src="body-organs.js?v=18"></script>
+  <script src="body-organs.js?v=19"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=30"></script>
+  <script src="chat-module.js?v=31"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=36"></script>
+  <script src="app.js?v=37"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
