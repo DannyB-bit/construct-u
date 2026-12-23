@@ -1530,13 +1530,17 @@
             const prevUserMsg = [...state.messages].reverse().slice(1).find((m) => m.role === 'user')?.content || '';
             const isFollowUpMake = /^(make it|do it|generate it|create it|render it|draw it|yes|go ahead|please)\b/i.test(text.trim());
             const effectivePrompt = isFollowUpMake && prevUserMsg ? prevUserMsg : text;
-            const wantsRealisticImage = !snippetIntent && !wantSvgOrGif
-              && /\b(image|picture|photo|photorealistic|realistic|portrait|art|artwork|painting|wallpaper|drawing|flower|landscape|scene)\b/i.test(effectivePrompt)
-              && /\b(create|make|generate|draw|paint|render|design|show)\b/i.test(effectivePrompt);
+            const wantsRealisticImage = !snippetIntent && !wantSvgOrGif && (
+              (/\b(image|picture|photo|photorealistic|realistic|portrait|art|artwork|painting|wallpaper|drawing|flower|rose|landscape|scene)\b/i.test(effectivePrompt)
+                && /\b(create|make|generate|draw|paint|render|design|show)\b/i.test(effectivePrompt))
+              || (/\b(make|create|draw|paint|generate|render)\s+(me\s+)?(an?\s+)/i.test(text)
+                && /\b(photorealistic|rendered|generated|image|picture|illustration|petals)\b/i.test(finalReply))
+              || /\bhere is (a |your )?(photorealistic|realistic|rendered|generated)\b/i.test(finalReply)
+            );
 
-            // Fallback 0: User asked for a realistic image/art and the model didn't invoke <tool name="generate_image">!
+            // Fallback 0: User asked for a realistic image/art (or model claimed it rendered one!) without emitting <tool name="generate_image">
             if (wantsRealisticImage && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.generateImage === 'function' && (state.settings.imageEngine || 'auto') !== 'offline') {
-              const cleanPrompt = effectivePrompt.replace(/^(can you|please|could you|hey|create|make|generate|draw|render|show me)\s+(an?\s+)?(realistic\s+)?(image|picture|photo|drawing|artwork)\s+(of\s+)?/i, '').trim() || effectivePrompt;
+              const cleanPrompt = effectivePrompt.replace(/^(can you|please|could you|hey)\s+/i, '').replace(/^(create|make|generate|draw|paint|render|show)\s+(me\s+)?(an?\s+)?(photorealistic\s+|realistic\s+)?((image|picture|photo|drawing|artwork)\s+(of\s+)?)?/i, '').trim() || effectivePrompt;
               const statusEl = document.createElement('div');
               statusEl.className = 'cu-web-live-card searching';
               statusEl.innerHTML = `<div class="cu-web-live-head"><span class="cu-web-radar"></span><span class="cu-web-live-title">Generating photorealistic image: "${cleanPrompt.slice(0, 60).replace(/[<>&"]/g, '')}"…</span><span class="cu-web-live-badge">AI ART</span></div>`;
@@ -1560,7 +1564,13 @@
                 finalReply = msgText;
                 break;
               }
-              renderRichText(activeBubble, finalReply);
+              // Surface exact setup/error card instead of silently displaying fake "Here is a photorealistic..." text!
+              const errMsg = `Could not generate a photorealistic image of **${cleanPrompt}** yet.`;
+              renderRichText(activeBubble, errMsg);
+              appendToolCard(toolCardsHost, gRes?.needsSetup ? 'Connect Photorealistic Image Engine' : 'Image generation failed', (gRes && gRes.error) || 'No image generator configured.', true, null, Boolean(gRes?.needsSetup));
+              activeBubble.appendChild(toolCardsHost);
+              finalReply = errMsg;
+              break;
             }
 
             // Fallback 1: If the model emitted raw SVG or Canvas 2D drawing code (for SVG/GIFs)

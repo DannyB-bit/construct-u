@@ -328,33 +328,51 @@
     }
   }
 
-  async function tryGeminiImage(prompt, apiKey) {
-    if (!apiKey) return null;
-    // 1. Try Gemini 2.5 Flash Image (Nano Banana — available on free AI Studio tier!)
+  function parseErrText(txt, status) {
     try {
-      const flashUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const r1 = await fetch(flashUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `Generate a photorealistic, high-detail image: ${prompt}` }] }],
-          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
-        }),
-      });
-      if (r1.ok) {
-        const d1 = await r1.json();
-        const parts = d1?.candidates?.[0]?.content?.parts || [];
-        const imgPart = parts.find((p) => p && p.inlineData && p.inlineData.data);
-        if (imgPart) {
-          const mime = imgPart.inlineData.mimeType || 'image/png';
-          return {
-            dataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
-            format: mime.includes('jpeg') ? 'jpg' : 'png',
-            engine: 'Google Gemini 2.5 Flash Image',
-          };
-        }
-      }
+      const p = JSON.parse(txt);
+      const o = Array.isArray(p) ? p[0] : p;
+      const m = o?.error?.message || o?.error || o?.message || o?.detail;
+      if (m) return `${String(m).slice(0, 160)} (HTTP ${status})`;
     } catch (_e) {}
+    return `HTTP ${status}`;
+  }
+
+  async function tryGeminiImage(prompt, apiKey, errors) {
+    if (!apiKey) return null;
+    // 1. Try Gemini 2.5 Flash Image (Nano Banana — official generateContent native image output)
+    for (const modelId of ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation']) {
+      try {
+        const flashUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const r1 = await fetch(flashUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `Generate a photorealistic, high-detail image: ${prompt}` }] }],
+            generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+          }),
+        });
+        if (r1.ok) {
+          const d1 = await r1.json();
+          const parts = d1?.candidates?.[0]?.content?.parts || [];
+          const imgPart = parts.find((p) => p && p.inlineData && p.inlineData.data);
+          if (imgPart) {
+            const mime = imgPart.inlineData.mimeType || 'image/png';
+            return {
+              dataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
+              format: mime.includes('jpeg') ? 'jpg' : 'png',
+              engine: `Google ${modelId}`,
+            };
+          }
+          if (errors) errors.push(`${modelId}: returned text only (no image part)`);
+        } else if (errors) {
+          const t = await r1.text().catch(() => '');
+          errors.push(`${modelId}: ${parseErrText(t, r1.status)}`);
+        }
+      } catch (e) {
+        if (errors) errors.push(`${modelId}: ${e.message}`);
+      }
+    }
 
     // 2. Try Google Imagen 3
     try {
@@ -367,18 +385,25 @@
           parameters: { sampleCount: 1, aspectRatio: '1:1' },
         }),
       });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        if (errors) {
+          const t = await r.text().catch(() => '');
+          errors.push(`Imagen 3: ${parseErrText(t, r.status)}`);
+        }
+        return null;
+      }
       const d = await r.json();
       const b64 = d?.predictions?.[0]?.bytesBase64Encoded;
       const mime = d?.predictions?.[0]?.mimeType || 'image/png';
       if (!b64) return null;
       return { dataUrl: `data:${mime};base64,${b64}`, format: mime.includes('jpeg') ? 'jpg' : 'png', engine: 'Google Imagen 3' };
-    } catch (_e) {
+    } catch (e) {
+      if (errors) errors.push(`Imagen 3: ${e.message}`);
       return null;
     }
   }
 
-  async function tryHuggingFaceFlux(prompt, hfToken) {
+  async function tryHuggingFaceFlux(prompt, hfToken, errors) {
     if (!hfToken) return null;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 45000);
@@ -392,9 +417,18 @@
         body: JSON.stringify({ inputs: `${prompt}, photorealistic, ultra detailed, high resolution` }),
         signal: ctrl.signal,
       });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        if (errors) {
+          const t = await r.text().catch(() => '');
+          errors.push(`HF FLUX.1: ${parseErrText(t, r.status)}`);
+        }
+        return null;
+      }
       const blob = await r.blob();
-      if (!blob.type.startsWith('image/')) return null;
+      if (!blob.type || !blob.type.startsWith('image/')) {
+        if (errors) errors.push(`HF FLUX.1: unexpected content-type ${blob.type || 'unknown'}`);
+        return null;
+      }
       const dataUrl = await blobToDataUrl(blob);
       return {
         dataUrl,
@@ -402,30 +436,42 @@
         bytes: blob.size,
         engine: 'Hugging Face FLUX.1-schnell',
       };
-    } catch (_e) {
+    } catch (e) {
+      if (errors) errors.push(`HF FLUX.1: ${e.message}`);
       return null;
     } finally {
       clearTimeout(timer);
     }
   }
 
-  async function tryOpenAiImage(prompt, apiKey) {
+  async function tryOpenAiImage(prompt, apiKey, errors) {
     if (!apiKey) return null;
-    const r = await fetch('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: 'gpt-image-1', prompt, size: '1024x1024', n: 1 }),
-    });
-    if (!r.ok) return null;
-    const d = await r.json();
-    const first = d?.data?.[0];
-    if (first?.b64_json) {
-      return { dataUrl: `data:image/png;base64,${first.b64_json}`, format: 'png', engine: 'OpenAI gpt-image-1' };
+    try {
+      const r = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: 'gpt-image-1', prompt, size: '1024x1024', n: 1 }),
+      });
+      if (!r.ok) {
+        if (errors) {
+          const t = await r.text().catch(() => '');
+          errors.push(`OpenAI Image: ${parseErrText(t, r.status)}`);
+        }
+        return null;
+      }
+      const d = await r.json();
+      const first = d?.data?.[0];
+      if (first?.b64_json) {
+        return { dataUrl: `data:image/png;base64,${first.b64_json}`, format: 'png', engine: 'OpenAI gpt-image-1' };
+      }
+      if (first?.url) {
+        return { dataUrl: first.url, format: 'png', engine: 'OpenAI gpt-image-1' };
+      }
+      return null;
+    } catch (e) {
+      if (errors) errors.push(`OpenAI Image: ${e.message}`);
+      return null;
     }
-    if (first?.url) {
-      return { dataUrl: first.url, format: 'png', engine: 'OpenAI gpt-image-1' };
-    }
-    return null;
   }
 
   async function generateImage(opts) {
@@ -454,31 +500,41 @@
       : (chatKey && (ep.includes('api.openai.com') || chatKey.startsWith('sk-')) ? chatKey : '');
 
     let result = null;
+    const errors = [];
     try {
       if (enginePref === 'gemini') {
-        result = await tryGeminiImage(prompt, geminiKey || dedicatedKey || chatKey);
+        const k = geminiKey || dedicatedKey || chatKey;
+        if (!k) errors.push('No Gemini API key entered in Settings.');
+        else result = await tryGeminiImage(prompt, k, errors);
       } else if (enginePref === 'huggingface') {
-        result = await tryHuggingFaceFlux(prompt, hfKey || dedicatedKey || chatKey);
+        const k = hfKey || dedicatedKey || chatKey;
+        if (!k) errors.push('No Hugging Face token entered in Settings.');
+        else result = await tryHuggingFaceFlux(prompt, k, errors);
       } else if (enginePref === 'openai') {
-        result = await tryOpenAiImage(prompt, openAiKey || dedicatedKey || chatKey);
+        const k = openAiKey || dedicatedKey || chatKey;
+        if (!k) errors.push('No OpenAI API key entered in Settings.');
+        else result = await tryOpenAiImage(prompt, k, errors);
       } else if (enginePref === 'local') {
         result = await tryLocalDiffusion(prompt, w, h);
+        if (!result) errors.push('No local FLUX/Stable Diffusion server listening on http://127.0.0.1:7860.');
       } else {
-        // Auto: Local FLUX/SD (:7860) -> Google Gemini Flash Image / Imagen 3 -> HF FLUX.1-schnell -> OpenAI gpt-image-1
         result = await tryLocalDiffusion(prompt, w, h);
-        if (!result && geminiKey) result = await tryGeminiImage(prompt, geminiKey);
-        if (!result && hfKey) result = await tryHuggingFaceFlux(prompt, hfKey);
-        if (!result && openAiKey) result = await tryOpenAiImage(prompt, openAiKey);
+        if (!result && geminiKey) result = await tryGeminiImage(prompt, geminiKey, errors);
+        if (!result && hfKey) result = await tryHuggingFaceFlux(prompt, hfKey, errors);
+        if (!result && openAiKey) result = await tryOpenAiImage(prompt, openAiKey, errors);
       }
     } catch (err) {
-      return { ok: false, needsSetup: true, error: `Image generation failed: ${err.message}` };
+      errors.push(err.message);
     }
 
     if (!result || !result.dataUrl) {
+      const detail = errors.length
+        ? `Provider error:\n- ${errors.join('\n- ')}`
+        : 'No photorealistic image generator is connected yet.\n\nClick the button below to paste a free Google Gemini key (AIza…) or free Hugging Face FLUX token (hf_…) in Settings — or start local FLUX/SD on :7860.';
       return {
         ok: false,
         needsSetup: true,
-        error: 'To render real photorealistic images, connect a free Google Gemini key (Nano Banana / Imagen 3), a free Hugging Face token (FLUX.1-schnell), an OpenAI key, or start local FLUX/SD on :7860 in Settings → Photorealistic Image Generator.',
+        error: detail,
       };
     }
     const id = `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
