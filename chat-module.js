@@ -1746,6 +1746,7 @@
       document.querySelectorAll('[data-starter-action]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const act = btn.dataset.starterAction;
+          if (global.innerWidth <= 960) setPanelOpen('left', false);
           if (act === 'gemini') {
             if (global.ConstructUModelHub && typeof global.ConstructUModelHub.openForPreset === 'function') {
               global.ConstructUModelHub.openForPreset('gemini');

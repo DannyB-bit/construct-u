@@ -3244,27 +3244,28 @@ html[data-theme="color"] .mobile-theme-btn {
   .mobile-theme-btn { display: inline-flex; }
 }
 
-.cu-starter-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  max-width: 520px;
-  margin-top: 14px;
-  padding: 0 12px;
+.cu-quick-actions-card {
+  margin-bottom: 10px;
 }
-.empty-state.awaken-crest .cu-starter-grid { display: none; }
+.cu-starter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
 .cu-starter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 13px;
-  border-radius: 999px;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--code-bg);
   color: var(--text);
-  font-size: 0.77rem;
+  font-size: 0.72rem;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
   transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
 }

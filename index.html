@@ -21,7 +21,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=55" />
+  <link rel="stylesheet" href="styles.css?v=56" />
 </head>
 
 <body>
@@ -45,6 +45,17 @@
       </div>
 
       <div class="panel-body active" id="left-tab-files" role="tabpanel">
+        <div class="or-card cu-quick-actions-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Quick Actions</span>
+          </div>
+          <div class="cu-starter-grid" aria-label="Quick Actions">
+            <button type="button" class="cu-starter-chip" data-starter-action="web">🌐 Live Web Search</button>
+            <button type="button" class="cu-starter-chip" data-starter-action="gif">🎨 Create Animated GIF</button>
+            <button type="button" class="cu-starter-chip" data-starter-action="code">💻 Code in IDE</button>
+            <button type="button" class="cu-starter-chip" data-starter-action="gemini">✨ Connect Gemini</button>
+          </div>
+        </div>
         <div class="panel-toolbar">
           <input type="text" id="file-search" class="panel-input" placeholder="Filter files..." />
           <label class="pill-btn small" for="file-upload-input" title="Add local files">+ Add</label>
@@ -265,12 +276,6 @@
       <section class="chat-stream" id="chat-stream" aria-live="polite">
         <div class="empty-state" id="empty-state">
           <img class="hero-crest" src="construct-u-collective-signature-transparent-1024.png?v=1" alt="Construct U" />
-          <div class="cu-starter-grid" aria-label="Quick Start">
-            <button type="button" class="cu-starter-chip" data-starter-action="web">🌐 Live Web Search</button>
-            <button type="button" class="cu-starter-chip" data-starter-action="gif">🎨 Create Animated GIF</button>
-            <button type="button" class="cu-starter-chip" data-starter-action="code">💻 Code in IDE</button>
-            <button type="button" class="cu-starter-chip" data-starter-action="gemini">✨ Connect Gemini</button>
-          </div>
         </div>
       </section>
 
@@ -939,7 +944,7 @@
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=24"></script>
+  <script src="chat-module.js?v=25"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
   <script src="app.js?v=36"></script>
