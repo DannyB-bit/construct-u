@@ -317,6 +317,159 @@
     }
   }
 
+  let setupPollTimer = null;
+
+  function isMobileDevice() {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  }
+
+  function hasDesktopTauriInvoke() {
+    return !isMobileDevice() && !!(global.__TAURI__ && global.__TAURI__.core && typeof global.__TAURI__.core.invoke === 'function');
+  }
+
+  function startSetupAutoPoll() {
+    if (setupPollTimer) return;
+    setupPollTimer = global.setInterval(async () => {
+      const st = await fetchFeqStatus();
+      if (st && st.ok) {
+        global.clearInterval(setupPollTimer);
+        setupPollTimer = null;
+        const m = document.getElementById('cu-feq-setup-modal');
+        if (m) m.remove();
+        discoverAll();
+      }
+    }, 3000);
+  }
+
+  function openFeqSetupSheet() {
+    let modal = document.getElementById('cu-feq-setup-modal');
+    if (modal) modal.remove();
+
+    const mobile = isMobileDevice();
+    const isWin = /Windows/i.test(navigator.userAgent || '');
+    const desktopCmd = isWin
+      ? 'irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex'
+      : 'curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
+    const termuxCmd = 'pkg install git python clang && curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
+
+    modal = document.createElement('div');
+    modal.id = 'cu-feq-setup-modal';
+    modal.className = 'cu-legal-backdrop';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+      <div class="cu-legal-card" style="max-width:520px;">
+        <div class="cu-legal-head">
+          <div class="cu-legal-brand">
+            <img class="cu-legal-crest" src="construct-u-collective-signature-1024.png" alt="Construct U" />
+            <div>
+              <h2>Setup Default Model · Qwen4-35B-A3B (FEQ v4.5.1)</h2>
+              <div class="cu-legal-sub">100% Local on Your Own Hardware · Zero Cloud Tracking</div>
+            </div>
+          </div>
+          <button type="button" class="icon-btn" id="cu-feq-setup-close" aria-label="Close">&times;</button>
+        </div>
+        <div class="cu-legal-body">
+          ${mobile ? `
+            <h3>Option 1 · Run Locally on Android (Termux)</h3>
+            <p>Install <strong>Termux</strong>, paste this 1-line command to download <code>Qwen4-35B-A3B</code> + FEQ v4.5.1 right on your phone:</p>
+            <div class="cu-setup-cmd-row">
+              <code id="cu-setup-cmd-text">${esc(termuxCmd)}</code>
+              <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
+            </div>
+            <h3>Option 2 · Connect Your Own Home PC / Mac on Wi-Fi</h3>
+            <p>If FEQ is running on your own computer at home, enter its local Wi-Fi address:</p>
+            <div class="cu-setup-cmd-row">
+              <input type="text" id="cu-setup-lan-input" class="panel-input" placeholder="http://192.168.1.50:8080" />
+              <button type="button" class="pill-btn small primary" id="cu-setup-lan-btn">Connect</button>
+            </div>
+          ` : `
+            <h3>1-Click Local Model Download (FEQ v4.5.1 + Qwen4-35B-A3B)</h3>
+            <p>Downloads <code>TheAiCollectiveART/Qwen4-35b-a3b-Anywhere</code> (27L Vision included) and starts your local <code>:8080</code> engine automatically:</p>
+            <div class="cu-setup-cmd-row">
+              <code id="cu-setup-cmd-text">${esc(desktopCmd)}</code>
+              <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
+            </div>
+          `}
+          <h3>Or Use Any Other Local / Cloud Model Instantly</h3>
+          <p>Switch to Ollama, LM Studio, OpenAI, Gemini, OpenRouter, Groq, or in-browser WebLLM anytime.</p>
+          <div style="margin-top:8px;">
+            <button type="button" class="pill-btn small" id="cu-setup-picker-btn">Open Model Picker</button>
+          </div>
+          <div id="cu-setup-status" class="or-muted small" style="margin-top:10px;">Waiting for local FEQ on :8080…</div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeBtn = modal.querySelector('#cu-feq-setup-close');
+    if (closeBtn) closeBtn.addEventListener('click', () => modal.remove());
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+
+    const copyBtn = modal.querySelector('#cu-setup-copy-btn');
+    const cmdText = modal.querySelector('#cu-setup-cmd-text');
+    if (copyBtn && cmdText) {
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(cmdText.textContent || '');
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
+        } catch (_e) {}
+      });
+    }
+
+    const lanBtn = modal.querySelector('#cu-setup-lan-btn');
+    const lanInput = modal.querySelector('#cu-setup-lan-input');
+    const statusEl = modal.querySelector('#cu-setup-status');
+    if (lanBtn && lanInput) {
+      lanBtn.addEventListener('click', async () => {
+        const raw = (lanInput.value || '').trim().replace(/\/+$/, '');
+        if (!raw) return;
+        const base = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+        if (hostApi) {
+          hostApi.applySettings({ provider: 'openai', endpoint: `${base}/v1/chat/completions`, model: 'qwen4-35b-a3b' });
+        }
+        if (statusEl) statusEl.textContent = `Testing ${base}/v1/feq/status…`;
+        const st = await fetchFeqStatus();
+        if (st && st.ok) {
+          modal.remove();
+          discoverAll();
+        } else if (statusEl) {
+          statusEl.textContent = `Could not reach ${base} yet — make sure FEQ is running on your computer's Wi-Fi.`;
+        }
+      });
+    }
+
+    const pickBtn = modal.querySelector('#cu-setup-picker-btn');
+    if (pickBtn) {
+      pickBtn.addEventListener('click', () => {
+        modal.remove();
+        if (pickerBtn) pickerBtn.click();
+      });
+    }
+
+    startSetupAutoPoll();
+  }
+
+  async function triggerDefaultFeqSetup(btnEl) {
+    if (hasDesktopTauriInvoke()) {
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Launching installer…'; }
+      try {
+        const res = await global.__TAURI__.core.invoke('setup_default_feq');
+        if (res === 'mobile') {
+          openFeqSetupSheet();
+          return;
+        }
+        if (btnEl) btnEl.textContent = 'Downloading Qwen4-35B… (auto-connects)';
+        startSetupAutoPoll();
+        return;
+      } catch (_e) {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '⬇ Download Qwen4-35B'; }
+      }
+    }
+    openFeqSetupSheet();
+  }
+
   function renderFeqBar() {
     if (!feqBar || !hostApi) return;
     if (!isFeqActive()) {
@@ -329,20 +482,25 @@
     const online = !!(feqStatus && feqStatus.ok);
     const thinkOn = s.feqThink !== false;
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
-    const badgeText = online ? 'FEQ v3.0' : 'FEQ Offline';
+    const badgeText = online ? 'FEQ v4.5' : 'FEQ Offline';
     const badgeTitle = online
-      ? 'FEQ v3.0 engine connected — automatic hardware & routing optimization active'
-      : 'Run ./scripts/start-feq-studio.sh to launch FEQ v3.0';
-    const telemetryText = online ? formatTelemetry(ls) : 'Start with ./scripts/start-feq-studio.sh';
+      ? 'FEQ v4.5.1 engine connected — automatic hardware & routing optimization active'
+      : 'Click to download & start the default Qwen4-35B-A3B model locally';
+    const telemetryText = online ? formatTelemetry(ls) : '';
     feqBar.innerHTML = `
       <span class="feq-badge ${online ? 'on' : 'off'}" title="${esc(badgeTitle)}">
         <span class="mp-dot ${online ? 'on' : ''}"></span>${esc(badgeText)}
       </span>
       <button type="button" class="feq-pill ${thinkOn ? 'on' : ''}" id="feq-think-btn" aria-pressed="${thinkOn}" title="Toggle Qwen4 <think> reasoning">Think ${thinkOn ? 'ON' : 'OFF'}</button>
-      <span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>
+      ${online
+        ? `<span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>`
+        : `<button type="button" class="feq-pill active" id="feq-setup-btn" title="1-click download & start Qwen4-35B-A3B (FEQ v4.5.1)">⬇ ${hasDesktopTauriInvoke() ? 'Download & Start Qwen4-35B' : 'Setup Qwen4-35B'}</button>`
+      }
     `;
     const thinkBtn = feqBar.querySelector('#feq-think-btn');
     if (thinkBtn) thinkBtn.addEventListener('click', () => setFeqThink(!thinkOn));
+    const setupBtn = feqBar.querySelector('#feq-setup-btn');
+    if (setupBtn) setupBtn.addEventListener('click', () => triggerDefaultFeqSetup(setupBtn));
   }
 
   function updatePill() {

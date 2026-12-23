@@ -310,6 +310,24 @@ html, body {
   opacity: 0.42;
   cursor: not-allowed;
 }
+.cu-setup-cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.cu-setup-cmd-row code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--code-bg, #121214);
+  border: 1px solid var(--border);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+}
 
 /* Awesome Mobile & Tablet Responsive GUI (iOS, iPadOS, Android Phones & Tablets) */
 @media (max-width: 960px) {
