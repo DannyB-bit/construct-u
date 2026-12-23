@@ -1546,7 +1546,7 @@
       dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
       dom.emptyState.classList.remove('awaken-crest');
       dom.emptyState.classList.remove('hidden');
-      showAwakeningBannerIfNeeded();
+      hook('renderBodyPanel');
     }
 
     async function openSavedChat(chatId) {
@@ -1590,14 +1590,13 @@
     async function restoreActiveChatOnBoot() {
       let savedId = '';
       try { savedId = localStorage.getItem(STORAGE.activeChat) || ''; } catch (_e) { }
-      const bo = global.ConstructUBodyOrgans;
-      if (bo && typeof bo.shouldAutoAwaken === 'function' && bo.shouldAutoAwaken()) {
-        return showAwakeningBannerIfNeeded();
-      }
       if (savedId) {
         const opened = await openSavedChat(savedId);
         if (opened) return true;
       }
+      // Keep the fresh home screen spotless with just the big centered crest;
+      // awakening activates organically on the user's first prompt.
+      hook('renderBodyPanel');
       return false;
     }
 
