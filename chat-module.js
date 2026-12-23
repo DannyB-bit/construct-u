@@ -108,7 +108,33 @@
         }
         const entry = { id: uid('file'), name: file.name, size: file.size, content: text };
         state.files.push(entry);
-        addContextItem({ kind: 'file', label: file.name, content: text.slice(0, 16000) });
+        // Smart Sparse Ingestion: keep short files inline; index long docs/books into Trinity Brain Library
+        // so prompts stay compact (<2048 prefix-cache budget) with 100% searchable recall!
+        const INLINE_LIMIT = 2400;
+        if (text.length > INLINE_LIMIT && global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.addDocument === 'function') {
+          try {
+            const rec = await global.ConstructUTrinityMemory.addDocument({
+              title: file.name,
+              filename: file.name,
+              text,
+            });
+            const headings = text.split('\n')
+              .filter((l) => /^#{1,3}\s+/.test(l.trim()))
+              .slice(0, 12)
+              .map((l) => l.trim().slice(0, 72));
+            const summaryBody = [
+              `[Indexed full document "${file.name}" (${formatBytes(file.size)}, ${rec.chunkCount} searchable chunks) into Personal Library / Brain.]`,
+              headings.length ? `Top sections:\n${headings.join('\n')}` : `Opening preview:\n${text.slice(0, 900)}`,
+              `Use <tool name="search_library">query</tool> whenever you need specific details from this document.`,
+            ].join('\n');
+            addContextItem({ kind: 'file', label: `${file.name} (Brain · ${rec.chunkCount} chunks)`, content: summaryBody });
+            hook('renderBodyPanel');
+          } catch (_e) {
+            addContextItem({ kind: 'file', label: file.name, content: text.slice(0, INLINE_LIMIT) });
+          }
+        } else {
+          addContextItem({ kind: 'file', label: file.name, content: text.slice(0, INLINE_LIMIT) });
+        }
       }
       renderFileList();
       if (!keepPanelClosed) {
@@ -1255,9 +1281,16 @@
 
       const imageItems = state.contextItems.filter((c) => c.isImage && c.dataUrl);
       const textItems = state.contextItems.filter((c) => !c.isImage);
-      const contextBlock = textItems.length
+      // Keep attached context compact so local FEQ stays fast & strictly inside its 2048-token prefix cache
+      const isLocalFeq = /:8080\b/.test(state.settings.endpoint || '') || /^qwen4-35b-a3b/i.test(state.settings.model || '');
+      const MAX_CTX_CHARS = isLocalFeq ? 3000 : 12000;
+      let rawCtx = textItems.length
         ? '\n\n[Attached Context]\n' + textItems.map((c) => `--- ${c.label} ---\n${c.content}`).join('\n\n')
         : '';
+      if (rawCtx.length > MAX_CTX_CHARS) {
+        rawCtx = rawCtx.slice(0, MAX_CTX_CHARS) + '\n[...truncated for speed; full doc indexed in Brain Library]';
+      }
+      const contextBlock = rawCtx;
       const userMessageContent = (imageItems.length && state.settings.provider === 'openai')
         ? [
           { type: 'text', text: text + contextBlock },
@@ -1440,9 +1473,17 @@
         for (let round = 0; round < 3; round++) {
           const roundText = await streamOnce(workingMsgs, activeBubble);
           fullReply = roundText;
-          const calls = parseToolCalls(roundText);
+          let calls = parseToolCalls(roundText);
+          // Guard: ignore premature complete_awakening if the model is still asking setup questions in the same reply
+          if (bo && bo.isAwakeningActive()) {
+            const visibleWithoutTools = stripThinkBlocks(stripToolTags(roundText));
+            const stillAskingSetup = /\?/.test(visibleWithoutTools) && /\b(schedule|24\/7|hours|days off|books|files|brain|what should i call|your name)\b/i.test(visibleWithoutTools);
+            if (stillAskingSetup) {
+              calls = calls.filter((c) => c.name !== 'complete_awakening');
+            }
+          }
           if (!calls.length) {
-            finalReply = roundText;
+            finalReply = stripToolTags(roundText) || roundText;
             break;
           }
           const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media']);
