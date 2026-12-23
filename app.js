@@ -409,6 +409,13 @@
     document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.themeChoice === valid);
     });
+    const mobLbl = document.getElementById('mobile-theme-label');
+    if (mobLbl) mobLbl.textContent = valid.charAt(0).toUpperCase() + valid.slice(1);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      const colors = { white: '#ffffff', grey: '#121212', dark: '#000000', color: '#020102' };
+      metaTheme.setAttribute('content', colors[valid] || '#121212');
+    }
     if (GPU_BG) GPU_BG.setActive(valid === 'dark');
   }
 
@@ -754,6 +761,14 @@
     document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
       btn.addEventListener('click', () => setTheme(btn.dataset.themeChoice));
     });
+    const mobThemeBtn = document.getElementById('mobile-theme-btn');
+    if (mobThemeBtn) {
+      const order = ['white', 'grey', 'dark', 'color'];
+      mobThemeBtn.addEventListener('click', () => {
+        const next = order[(order.indexOf(state.theme) + 1) % order.length];
+        setTheme(next);
+      });
+    }
     dom.toggleLeft.addEventListener('click', () => togglePanel('left'));
     dom.closeLeft.addEventListener('click', () => setPanelOpen('left', false));
     dom.toggleRight.addEventListener('click', () => togglePanel('right'));

@@ -456,6 +456,9 @@
     }
 
     function agentSlidePanel(side, tab, open = true) {
+      // On narrow phones (<=640px), avoid slamming full-screen drawers over the live chat
+      // when background tools like web search run; explicit open_panel still works.
+      if (open && global.innerWidth <= 640 && tab === 'research') return;
       const targetSide = side === 'left' ? 'left' : 'right';
       const btn = getEl(targetSide === 'left' ? 'toggle-left-btn' : 'toggle-right-btn');
       if (btn) {
@@ -468,6 +471,52 @@
       if (targetSide === 'left' && tab && ['files', 'body', 'research', 'media', 'history'].includes(tab)) {
         switchLeftTab(tab);
       }
+    }
+
+    function createLiveWebCard(query) {
+      const card = document.createElement('div');
+      card.className = 'cu-web-live-card searching';
+      card.innerHTML = `
+        <div class="cu-web-live-head">
+          <span class="cu-web-radar" aria-hidden="true"></span>
+          <span class="cu-web-live-title">Searching live web for "${String(query || '').slice(0, 60).replace(/[<>&"]/g, '')}"…</span>
+          <span class="cu-web-live-badge">LIVE</span>
+        </div>
+        <div class="cu-web-live-sources">Querying Wikipedia · DuckDuckGo · HackerNews · GitHub · StackOverflow · OpenAlex</div>
+      `;
+      return card;
+    }
+
+    function hydrateLiveWebCard(card, query, hits) {
+      if (!card) return;
+      card.classList.remove('searching');
+      const headTitle = card.querySelector('.cu-web-live-title');
+      const badge = card.querySelector('.cu-web-live-badge');
+      const list = card.querySelector('.cu-web-live-sources');
+      const shown = (hits || []).slice(0, 5);
+      if (headTitle) headTitle.textContent = shown.length ? `Live Web · ${shown.length} verified sources` : `Live Web · no results for "${String(query || '').slice(0, 42)}"`;
+      if (badge) badge.textContent = shown.length ? 'CITED' : '0 HITS';
+      if (!list) return;
+      list.innerHTML = '';
+      if (!shown.length) {
+        list.textContent = 'Answering from local knowledge.';
+        return;
+      }
+      shown.forEach((r, idx) => {
+        const a = document.createElement('a');
+        a.className = 'cu-web-source-chip';
+        a.href = r.url || '#';
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        const srcTag = document.createElement('span');
+        srcTag.className = 'cu-web-src-tag';
+        srcTag.textContent = r.source || `Web ${idx + 1}`;
+        const titleEl = document.createElement('span');
+        titleEl.className = 'cu-web-src-title';
+        titleEl.textContent = String(r.title || r.url || 'Source').slice(0, 58);
+        a.append(srcTag, titleEl);
+        list.appendChild(a);
+      });
     }
 
     async function executeAutonomousTool(call) {
@@ -529,19 +578,22 @@
         const headers = { 'Content-Type': 'application/json' };
         if (useActive && state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
         try {
+          const subBody = {
+            model: subModel,
+            messages: [
+              { role: 'system', content: 'You are a concise, accurate specialist subagent inside Construct U. Return a direct answer.' },
+              { role: 'user', content: task },
+            ],
+            max_tokens: 384,
+            stream: false,
+          };
+          if (/:8080\b/.test(url) || /^qwen4-35b-a3b/i.test(subModel)) {
+            subBody.think = false;
+          }
           const r = await fetch(url, {
             method: 'POST',
             headers,
-            body: JSON.stringify({
-              model: subModel,
-              messages: [
-                { role: 'system', content: 'You are a concise, accurate specialist subagent inside Construct U. Return a direct answer.' },
-                { role: 'user', content: task },
-              ],
-              max_tokens: 384,
-              think: false,
-              stream: false,
-            }),
+            body: JSON.stringify(subBody),
           });
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           const d = await r.json();
@@ -940,7 +992,16 @@
         body: JSON.stringify(body),
         signal
       });
-      if (!res.ok) throw new Error(`Endpoint HTTP ${res.status}`);
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const raw = await res.text();
+          const parsed = JSON.parse(raw);
+          const item = Array.isArray(parsed) ? parsed[0] : parsed;
+          if (item?.error?.message) detail = `${item.error.message} (HTTP ${res.status})`;
+        } catch (_e) {}
+        throw new Error(detail);
+      }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
@@ -1167,12 +1228,25 @@
       }
 
       const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s|current news|weather|stock price|price of|who won|release notes|2026)\b/i.test(text);
+      let liveWebCard = null;
       if (state.webOnSend || autoWebIntent) {
-        const webHits = state.webOnSend
-          ? await runWebResearch(text)
-          : ((global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function')
-            ? ((await global.ConstructUKnowledge.search(text, 'web')).results || [])
-            : []);
+        liveWebCard = createLiveWebCard(text);
+        const webRow = document.createElement('div');
+        webRow.className = 'msg-row assistant cu-web-row';
+        webRow.appendChild(liveWebCard);
+        dom.chatStream.appendChild(webRow);
+        dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
+        let webHits = [];
+        try {
+          webHits = state.webOnSend
+            ? await runWebResearch(text)
+            : ((global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function')
+              ? ((await global.ConstructUKnowledge.search(text, 'web')).results || [])
+              : []);
+        } catch (_e) {
+          webHits = [];
+        }
+        hydrateLiveWebCard(liveWebCard, text, webHits);
         if (webHits.length) {
           const summary = webHits.slice(0, 4).map((r) => `- ${r.title} (${r.url}): ${r.snippet}`).join('\n');
           state.contextItems.push({ kind: 'web', label: `Web: ${text.slice(0, 24)}`, content: summary });
@@ -1438,7 +1512,7 @@
         if (err.name === 'AbortError') {
           state.messages.push({ role: 'assistant', content: fullReply || '[Stopped]' });
         } else {
-          aiBubble.textContent = `Could not reach ${state.settings.provider} backend (${err.message}). Open the Settings gear (top right) to configure Ollama, an OpenAI-compatible endpoint, or WebLLM.`;
+          aiBubble.textContent = `Could not reach ${state.settings.model || state.settings.provider} (${err.message}). Tap the Model Picker pill below to switch models, connect Google Gemini, or set up local Qwen4-35B.`;
         }
       } finally {
         if (global.ConstructUModelHub && typeof global.ConstructUModelHub.stopTelemetryPolling === 'function') {
@@ -1666,7 +1740,34 @@
         state.webOnSend = !state.webOnSend;
         dom.webToggle.classList.toggle('active', state.webOnSend);
         dom.webToggle.setAttribute('aria-pressed', String(state.webOnSend));
-        if (state.webOnSend) { setPanelOpen('left', true); switchLeftTab('research'); }
+        if (state.webOnSend && global.innerWidth > 640) { setPanelOpen('left', true); switchLeftTab('research'); }
+      });
+
+      document.querySelectorAll('[data-starter-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.starterAction;
+          if (act === 'gemini') {
+            if (global.ConstructUModelHub && typeof global.ConstructUModelHub.openForPreset === 'function') {
+              global.ConstructUModelHub.openForPreset('gemini');
+            }
+            return;
+          }
+          if (act === 'web') {
+            state.webOnSend = true;
+            dom.webToggle.classList.add('active');
+            dom.webToggle.setAttribute('aria-pressed', 'true');
+            sendMessage('Search the web for the latest breakthroughs in local AI and summarize the top findings.');
+            return;
+          }
+          if (act === 'gif') {
+            sendMessage('Create a cool animated neon orbit GIF using render_media.');
+            return;
+          }
+          if (act === 'code') {
+            setPanelOpen('right', true);
+            sendMessage('Write a clean interactive script in the Code IDE and run it.');
+          }
+        });
       });
       dom.researchForm.addEventListener('submit', (e) => {
         e.preventDefault();

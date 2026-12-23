@@ -5,15 +5,15 @@
   const PLUGINS_KEY = 'construct_u_model_plugins_v1';
   const LAST_STATS_KEY = 'construct_u_feq_last_stats_v1';
   const PRESETS = [
-    { id: 'feq', name: 'FEQ v3.0 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'FEQ v3.0 · 8 GiB' },
+    { id: 'feq', name: 'FEQ v4.5 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'Local Default' },
+    { id: 'gemini', name: 'Google Gemini', provider: 'openai', modelsUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/models', chatUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', needsKey: true, defaultModel: 'gemini-2.5-flash', badge: 'Free Key · Cloud', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'Get free Gemini API key ↗' },
     { id: 'ollama', name: 'Ollama (Local)', provider: 'ollama', modelsUrl: 'http://localhost:11434/api/tags', chatUrl: 'http://localhost:11434/api/chat', needsKey: false, defaultModel: 'qwen2.5-coder:1.5b', badge: 'Local Free' },
     { id: 'lmstudio', name: 'LM Studio (Local)', provider: 'openai', modelsUrl: 'http://localhost:1234/v1/models', chatUrl: 'http://localhost:1234/v1/chat/completions', needsKey: false, defaultModel: 'local-model', badge: 'Local Free' },
     { id: 'vllm', name: 'vLLM / llama.cpp', provider: 'openai', modelsUrl: 'http://localhost:8000/v1/models', chatUrl: 'http://localhost:8000/v1/chat/completions', needsKey: false, defaultModel: 'default', badge: 'Local' },
-    { id: 'openai', name: 'OpenAI', provider: 'openai', modelsUrl: 'https://api.openai.com/v1/models', chatUrl: 'https://api.openai.com/v1/chat/completions', needsKey: true, defaultModel: 'gpt-4o-mini', badge: 'Cloud' },
-    { id: 'gemini', name: 'Google Gemini', provider: 'openai', modelsUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/models', chatUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', needsKey: true, defaultModel: 'gemini-2.5-flash', badge: 'Cloud' },
-    { id: 'openrouter', name: 'OpenRouter', provider: 'openai', modelsUrl: 'https://openrouter.ai/api/v1/models', chatUrl: 'https://openrouter.ai/api/v1/chat/completions', needsKey: true, defaultModel: 'anthropic/claude-sonnet-4', badge: 'Multi-Model' },
-    { id: 'groq', name: 'Groq', provider: 'openai', modelsUrl: 'https://api.groq.com/openai/v1/models', chatUrl: 'https://api.groq.com/openai/v1/chat/completions', needsKey: true, defaultModel: 'llama-3.3-70b-versatile', badge: 'Ultra-Fast' },
-    { id: 'deepseek', name: 'DeepSeek', provider: 'openai', modelsUrl: 'https://api.deepseek.com/v1/models', chatUrl: 'https://api.deepseek.com/v1/chat/completions', needsKey: true, defaultModel: 'deepseek-chat', badge: 'Cloud' },
+    { id: 'openai', name: 'OpenAI', provider: 'openai', modelsUrl: 'https://api.openai.com/v1/models', chatUrl: 'https://api.openai.com/v1/chat/completions', needsKey: true, defaultModel: 'gpt-4o-mini', badge: 'Cloud', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'Get OpenAI key ↗' },
+    { id: 'openrouter', name: 'OpenRouter', provider: 'openai', modelsUrl: 'https://openrouter.ai/api/v1/models', chatUrl: 'https://openrouter.ai/api/v1/chat/completions', needsKey: true, defaultModel: 'anthropic/claude-sonnet-4', badge: 'Multi-Model', keyUrl: 'https://openrouter.ai/keys', keyHint: 'Get OpenRouter key ↗' },
+    { id: 'groq', name: 'Groq', provider: 'openai', modelsUrl: 'https://api.groq.com/openai/v1/models', chatUrl: 'https://api.groq.com/openai/v1/chat/completions', needsKey: true, defaultModel: 'llama-3.3-70b-versatile', badge: 'Ultra-Fast', keyUrl: 'https://console.groq.com/keys', keyHint: 'Get free Groq key ↗' },
+    { id: 'deepseek', name: 'DeepSeek', provider: 'openai', modelsUrl: 'https://api.deepseek.com/v1/models', chatUrl: 'https://api.deepseek.com/v1/chat/completions', needsKey: true, defaultModel: 'deepseek-chat', badge: 'Cloud', keyUrl: 'https://platform.deepseek.com/api_keys', keyHint: 'Get DeepSeek key ↗' },
     { id: 'webllm', name: 'WebLLM (Browser)', provider: 'webllm', modelsUrl: '', chatUrl: '', needsKey: false, defaultModel: 'SmolLM2-135M-Instruct-q4f16_1-MLC', badge: 'In-Browser' },
   ];
 
@@ -78,6 +78,16 @@
   }
   function emit() { listeners.forEach((fn) => { try { fn(getSummary()); } catch (_e) {} }); }
 
+  function extractApiError(rawText, status) {
+    try {
+      const parsed = JSON.parse(rawText);
+      const item = Array.isArray(parsed) ? parsed[0] : parsed;
+      const msg = item?.error?.message || item?.message || item?.detail;
+      if (msg) return String(msg).slice(0, 140);
+    } catch (_e) {}
+    return `HTTP ${status}`;
+  }
+
   async function fetchJson(url, apiKey, timeoutMs) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs || 2200);
@@ -85,7 +95,10 @@
       const headers = { Accept: 'application/json' };
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
       const r = await fetch(url, { headers, signal: ctrl.signal });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) {
+        const txt = await r.text().catch(() => '');
+        throw new Error(extractApiError(txt, r.status));
+      }
       return await r.json();
     } finally { clearTimeout(timer); }
   }
@@ -109,11 +122,19 @@
           source: preset.name, online: true, meta: m.details?.parameter_size || '',
         }));
       } else if (Array.isArray(data.data)) {
-        items = data.data.slice(0, 60).map((m) => ({
-          id: `${preset.id}:${m.id}`, model: m.id, label: m.id,
-          provider: 'openai', endpoint: preset.chatUrl, apiKey: apiKey || '',
-          source: preset.name, online: true, meta: '',
-        }));
+        let rows = data.data;
+        if (preset.id === 'gemini') {
+          const chatOnly = rows.filter((m) => /gemini/i.test(String(m.id || '')) && !/embedding|imagen|veo|aqa/i.test(String(m.id || '')));
+          if (chatOnly.length) rows = chatOnly;
+        }
+        items = rows.slice(0, 60).map((m) => {
+          const cleanId = preset.id === 'gemini' ? String(m.id || '').replace(/^models\//, '') : String(m.id || '');
+          return {
+            id: `${preset.id}:${cleanId}`, model: cleanId, label: cleanId,
+            provider: 'openai', endpoint: preset.chatUrl, apiKey: apiKey || '',
+            source: preset.name, online: true, meta: '',
+          };
+        });
       }
       probeStatus[preset.id] = { online: true, count: items.length, note: `${items.length} model(s)` };
       return items;
@@ -584,8 +605,11 @@
         </div>
         ${selPreset ? `
           <form class="mp-quick-form" id="mp-preset-form">
-            <strong>Connect ${esc(selPreset.name)}</strong>
-            ${selPreset.needsKey ? `<input id="mp-pf-key" type="password" class="mp-input" placeholder="Paste API key (stored only in browser)..." value="${esc(s.endpoint === selPreset.chatUrl ? (s.apiKey || '') : '')}" />` : ''}
+            <div class="mp-form-row">
+              <strong>Connect ${esc(selPreset.name)}</strong>
+              ${selPreset.keyUrl ? `<a class="mp-key-link" href="${esc(selPreset.keyUrl)}" target="_blank" rel="noopener">${esc(selPreset.keyHint || 'Get API key ↗')}</a>` : ''}
+            </div>
+            ${selPreset.needsKey ? `<input id="mp-pf-key" type="password" class="mp-input" placeholder="Paste API key (stays only on your device)..." value="${esc(s.endpoint === selPreset.chatUrl ? (s.apiKey || '') : '')}" autocomplete="off" />` : ''}
             <input id="mp-pf-model" class="mp-input" placeholder="Model ID (e.g. ${esc(selPreset.defaultModel)})" value="${esc(selPreset.defaultModel)}" />
             <div class="mp-form-row"><span class="mp-note" id="mp-pf-status"></span><button type="submit" class="mp-save-btn">Connect &amp; Use</button></div>
           </form>` : ''}
@@ -644,16 +668,31 @@
     if (pf && selPreset) {
       pf.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const key = (popover.querySelector('#mp-pf-key') || {}).value || '';
+        const key = ((popover.querySelector('#mp-pf-key') || {}).value || '').trim();
         const model = popover.querySelector('#mp-pf-model').value.trim() || selPreset.defaultModel;
         const stEl = popover.querySelector('#mp-pf-status');
-        stEl.textContent = 'Connecting...';
-        const found = selPreset.provider === 'webllm' ? [] : await probePreset(selPreset, key.trim());
+        if (selPreset.needsKey && !key) {
+          stEl.className = 'mp-note err';
+          stEl.textContent = 'Paste your API key above first.';
+          const ki = popover.querySelector('#mp-pf-key');
+          if (ki) ki.focus();
+          return;
+        }
+        stEl.className = 'mp-note';
+        stEl.textContent = 'Testing connection…';
+        const found = selPreset.provider === 'webllm' ? [] : await probePreset(selPreset, key);
+        const st = probeStatus[selPreset.id];
+        if (selPreset.needsKey && st && !st.online) {
+          stEl.className = 'mp-note err';
+          stEl.textContent = `Could not connect: ${st.note || 'Check API key'}`;
+          return;
+        }
         if (found.length) discovered = [...discovered.filter((d) => !d.id.startsWith(`${selPreset.id}:`)), ...found];
         const chosenModel = (found.some((f) => f.model === model) || !found.length) ? model : found[0].model;
-        selectModel({ provider: selPreset.provider, endpoint: selPreset.chatUrl, model: chosenModel, apiKey: key.trim() });
-        stEl.textContent = found.length ? `Connected (${found.length} models)!` : 'Saved!';
-        renderPopover();
+        selectModel({ provider: selPreset.provider, endpoint: selPreset.chatUrl, model: chosenModel, apiKey: key });
+        stEl.className = 'mp-note';
+        stEl.textContent = found.length ? `✓ Connected (${found.length} models)!` : '✓ Saved & active!';
+        setTimeout(() => { closePopover(); }, 650);
       });
     }
     const cf = popover.querySelector('#mp-custom-form');
@@ -674,11 +713,19 @@
     }
   }
 
-  function openPopover() {
+  function openPopover(presetId) {
     if (!popover) return;
+    if (presetId) {
+      activePresetId = presetId;
+      addOpen = false;
+    }
     popover.classList.remove('hidden');
     pickerBtn && pickerBtn.setAttribute('aria-expanded', 'true');
     renderPopover();
+    if (presetId) {
+      const pfEl = popover.querySelector('#mp-preset-form');
+      if (pfEl) pfEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
     if (!discovered.length) {
       discoverAll().then(() => {
         if (!popover || popover.classList.contains('hidden')) return;
@@ -717,9 +764,11 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.22.0',
+    VERSION: '1.26.3',
     PRESETS,
     bindHost,
+    openPopover,
+    openForPreset: (id) => openPopover(id),
     list: getSummary,
     getActive: () => (hostApi ? hostApi.getSettings() : null),
     select: selectModel,
