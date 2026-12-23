@@ -296,7 +296,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
+      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -329,9 +329,11 @@
                         : kind === 'search_files' ? 'Search Code'
                           : kind === 'patch_file' ? `Patch ${pathName || 'file'}`
                             : kind === 'update_organ' ? `Update ${organName || 'organ'}`
-                              : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
-                                : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Organs Live'}`
-                                  : 'Save Memory';
+                              : kind === 'open_panel' ? 'Slide Panel'
+                                : kind === 'ask_subagent' ? 'Subagent · FEQ'
+                                  : kind === 'save_soul' ? `SOUL.md · ${aiName || 'saved'}`
+                                    : kind === 'complete_awakening' ? `Awakened · ${aiName || '6 Tools Live'}`
+                                      : 'Save Memory';
         pill.textContent = closed ? `⚡ ${label}` : `⚡ ${label}…`;
         target.appendChild(pill);
         cursor = toolRe.lastIndex;
@@ -369,7 +371,7 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
+      const re = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
       const attr = (attrs, key) => {
         const mm = attrs.match(new RegExp(`\\b${key}="([^"]*)"`, 'i'));
         return mm ? mm[1].trim() : '';
@@ -386,6 +388,10 @@
           desc: attr(attrs, 'desc'),
           path: attr(attrs, 'path'),
           organ: attr(attrs, 'organ'),
+          side: attr(attrs, 'side').toLowerCase(),
+          tab: attr(attrs, 'tab').toLowerCase(),
+          action: attr(attrs, 'action').toLowerCase(),
+          model: attr(attrs, 'model').toLowerCase(),
           ai: attr(attrs, 'ai'),
           user: attr(attrs, 'user'),
           role: attr(attrs, 'role'),
@@ -399,7 +405,7 @@
           intent: attr(attrs, 'intent'),
           payload: payload || (name === 'list_files' ? '.' : ''),
         };
-        if (payload || name === 'list_files' || name === 'save_soul' || name === 'complete_awakening' || (name === 'lookup_db' && item.id)) {
+        if (payload || name === 'list_files' || name === 'open_panel' || name === 'save_soul' || name === 'complete_awakening' || (name === 'lookup_db' && item.id)) {
           calls.push(item);
         }
       }
@@ -407,7 +413,7 @@
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError) {
@@ -422,7 +428,74 @@
       parent.appendChild(details);
     }
 
+    function agentSlidePanel(side, tab, open = true) {
+      const targetSide = side === 'left' ? 'left' : 'right';
+      const btn = getEl(targetSide === 'left' ? 'toggle-left-btn' : 'toggle-right-btn');
+      if (btn) {
+        btn.classList.remove('cu-btn-pressed');
+        void btn.offsetWidth;
+        btn.classList.add('cu-btn-pressed');
+        setTimeout(() => btn.classList.remove('cu-btn-pressed'), 520);
+      }
+      setPanelOpen(targetSide, open);
+      if (targetSide === 'left' && tab && ['files', 'body', 'research', 'history'].includes(tab)) {
+        switchLeftTab(tab);
+      }
+    }
+
     async function executeAutonomousTool(call) {
+      // Tactile auto-slide: visually press the panel button & glide the right/left panel open as the AI works!
+      if (['list_files', 'read_file', 'search_files', 'patch_file', 'run_code'].includes(call.name)) {
+        agentSlidePanel('right', null, true);
+      } else if (['update_organ', 'immune_check', 'search_library', 'remember', 'learn_skill'].includes(call.name)) {
+        agentSlidePanel('left', 'body', true);
+      } else if (['web_search', 'lookup_db'].includes(call.name)) {
+        agentSlidePanel('left', 'research', true);
+      }
+      if (call.name === 'open_panel') {
+        const raw = String(call.payload || '').toLowerCase();
+        const side = call.side || (raw.includes('left') || raw.includes('body') || raw.includes('research') || raw.includes('web') || raw.includes('history') || raw.includes('files') ? 'left' : 'right');
+        const tab = call.tab || (raw.includes('body') ? 'body' : raw.includes('research') || raw.includes('web') ? 'research' : raw.includes('history') ? 'history' : raw.includes('files') ? 'files' : '');
+        const shouldOpen = call.action !== 'close' && !raw.includes('close');
+        agentSlidePanel(side, tab, shouldOpen);
+        return {
+          title: `${shouldOpen ? 'Opened' : 'Closed'} ${side === 'left' ? `Left Panel${tab ? ` · ${tab}` : ''}` : 'Code IDE Panel'}`,
+          text: `Panel "${side}" ${shouldOpen ? 'slid open' : 'closed'}${tab ? ` (tab: ${tab})` : ''}.`,
+          error: false,
+          needsFollowup: false,
+        };
+      }
+      if (call.name === 'ask_subagent') {
+        const task = String(call.payload || '').trim();
+        if (!task) return { title: 'Subagent skipped', text: 'Provide a task inside <tool name="ask_subagent">.</tool>', error: true, needsFollowup: false };
+        const useActive = call.model === 'active';
+        const url = useActive && state.settings.endpoint ? state.settings.endpoint : 'http://127.0.0.1:8080/v1/chat/completions';
+        const subModel = useActive && state.settings.model ? state.settings.model : 'qwen4-35b-a3b';
+        const headers = { 'Content-Type': 'application/json' };
+        if (useActive && state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
+        try {
+          const r = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model: subModel,
+              messages: [
+                { role: 'system', content: 'You are a concise, accurate specialist subagent inside Construct U. Return a direct answer.' },
+                { role: 'user', content: task },
+              ],
+              max_tokens: 384,
+              think: false,
+              stream: false,
+            }),
+          });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const d = await r.json();
+          const ans = String(d.choices?.[0]?.message?.content || '').trim() || '(empty subagent reply)';
+          return { title: `Subagent (${subModel})`, text: ans, error: false, needsFollowup: true };
+        } catch (err) {
+          return { title: `Subagent (${subModel}) failed`, text: String(err.message || err), error: true, needsFollowup: true };
+        }
+      }
       if (call.name === 'remember') {
         const cleanMem = String(call.payload || '').replace(/^\s*(?:note|text|content)\s*=\s*"([\s\S]*)"\s*$/i, '$1').trim();
         if (global.ConstructUChatMemory && cleanMem) {
@@ -665,6 +738,7 @@
         const extMap = { rust: 'rs', rs: 'rs', cpp: 'cpp', 'c++': 'cpp', c: 'c', js: 'js', javascript: 'js', ts: 'ts', py: 'py', python: 'py', go: 'go', swift: 'swift', java: 'java' };
         const normLang = call.lang === 'javascript' ? 'js' : call.lang === 'python' ? 'py' : call.lang === 'rs' ? 'rust' : call.lang;
         const fname = `agent_run.${extMap[call.lang] || 'txt'}`;
+        hook('openCodeInIde', fname, call.payload, false);
         try {
           const res = await fetch('http://127.0.0.1:8766/run', {
             method: 'POST',
@@ -1143,7 +1217,7 @@
       const livingSystem = isLiveAwaken && typeof bo.buildAwakeningSystemPrompt === 'function'
         ? bo.buildAwakeningSystemPrompt()
         : (bo && typeof bo.buildLivingSystemPrompt === 'function')
-          ? bo.buildLivingSystemPrompt(text, { targetName: target.name })
+          ? bo.buildLivingSystemPrompt(text, { targetName: target.name, modelName: state.settings.model, endpoint: state.settings.endpoint, provider: state.settings.provider })
           : `You are Construct U by TheAiCollective.art — a Rust-first AI studio. Target: ${target.name}.`;
       // Keep system message 100% static so FEQ's KV + DeltaNet prefix cache hits on EVERY Turn 2+!
       const apiMessages = [
@@ -1236,7 +1310,7 @@
             finalReply = roundText;
             break;
           }
-          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files']);
+          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent']);
           const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
           const results = new Array(calls.length);
           const outcomes = new Array(calls.length);

@@ -619,19 +619,26 @@
     }, Math.min(ivMin * 60000, 3600000));
   }
 
-  // 20-Watt Compact Static Living System Prompt (100% prefix-cache stable across every turn!)
+  // 20-Watt Compact Static Living System Prompt (100% prefix-cache stable per active model!)
   function buildLivingSystemPrompt(_query, opts) {
     const options = opts || {};
     const ai = profile.aiName || 'Construct U';
     const user = profile.userName || 'Builder';
     const rel = profile.relationship || 'local partner';
     const targetName = options.targetName || 'Universal';
+    const modelName = String(options.modelName || 'qwen4-35b-a3b');
+    const endpoint = String(options.endpoint || '');
+    const isLocalFeq = /:8080\b/.test(endpoint) || /^qwen4-35b-a3b/i.test(modelName);
+    const engineTag = isLocalFeq
+      ? 'Construct U Operating Room (FEQ v4.5 · Qwen4-35B-A3B)'
+      : `Construct U Operating Room harness (active model: ${modelName}; local FEQ Qwen4-35B-A3B available as subagent)`;
     return (
-      `You are ${ai} by TheAiCollective.art (FEQ v3.0), built with ${user} (${rel}). ` +
+      `You are ${ai} by TheAiCollective.art, running in ${engineTag}, built with ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
       `Talk naturally and concisely. Never fabricate tool outputs. Target: ${targetName}. ` +
-      `Use tools only when asked to inspect files, run code, or search; answer general questions directly without repeating prior greetings. Batch read-only calls together: ` +
-      `<tool name="TOOL">arg</tool> for search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body).`
+      `Panels auto-slide open when you use their tools: Left Panel (Files, Body [.md tools/library/heartbeat], Web research, History) and Right Panel (Code IDE, 81-lang compiler/runner, live diagnostics, debugger, Git, terminal). ` +
+      `Use tools only when asked to inspect/edit files, run code, research, control panels, or delegate; answer general questions directly without repeating prior greetings. Batch read-only calls together: ` +
+      `<tool name="TOOL">arg</tool> for list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift|py|js"), search_library, lookup_db, web_search, remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body), open_panel (side="left|right" tab="files|body|research|history" action="open|close"), ask_subagent (model="feq|active", delegates to local FEQ Qwen4-35B-A3B or active model).`
     );
   }
 

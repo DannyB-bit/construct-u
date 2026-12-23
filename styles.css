@@ -154,6 +154,15 @@ html, body {
   transform: translateX(-24px);
 }
 
+@keyframes cuBtnPress {
+  0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.0); }
+  30%  { transform: scale(0.86); box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.45); background: var(--accent, #6366f1); color: #fff; }
+  100% { transform: scale(1); box-shadow: 0 0 0 10px rgba(99, 102, 241, 0.0); }
+}
+.cu-btn-pressed {
+  animation: cuBtnPress 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .panel-left.open {
   width: var(--panel-left-w);
   opacity: 1;
