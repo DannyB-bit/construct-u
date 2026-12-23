@@ -84,7 +84,7 @@ html[data-theme="dark"] {
 
 html[data-theme="color"] {
   color-scheme: dark;
-  /* Palette sampled from C:\zk-lorawan\theaicollective_logo.jpg */
+  /* Palette sampled from the official TheAiCollective.art logo */
   --bg: #020102;
   --panel-bg: #060910;
   --surface: #0e1320;

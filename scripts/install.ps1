@@ -1,4 +1,4 @@
-﻿# Construct U + FEQ v4.5 + Qwen4-35B-A3B One-Shot Installer (Windows PowerShell)
+# Construct U + FEQ v4.5 + Qwen4-35B-A3B One-Shot Installer (Windows PowerShell)
 # Usage:
 #   irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex
 $ErrorActionPreference = "Stop"
