@@ -27,7 +27,8 @@
     "targets": "all",
     "icon": [
       "../../construct-u-icon-192.png",
-      "../../construct-u-icon-512.png"
+      "../../construct-u-icon-512.png",
+      "../../construct-u-collective-signature-1024.png"
     ],
     "copyright": "Copyright 2026 TheAiCollective.art — Apache-2.0 License",
     "shortDescription": "Universal AI Operating Room Harness powered by FEQ v4.5",

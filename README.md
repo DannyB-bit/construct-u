@@ -1,5 +1,6 @@
 <div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
-  <h1 style="color:#ffffff; margin:0 0 8px 0; font-size:2.3em;">Construct U (v1.26.0)</h1>
+  <img src="construct-u-collective-signature-1024.png" alt="Construct U by TheAiCollective.art" width="185" style="border-radius:32px;" />
+  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.26.0)</h1>
   <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
     <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
   </p>
