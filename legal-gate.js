@@ -42,9 +42,12 @@
     modal.innerHTML = `
       <div class="cu-legal-card">
         <div class="cu-legal-head">
-          <div>
-            <h2 id="cu-legal-title">Construct U · Terms, Privacy &amp; Local-AI Notice</h2>
-            <div class="cu-legal-sub">By <strong>TheAiCollective.art</strong> · Apache-2.0 License · Effective ${LEGAL_VERSION}</div>
+          <div class="cu-legal-brand">
+            <img class="cu-legal-crest" src="construct-u-collective-signature-1024.png" alt="Construct U" />
+            <div>
+              <h2 id="cu-legal-title">Construct U · Terms, Privacy &amp; Local-AI Notice</h2>
+              <div class="cu-legal-sub">By <strong>TheAiCollective.art</strong> · Apache-2.0 License · Effective ${LEGAL_VERSION}</div>
+            </div>
           </div>
           ${blocking ? '' : '<button type="button" class="icon-btn" id="cu-legal-close" aria-label="Close">&times;</button>'}
         </div>

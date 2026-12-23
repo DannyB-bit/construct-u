@@ -442,6 +442,9 @@ html[data-theme="color"] .top-bar {
 
 .brand-title {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: clamp(1.1rem, 1.45vw, 1.38rem);
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -449,6 +452,37 @@ html[data-theme="color"] .top-bar {
   white-space: nowrap;
   flex-shrink: 0;
   color: var(--text);
+}
+
+.brand-crest {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+  user-select: none;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+html[data-theme="white"] .brand-crest {
+  filter: brightness(0.84) contrast(1.18) saturate(1.22);
+}
+
+.cu-legal-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cu-legal-crest {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: #0b0b0d;
+  border: 1px solid var(--border);
+  padding: 3px;
 }
 
 /* Smooth responsive spacing when both side panels are open */
@@ -480,7 +514,7 @@ html[data-theme="color"] .top-bar {
   .theme-btn { padding: 3px 6px; font-size: 0.66rem; }
 }
 
-html[data-theme="color"] .brand-title,
+html[data-theme="color"] .brand-title span,
 html[data-theme="color"] .hero-wordmark {
   background: var(--accent-gradient);
   -webkit-background-clip: text;
@@ -2230,6 +2264,31 @@ html[data-theme="dark"] .composer-box:focus-within {
   user-select: none;
   pointer-events: none;
   -webkit-user-drag: none;
+}
+
+.empty-state.awaken-crest {
+  flex: 0 0 auto;
+  padding: 10px 0 4px;
+}
+
+.empty-state.awaken-crest .hero-crest {
+  width: clamp(150px, 28vh, 220px);
+  max-width: 56vw;
+}
+
+@media (max-width: 640px) {
+  .brand-crest {
+    width: 21px;
+    height: 21px;
+  }
+  .hero-crest {
+    width: clamp(195px, 56vw, 270px);
+    max-width: 68vw;
+  }
+  .empty-state.awaken-crest .hero-crest {
+    width: clamp(150px, 44vw, 205px);
+    max-width: 54vw;
+  }
 }
 
 html[data-theme="white"] .hero-crest {

@@ -166,8 +166,11 @@
     }
 
     /* CHAT RENDERING */
-    function createMessageRow(role) {
-      dom.emptyState.classList.add('hidden');
+    function createMessageRow(role, opts) {
+      if (!(opts && opts.keepCrest)) {
+        dom.emptyState.classList.remove('awaken-crest');
+        dom.emptyState.classList.add('hidden');
+      }
       const row = document.createElement('div');
       row.className = `msg-row ${role}`;
       const bubble = document.createElement('div');
@@ -1452,7 +1455,9 @@
       if (!bo || typeof bo.shouldAutoAwaken !== 'function' || !bo.shouldAutoAwaken()) return false;
       const greeting = bo.startAwakening();
       state.messages = [{ role: 'assistant', content: greeting }];
-      const ab = createMessageRow('assistant');
+      dom.emptyState.classList.remove('hidden');
+      dom.emptyState.classList.add('awaken-crest');
+      const ab = createMessageRow('assistant', { keepCrest: true });
       renderRichText(ab, greeting);
       hook('renderBodyPanel');
       return true;
@@ -1465,6 +1470,7 @@
       try { localStorage.removeItem(STORAGE.activeChat); } catch (_e) { }
       renderContextChips();
       dom.chatStream.querySelectorAll('.msg-row').forEach((el) => el.remove());
+      dom.emptyState.classList.remove('awaken-crest');
       dom.emptyState.classList.remove('hidden');
       showAwakeningBannerIfNeeded();
     }
