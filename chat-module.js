@@ -1742,34 +1742,6 @@
         dom.webToggle.setAttribute('aria-pressed', String(state.webOnSend));
         if (state.webOnSend && global.innerWidth > 640) { setPanelOpen('left', true); switchLeftTab('research'); }
       });
-
-      document.querySelectorAll('[data-starter-action]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const act = btn.dataset.starterAction;
-          if (global.innerWidth <= 960) setPanelOpen('left', false);
-          if (act === 'gemini') {
-            if (global.ConstructUModelHub && typeof global.ConstructUModelHub.openForPreset === 'function') {
-              global.ConstructUModelHub.openForPreset('gemini');
-            }
-            return;
-          }
-          if (act === 'web') {
-            state.webOnSend = true;
-            dom.webToggle.classList.add('active');
-            dom.webToggle.setAttribute('aria-pressed', 'true');
-            sendMessage('Search the web for the latest breakthroughs in local AI and summarize the top findings.');
-            return;
-          }
-          if (act === 'gif') {
-            sendMessage('Create a cool animated neon orbit GIF using render_media.');
-            return;
-          }
-          if (act === 'code') {
-            setPanelOpen('right', true);
-            sendMessage('Write a clean interactive script in the Code IDE and run it.');
-          }
-        });
-      });
       dom.researchForm.addEventListener('submit', (e) => {
         e.preventDefault();
         runWebResearch(dom.researchQuery.value);

@@ -3244,46 +3244,6 @@ html[data-theme="color"] .mobile-theme-btn {
   .mobile-theme-btn { display: inline-flex; }
 }
 
-.cu-quick-actions-card {
-  margin-bottom: 10px;
-}
-.cu-starter-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-.cu-starter-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 5px;
-  padding: 7px 9px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--code-bg);
-  color: var(--text);
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
-}
-.cu-starter-chip:hover {
-  transform: translateY(-1px);
-  border-color: rgba(14, 165, 233, 0.65);
-  background: var(--surface-hover);
-  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.16);
-}
-html[data-theme="color"] .cu-starter-chip {
-  border-color: rgba(12, 199, 230, 0.32);
-  background: rgba(14, 19, 32, 0.82);
-}
-html[data-theme="color"] .cu-starter-chip:hover {
-  border-color: #0cc7e6;
-  box-shadow: 0 0 18px rgba(12, 199, 230, 0.28), 0 0 12px rgba(211, 36, 68, 0.18);
-}
-
 .cu-web-row { margin-bottom: 4px; }
 .cu-web-live-card {
   width: min(100%, 660px);
