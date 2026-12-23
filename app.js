@@ -737,6 +737,8 @@
     dom.apikeyInput.value = state.settings.apiKey || '';
     const imgSel = $('image-engine-select');
     if (imgSel) imgSel.value = state.settings.imageEngine || 'auto';
+    const imgKey = $('image-apikey-input');
+    if (imgKey) imgKey.value = state.settings.imageApiKey || '';
     dom.settingsStatus.textContent = '';
     syncSettingsFields();
     dom.settingsModal.classList.remove('hidden');
@@ -2504,6 +2506,7 @@
     dom.webllmLoadBtn.addEventListener('click', loadWebLLMModel);
     dom.saveSettingsBtn.addEventListener('click', () => {
       const imgSel = $('image-engine-select');
+      const imgKey = $('image-apikey-input');
       state.settings = {
         ...state.settings,
         provider: dom.providerSelect.value,
@@ -2511,6 +2514,7 @@
         model: dom.modelInput.value.trim() || 'qwen4-35b-a3b',
         apiKey: dom.apikeyInput.value.trim(),
         imageEngine: imgSel ? imgSel.value : (state.settings.imageEngine || 'auto'),
+        imageApiKey: imgKey ? imgKey.value.trim() : (state.settings.imageApiKey || ''),
         feqMode: state.settings.feqMode || 'auto',
         feqThink: state.settings.feqThink !== false
       };

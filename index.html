@@ -782,13 +782,17 @@
         <label class="field">
           <span>Photorealistic Image Generator</span>
           <select id="image-engine-select">
-            <option value="auto">Auto · Best Available (Gemini Imagen / OpenAI / Local FLUX / Free FLUX)</option>
-            <option value="gemini">Google Gemini Imagen 3 (uses Gemini API key)</option>
-            <option value="openai">OpenAI gpt-image-1 (uses OpenAI API key)</option>
+            <option value="auto">Auto · Best Available (Local FLUX / Gemini Nano Banana / HF FLUX.1 / OpenAI)</option>
+            <option value="gemini">Google Gemini 2.5 Flash Image / Imagen 3 (free key)</option>
+            <option value="huggingface">Hugging Face FLUX.1-schnell (free HF token)</option>
+            <option value="openai">OpenAI gpt-image-1</option>
             <option value="local">Local FLUX / Stable Diffusion (127.0.0.1:7860)</option>
-            <option value="pollinations">Free Cloud FLUX / Sana (Zero-Key)</option>
             <option value="offline">100% Offline Only (SVG / GIF / Canvas)</option>
           </select>
+        </label>
+        <label class="field">
+          <span>Image Generator API Key (optional · stays local on your device) <a class="mp-key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Free Gemini Key ↗</a> · <a class="mp-key-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Free HF FLUX Token ↗</a></span>
+          <input type="password" id="image-apikey-input" placeholder="AIza... (Gemini), hf_... (FLUX.1), or sk-... (OpenAI)" autocomplete="off" />
         </label>
         <div class="field">
           <span>Theme</span>
@@ -939,17 +943,17 @@
   <script src="model-hub.js?v=12"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
-  <script src="media-studio.js?v=4"></script>
+  <script src="media-studio.js?v=5"></script>
   <script src="trinity-memory.js?v=1"></script>
   <script src="immune-system.js?v=2"></script>
   <script src="body-organs.js?v=19"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=31"></script>
+  <script src="chat-module.js?v=32"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=38"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });

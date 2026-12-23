@@ -328,23 +328,85 @@
     }
   }
 
-  async function tryGeminiImagen(prompt, apiKey) {
+  async function tryGeminiImage(prompt, apiKey) {
     if (!apiKey) return null;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        instances: [{ prompt }],
-        parameters: { sampleCount: 1, aspectRatio: '1:1' },
-      }),
-    });
-    if (!r.ok) return null;
-    const d = await r.json();
-    const b64 = d?.predictions?.[0]?.bytesBase64Encoded;
-    const mime = d?.predictions?.[0]?.mimeType || 'image/png';
-    if (!b64) return null;
-    return { dataUrl: `data:${mime};base64,${b64}`, format: mime.includes('jpeg') ? 'jpg' : 'png', engine: 'Google Gemini Imagen 3' };
+    // 1. Try Gemini 2.5 Flash Image (Nano Banana — available on free AI Studio tier!)
+    try {
+      const flashUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const r1 = await fetch(flashUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Generate a photorealistic, high-detail image: ${prompt}` }] }],
+          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+        }),
+      });
+      if (r1.ok) {
+        const d1 = await r1.json();
+        const parts = d1?.candidates?.[0]?.content?.parts || [];
+        const imgPart = parts.find((p) => p && p.inlineData && p.inlineData.data);
+        if (imgPart) {
+          const mime = imgPart.inlineData.mimeType || 'image/png';
+          return {
+            dataUrl: `data:${mime};base64,${imgPart.inlineData.data}`,
+            format: mime.includes('jpeg') ? 'jpg' : 'png',
+            engine: 'Google Gemini 2.5 Flash Image',
+          };
+        }
+      }
+    } catch (_e) {}
+
+    // 2. Try Google Imagen 3
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instances: [{ prompt }],
+          parameters: { sampleCount: 1, aspectRatio: '1:1' },
+        }),
+      });
+      if (!r.ok) return null;
+      const d = await r.json();
+      const b64 = d?.predictions?.[0]?.bytesBase64Encoded;
+      const mime = d?.predictions?.[0]?.mimeType || 'image/png';
+      if (!b64) return null;
+      return { dataUrl: `data:${mime};base64,${b64}`, format: mime.includes('jpeg') ? 'jpg' : 'png', engine: 'Google Imagen 3' };
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  async function tryHuggingFaceFlux(prompt, hfToken) {
+    if (!hfToken) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      const r = await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${hfToken}`,
+        },
+        body: JSON.stringify({ inputs: `${prompt}, photorealistic, ultra detailed, high resolution` }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      if (!blob.type.startsWith('image/')) return null;
+      const dataUrl = await blobToDataUrl(blob);
+      return {
+        dataUrl,
+        format: blob.type.includes('png') ? 'png' : 'jpg',
+        bytes: blob.size,
+        engine: 'Hugging Face FLUX.1-schnell',
+      };
+    } catch (_e) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function tryOpenAiImage(prompt, apiKey) {
@@ -366,29 +428,6 @@
     return null;
   }
 
-  async function tryPollinationsFlux(prompt, w, h) {
-    const seed = Math.floor(Math.random() * 1000000);
-    const enriched = `${prompt}, ultra detailed, photorealistic, studio lighting, high resolution`;
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(enriched)}?width=${w}&height=${h}&nologo=true&model=flux&seed=${seed}`;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 45000);
-    try {
-      const r = await fetch(url, { signal: ctrl.signal });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const blob = await r.blob();
-      const dataUrl = await blobToDataUrl(blob);
-      const mime = blob.type || 'image/jpeg';
-      return {
-        dataUrl,
-        format: mime.includes('png') ? 'png' : 'jpg',
-        bytes: blob.size,
-        engine: 'FLUX / Sana Photorealistic',
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
   async function generateImage(opts) {
     const o = opts || {};
     const prompt = String(o.prompt || '').trim();
@@ -399,42 +438,54 @@
     const s = o.settings || {};
     const enginePref = String(s.imageEngine || 'auto').toLowerCase();
     if (enginePref === 'offline') {
-      return { ok: false, error: 'Offline-only image mode enabled in Settings (using SVG/GIF studio).' };
+      return { ok: false, needsSetup: false, error: 'Offline-only image mode is active in Settings. Ask for an SVG or animated GIF, or switch Settings → Photorealistic Image Generator.' };
     }
-    const apiKey = String(s.apiKey || '').trim();
+    const dedicatedKey = String(s.imageApiKey || '').trim();
+    const chatKey = String(s.apiKey || '').trim();
     const ep = String(s.endpoint || '').toLowerCase();
-    const isGeminiKey = Boolean(apiKey && ep.includes('generativelanguage.googleapis.com'));
-    const isOpenAiKey = Boolean(apiKey && ep.includes('api.openai.com'));
+    const geminiKey = dedicatedKey && (enginePref === 'gemini' || dedicatedKey.startsWith('AIza'))
+      ? dedicatedKey
+      : (chatKey && (ep.includes('generativelanguage.googleapis.com') || chatKey.startsWith('AIza')) ? chatKey : '');
+    const hfKey = dedicatedKey && (enginePref === 'huggingface' || dedicatedKey.startsWith('hf_'))
+      ? dedicatedKey
+      : (chatKey && chatKey.startsWith('hf_') ? chatKey : '');
+    const openAiKey = dedicatedKey && (enginePref === 'openai' || dedicatedKey.startsWith('sk-'))
+      ? dedicatedKey
+      : (chatKey && (ep.includes('api.openai.com') || chatKey.startsWith('sk-')) ? chatKey : '');
 
     let result = null;
     try {
       if (enginePref === 'gemini') {
-        result = await tryGeminiImagen(prompt, apiKey);
+        result = await tryGeminiImage(prompt, geminiKey || dedicatedKey || chatKey);
+      } else if (enginePref === 'huggingface') {
+        result = await tryHuggingFaceFlux(prompt, hfKey || dedicatedKey || chatKey);
       } else if (enginePref === 'openai') {
-        result = await tryOpenAiImage(prompt, apiKey);
+        result = await tryOpenAiImage(prompt, openAiKey || dedicatedKey || chatKey);
       } else if (enginePref === 'local') {
         result = await tryLocalDiffusion(prompt, w, h);
-      } else if (enginePref === 'pollinations') {
-        result = await tryPollinationsFlux(prompt, w, h);
       } else {
-        // Auto: Gemini Imagen 3 -> OpenAI gpt-image-1 -> Local FLUX/SD (:7860) -> Zero-Key Cloud FLUX
-        if (isGeminiKey) result = await tryGeminiImagen(prompt, apiKey).catch(() => null);
-        if (!result && isOpenAiKey) result = await tryOpenAiImage(prompt, apiKey).catch(() => null);
-        if (!result) result = await tryLocalDiffusion(prompt, w, h);
-        if (!result) result = await tryPollinationsFlux(prompt, w, h);
+        // Auto: Local FLUX/SD (:7860) -> Google Gemini Flash Image / Imagen 3 -> HF FLUX.1-schnell -> OpenAI gpt-image-1
+        result = await tryLocalDiffusion(prompt, w, h);
+        if (!result && geminiKey) result = await tryGeminiImage(prompt, geminiKey);
+        if (!result && hfKey) result = await tryHuggingFaceFlux(prompt, hfKey);
+        if (!result && openAiKey) result = await tryOpenAiImage(prompt, openAiKey);
       }
     } catch (err) {
-      return { ok: false, error: `Image generation failed: ${err.message}` };
+      return { ok: false, needsSetup: true, error: `Image generation failed: ${err.message}` };
     }
 
     if (!result || !result.dataUrl) {
-      return { ok: false, error: 'No realistic image generator responded. Check your connection or Settings → Image Generator.' };
+      return {
+        ok: false,
+        needsSetup: true,
+        error: 'To render real photorealistic images, connect a free Google Gemini key (Nano Banana / Imagen 3), a free Hugging Face token (FLUX.1-schnell), an OpenAI key, or start local FLUX/SD on :7860 in Settings → Photorealistic Image Generator.',
+      };
     }
     const id = `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const item = addItem({
       id,
       title,
-      format: result.format || 'jpg',
+      format: result.format || 'png',
       width: w,
       height: h,
       frames: 1,
@@ -448,7 +499,7 @@
   }
 
   global.ConstructUMediaStudio = {
-    VERSION: '1.26.9',
+    VERSION: '1.26.10',
     renderMedia,
     generateImage,
     registerVisionImage,

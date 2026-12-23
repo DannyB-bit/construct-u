@@ -453,7 +453,7 @@
       return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
     }
 
-    function appendToolCard(parent, title, bodyText, isError, mediaItem) {
+    function appendToolCard(parent, title, bodyText, isError, mediaItem, openSettingsAction) {
       if (mediaItem && mediaItem.dataUrl) {
         const box = document.createElement('div');
         box.className = 'cu-inline-media';
@@ -473,12 +473,28 @@
       }
       const details = document.createElement('details');
       details.className = `cu-tool-card${isError ? ' err' : ''}`;
+      if (openSettingsAction) details.open = true;
       const summary = document.createElement('summary');
       summary.textContent = title;
       const body = document.createElement('pre');
       body.className = 'cu-tool-body';
       body.textContent = bodyText;
       details.append(summary, body);
+      if (openSettingsAction) {
+        const btnRow = document.createElement('div');
+        btnRow.className = 'media-actions';
+        btnRow.style.marginTop = '8px';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pill-btn small primary';
+        btn.textContent = '⚙ Setup Photorealistic Image Engine';
+        btn.addEventListener('click', () => {
+          const sb = getEl('settings-btn');
+          if (sb) sb.click();
+        });
+        btnRow.appendChild(btn);
+        details.appendChild(btnRow);
+      }
       parent.appendChild(details);
     }
 
@@ -570,7 +586,7 @@
           settings: state.settings,
         });
         if (!res.ok) {
-          return { title: 'Image generation failed', text: res.error || 'Error', error: true, needsFollowup: false };
+          return { title: res.needsSetup ? 'Connect Photorealistic Image Engine' : 'Image generation failed', text: res.error || 'Error', error: true, needsFollowup: false, openSettingsAction: Boolean(res.needsSetup) };
         }
         const it = res.item;
         return {
@@ -1633,7 +1649,7 @@
           for (const i of writeIndices) await runOne(calls[i], i);
           for (let i = 0; i < outcomes.length; i++) {
             const tr = outcomes[i];
-            if (tr) appendToolCard(toolCardsHost, tr.title, tr.text, tr.error, tr.mediaItem);
+            if (tr) appendToolCard(toolCardsHost, tr.title, tr.text, tr.error, tr.mediaItem, tr.openSettingsAction);
           }
           const cleaned = stripToolTags(roundText);
           renderRichText(activeBubble, cleaned);
