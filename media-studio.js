@@ -10,7 +10,7 @@
   const listeners = new Set();
 
   function emit() {
-    listeners.forEach((fn) => { try { fn(items.slice()); } catch (_e) {} });
+    listeners.forEach((fn) => { try { fn(items.slice()); } catch (_e) { } });
   }
 
   // Build fixed 256-color global palette: 6x6x6 RGB color cube (216) + 40 grayscale ramps
@@ -222,10 +222,24 @@
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return { ok: false, error: 'Canvas 2D context unavailable.' };
 
-    const cleanCode = code
+    let cleanCode = code
       .replace(/^```[\w-]*\n?/i, '')
       .replace(/\n?```\s*$/i, '')
       .trim();
+
+    // If the LLM wrapped drawing logic inside a named function (e.g. `function createFlower() { ... }`)
+    // without calling it at top level, automatically invoke it so the image actually draws!
+    const fnMatch = cleanCode.match(/^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/m);
+    if (fnMatch) {
+      const fnName = fnMatch[1];
+      const callRe = new RegExp(`\\b${fnName}\\s*\\(`, 'g');
+      const occurrences = (cleanCode.match(callRe) || []).length;
+      if (occurrences <= 1) {
+        const params = fnMatch[2].trim();
+        const args = params ? 'ctx, w, h, frame, totalFrames, t' : '';
+        cleanCode += `\n${fnName}(${args});`;
+      }
+    }
 
     const safeDoc = {
       getElementById: () => canvas,

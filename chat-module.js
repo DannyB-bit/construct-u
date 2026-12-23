@@ -1484,6 +1484,62 @@
           }
           if (!calls.length) {
             finalReply = stripToolTags(roundText) || roundText;
+            // Fallback 1: If user asked to create/draw/generate an image or GIF and the model emitted
+            // raw SVG or Canvas JS code instead of <tool name="render_media">, render it automatically!
+            const mediaIntent = /\b(image|picture|photo|drawing|draw|illustration|graphic|logo|icon|svg|gif|animation|animate|render)\b/i.test(text)
+              && /\b(create|make|generate|draw|design|paint|render|build|show)\b/i.test(text);
+            const snippetIntent = /\b(snippet|copy|paste|example|how to|explain|tutorial)\b/i.test(text);
+            const fencedMatches = [...finalReply.matchAll(/```([\w+-]*)\n?([\s\S]*?)```/g)];
+            if (mediaIntent && !snippetIntent && fencedMatches.length && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.renderMedia === 'function') {
+              const mediaFence = fencedMatches.find((m) => {
+                const fl = (m[1] || '').toLowerCase();
+                const body = m[2] || '';
+                return fl === 'svg' || /<svg[\s>]/i.test(body) || (['js', 'javascript', 'html'].includes(fl) && /(getContext\s*\(\s*['"]2d['"]\)|ctx\.)/.test(body));
+              });
+              if (mediaFence) {
+                const fl = (mediaFence[1] || '').toLowerCase();
+                const body = mediaFence[2].trim();
+                const isSvg = fl === 'svg' || /<svg[\s>]/i.test(body);
+                const svgSlice = isSvg ? ((body.match(/<svg[\s\S]*?<\/svg>/i) || [body])[0]) : body;
+                const wantGif = /\b(gif|animat)/i.test(text);
+                const fmt = isSvg ? 'svg' : (wantGif ? 'gif' : 'png');
+                const mRes = global.ConstructUMediaStudio.renderMedia({
+                  format: fmt,
+                  title: text.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 28) || 'creation',
+                  code: svgSlice,
+                });
+                if (mRes && mRes.ok && mRes.item) {
+                  agentSlidePanel('left', 'media', true);
+                  const cleanProse = finalReply.replace(mediaFence[0], '').trim() || `Rendered your ${fmt.toUpperCase()} image:`;
+                  renderRichText(activeBubble, cleanProse);
+                  appendToolCard(toolCardsHost, `Rendered ${mRes.item.format.toUpperCase()}: ${mRes.item.title}`, 'Displayed inline and saved to Left Panel → Media.', false, mRes.item);
+                  activeBubble.appendChild(toolCardsHost);
+                  finalReply = cleanProse;
+                  break;
+                }
+              }
+            }
+            // Fallback 2: Always code inside the Right Panel IDE (never dump full code in the middle chat
+            // unless the user explicitly asked for a snippet to copy and paste).
+            if (!snippetIntent && fencedMatches.length) {
+              const substantive = fencedMatches.filter((m) => (m[2] || '').trim().split('\n').length >= 4);
+              if (substantive.length) {
+                const openedNames = [];
+                let stripped = finalReply;
+                substantive.forEach((m, idx) => {
+                  const lang = (m[1] || 'txt').toLowerCase();
+                  const code = m[2].replace(/\n$/, '');
+                  const ext = extForLang(lang);
+                  const fname = `code_${Date.now().toString(36).slice(-4)}${idx ? `_${idx}` : ''}.${ext}`;
+                  hook('openCodeInIde', fname, code, true);
+                  openedNames.push(fname);
+                  stripped = stripped.replace(m[0], `\n\`💻 Opened in Right Panel IDE: ${fname}\`\n`);
+                });
+                agentSlidePanel('right', null, true);
+                finalReply = stripped.trim();
+                renderRichText(activeBubble, finalReply);
+              }
+            }
             break;
           }
           const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media']);
