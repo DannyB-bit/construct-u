@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p desktop/dist
-          cp index.html styles.css manifest.webmanifest sw.js LICENSE NOTICE TERMS.md PRIVACY.md desktop/dist/
+          cp index.html styles.css manifest.webmanifest sw.js favicon.ico favicon.svg LICENSE NOTICE TERMS.md PRIVACY.md desktop/dist/
           cp *.js *.png desktop/dist/
 
       - name: Generate Official Signature App Icons
@@ -118,7 +118,7 @@ jobs:
       - name: Stage Construct U Web UI into desktop/dist
         run: |
           mkdir -p desktop/dist
-          cp index.html styles.css manifest.webmanifest sw.js LICENSE NOTICE TERMS.md PRIVACY.md desktop/dist/
+          cp index.html styles.css manifest.webmanifest sw.js favicon.ico favicon.svg LICENSE NOTICE TERMS.md PRIVACY.md desktop/dist/
           cp *.js *.png desktop/dist/
 
       - name: Initialize Android Project & Signature Icons
