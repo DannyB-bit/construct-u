@@ -53,13 +53,17 @@ irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/instal
 
 ### Install Anywhere (Desktop, Phones, Tablets &amp; Cloud)
 
+> **Direct Pre-Built App Downloads (`.apk`, `.dmg`, `.msi`, `.AppImage`, `.deb`):**
+> **[Download Latest Release → `github.com/DannyB-bit/construct-u/releases/latest`](https://github.com/DannyB-bit/construct-u/releases/latest)**
+
 | Platform | Best Way to Install |
 | :--- | :--- |
-| **macOS / Linux / Raspberry Pi / SteamOS** | `curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh \| bash` *(includes native app icon)* |
-| **Windows 10 / 11 (PowerShell)** | `irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 \| iex` *(includes desktop shortcut)* |
-| **iPhone, iPad &amp; Android Tablets/Phones (Zero-Build PWA)** | Open your hosted or LAN Construct U URL in Safari / Chrome → tap **Share → Add to Home Screen** (or **Install App**). Offline-cached shell + touch-optimized slide-over drawers! |
-| **Android (Local CLI + Studio via Termux)** | Install Termux → `pkg install git python clang` → run `install.sh` (auto-compiles `ARM64 NEON` FEQ!) |
-| **Native App Packages (`.dmg`, `.msi`, `.AppImage`, `.apk`, `.ipa`)** | See **[`desktop/README.md`](desktop/README.md)** — zero-bloat Rust **Tauri v2** wrapper (`~10 MB`, `~30 MB` RAM). |
+| **Android Phones &amp; Tablets (`.apk`)** | **[Download `Construct-U-android-arm64.apk`](https://github.com/DannyB-bit/construct-u/releases/latest)** — direct 1-tap install *(or open in Chrome → **Install App** PWA)* |
+| **macOS / Linux / Raspberry Pi / SteamOS** | **[Download `.dmg` / `.AppImage` / `.deb`](https://github.com/DannyB-bit/construct-u/releases/latest)** or one-shot full studio + FEQ + Qwen4: `curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh \| bash` |
+| **Windows 10 / 11** | **[Download `.msi` / `.exe`](https://github.com/DannyB-bit/construct-u/releases/latest)** or PowerShell one-shot full studio: `irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 \| iex` |
+| **iPhone &amp; iPad (Zero-Install PWA)** | Open Construct U in Safari → tap **Share → Add to Home Screen** (offline-cached shell + touch-optimized slide-over drawers + signature logo icon!) |
+| **Android Local Standalone (Termux + FEQ)** | Install Termux → `pkg install git python clang` → run `install.sh` (auto-compiles `ARM64 NEON` FEQ!) |
+| **Build From Source (Tauri v2)** | See **[`desktop/README.md`](desktop/README.md)** — zero-bloat Rust **Tauri v2** wrapper (`~10 MB`, `~30 MB` RAM). |
 
 
 ### Automatic Hardware Scaling & Expected Throughput (FEQ v4.5.1)
