@@ -21,7 +21,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=53" />
+  <link rel="stylesheet" href="styles.css?v=54" />
 </head>
 
 <body>
@@ -773,6 +773,15 @@
           <span>API Key (stored locally in browser only)</span>
           <input type="password" id="apikey-input" placeholder="Optional for local endpoints" autocomplete="off" />
         </label>
+        <div class="field">
+          <span>Theme</span>
+          <div class="theme-switcher settings-theme-switcher" role="group" aria-label="Theme">
+            <button type="button" class="theme-btn" data-theme-choice="white">White</button>
+            <button type="button" class="theme-btn active" data-theme-choice="grey">Grey</button>
+            <button type="button" class="theme-btn" data-theme-choice="dark">Dark</button>
+            <button type="button" class="theme-btn" data-theme-choice="color">Color</button>
+          </div>
+        </div>
         <div class="modal-footer-actions">
           <button class="pill-btn small" id="webllm-load-btn" style="display:none;">Load WebLLM Model</button>
           <span class="settings-status" id="settings-status"></span>
@@ -910,7 +919,7 @@
   <script src="ecosystem-blueprints.js?v=4"></script>
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
-  <script src="model-hub.js?v=10"></script>
+  <script src="model-hub.js?v=11"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
   <script src="media-studio.js?v=1"></script>

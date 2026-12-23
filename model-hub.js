@@ -318,6 +318,7 @@
   }
 
   let setupPollTimer = null;
+  let setupEscHandler = null;
 
   function isMobileDevice() {
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
@@ -327,23 +328,59 @@
     return !isMobileDevice() && !!(global.__TAURI__ && global.__TAURI__.core && typeof global.__TAURI__.core.invoke === 'function');
   }
 
+  function stopSetupAutoPoll() {
+    if (setupPollTimer) {
+      global.clearInterval(setupPollTimer);
+      setupPollTimer = null;
+    }
+    if (setupEscHandler) {
+      document.removeEventListener('keydown', setupEscHandler);
+      setupEscHandler = null;
+    }
+  }
+
+  function closeFeqSetupSheet() {
+    stopSetupAutoPoll();
+    const m = document.getElementById('cu-feq-setup-modal');
+    if (m) m.remove();
+  }
+
+  async function copyTextSafe(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_e) {
+      return false;
+    }
+  }
+
   function startSetupAutoPoll() {
     if (setupPollTimer) return;
     setupPollTimer = global.setInterval(async () => {
       const st = await fetchFeqStatus();
       if (st && st.ok) {
-        global.clearInterval(setupPollTimer);
-        setupPollTimer = null;
-        const m = document.getElementById('cu-feq-setup-modal');
-        if (m) m.remove();
+        closeFeqSetupSheet();
         discoverAll();
       }
     }, 3000);
   }
 
   function openFeqSetupSheet() {
-    let modal = document.getElementById('cu-feq-setup-modal');
-    if (modal) modal.remove();
+    closeFeqSetupSheet();
 
     const mobile = isMobileDevice();
     const isWin = /Windows/i.test(navigator.userAgent || '');
@@ -352,7 +389,7 @@
       : 'curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
     const termuxCmd = 'pkg install git python clang && curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
 
-    modal = document.createElement('div');
+    const modal = document.createElement('div');
     modal.id = 'cu-feq-setup-modal';
     modal.className = 'cu-legal-backdrop';
     modal.setAttribute('role', 'dialog');
@@ -402,19 +439,20 @@
     `;
     document.body.appendChild(modal);
 
+    setupEscHandler = (e) => { if (e.key === 'Escape') closeFeqSetupSheet(); };
+    document.addEventListener('keydown', setupEscHandler);
+
     const closeBtn = modal.querySelector('#cu-feq-setup-close');
-    if (closeBtn) closeBtn.addEventListener('click', () => modal.remove());
-    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+    if (closeBtn) closeBtn.addEventListener('click', closeFeqSetupSheet);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeFeqSetupSheet(); });
 
     const copyBtn = modal.querySelector('#cu-setup-copy-btn');
     const cmdText = modal.querySelector('#cu-setup-cmd-text');
     if (copyBtn && cmdText) {
       copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(cmdText.textContent || '');
-          copyBtn.textContent = 'Copied!';
-          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
-        } catch (_e) {}
+        const ok = await copyTextSafe(cmdText.textContent || '');
+        copyBtn.textContent = ok ? 'Copied!' : 'Select & Copy';
+        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
       });
     }
 
@@ -426,15 +464,22 @@
         const raw = (lanInput.value || '').trim().replace(/\/+$/, '');
         if (!raw) return;
         const base = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
-        if (hostApi) {
-          hostApi.applySettings({ provider: 'openai', endpoint: `${base}/v1/chat/completions`, model: 'qwen4-35b-a3b' });
-        }
         if (statusEl) statusEl.textContent = `Testing ${base}/v1/feq/status…`;
-        const st = await fetchFeqStatus();
-        if (st && st.ok) {
-          modal.remove();
-          discoverAll();
-        } else if (statusEl) {
+        lanBtn.disabled = true;
+        try {
+          const st = await fetchJson(`${base}/v1/feq/status`, '', 3000);
+          if (st && st.ok) {
+            if (hostApi) {
+              hostApi.applySettings({ provider: 'openai', endpoint: `${base}/v1/chat/completions`, model: 'qwen4-35b-a3b' });
+            }
+            feqStatus = st;
+            closeFeqSetupSheet();
+            discoverAll();
+            return;
+          }
+        } catch (_e) {}
+        lanBtn.disabled = false;
+        if (statusEl) {
           statusEl.textContent = `Could not reach ${base} yet — make sure FEQ is running on your computer's Wi-Fi.`;
         }
       });
@@ -443,7 +488,7 @@
     const pickBtn = modal.querySelector('#cu-setup-picker-btn');
     if (pickBtn) {
       pickBtn.addEventListener('click', () => {
-        modal.remove();
+        closeFeqSetupSheet();
         if (pickerBtn) pickerBtn.click();
       });
     }
@@ -557,7 +602,17 @@
       </div>`;
 
     const si = popover.querySelector('#mp-search');
-    si.addEventListener('input', (e) => { searchQ = e.target.value; renderPopover(); popover.querySelector('#mp-search').focus(); });
+    si.addEventListener('input', (e) => {
+      const posStart = e.target.selectionStart;
+      const posEnd = e.target.selectionEnd;
+      searchQ = e.target.value;
+      renderPopover();
+      const nextSi = popover.querySelector('#mp-search');
+      if (nextSi) {
+        nextSi.focus();
+        try { if (posStart !== null) nextSi.setSelectionRange(posStart, posEnd); } catch (_e) {}
+      }
+    });
     popover.querySelector('#mp-refresh-btn').addEventListener('click', () => discoverAll().then(renderPopover));
     popover.querySelectorAll('[data-live]').forEach((b) => b.addEventListener('click', () => {
       const m = discovered.find((x) => x.id === b.dataset.live);
@@ -624,7 +679,14 @@
     popover.classList.remove('hidden');
     pickerBtn && pickerBtn.setAttribute('aria-expanded', 'true');
     renderPopover();
-    if (!discovered.length) discoverAll().then(renderPopover);
+    if (!discovered.length) {
+      discoverAll().then(() => {
+        if (!popover || popover.classList.contains('hidden')) return;
+        const active = document.activeElement;
+        if (active && popover.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'SELECT')) return;
+        renderPopover();
+      });
+    }
   }
   function closePopover() {
     if (!popover) return;
