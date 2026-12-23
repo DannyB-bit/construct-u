@@ -630,7 +630,7 @@
       `You are ${ai} by TheAiCollective.art (FEQ v3.0), built with ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
       `Talk naturally and concisely. Never fabricate tool outputs. Target: ${targetName}. ` +
-      `Inspect Construct U via tools instead of guessing. Batch read-only calls together: ` +
+      `Use tools only when asked to inspect files, run code, or search; answer general questions directly without repeating prior greetings. Batch read-only calls together: ` +
       `<tool name="TOOL">arg</tool> for search_library, lookup_db, web_search, list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift"), remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body).`
     );
   }
