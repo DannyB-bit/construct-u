@@ -2411,6 +2411,71 @@
     });
     if (window.ConstructUBodyOrgans) window.ConstructUBodyOrgans.onChange(() => renderBodyPanel());
     if (window.ConstructUImmuneSystem) window.ConstructUImmuneSystem.onChange(() => renderBodyPanel());
+    function renderMediaPanel() {
+      const gal = $('media-gallery');
+      const badge = $('media-count-badge');
+      const ms = window.ConstructUMediaStudio;
+      if (!gal || !ms) return;
+      const list = ms.listItems();
+      if (badge) badge.textContent = `${list.length} item${list.length === 1 ? '' : 's'}`;
+      if (!list.length) {
+        gal.innerHTML = '<div class="or-muted small" style="padding:12px 4px;">No media yet. Ask the AI to create a GIF, chart, or graphic — or attach an image for 27L Vision!</div>';
+        return;
+      }
+      gal.innerHTML = '';
+      list.forEach((it) => {
+        const card = document.createElement('div');
+        card.className = 'media-card';
+        const img = document.createElement('img');
+        img.className = 'media-thumb';
+        img.src = it.dataUrl;
+        img.alt = it.title || 'Media';
+        const meta = document.createElement('div');
+        meta.className = 'media-meta';
+        const dims = it.width && it.height ? `${it.width}×${it.height}` : 'Vision';
+        const anim = it.frames > 1 ? ` · ${it.frames}f @ ${it.fps}fps` : '';
+        meta.innerHTML = `<strong>${escapeHtml(it.title || 'media')}</strong><span>${escapeHtml((it.format || 'gif').toUpperCase())} · ${dims}${anim} · ${(it.bytes / 1024).toFixed(1)} KB</span>`;
+        const actions = document.createElement('div');
+        actions.className = 'media-actions';
+        const dl = document.createElement('a');
+        dl.className = 'pill-btn small primary';
+        dl.href = it.dataUrl;
+        dl.download = `${(it.title || 'construct-u').replace(/[^a-z0-9_-]+/gi, '_')}.${it.format || 'gif'}`;
+        dl.textContent = `Download .${it.format || 'gif'}`;
+        const visBtn = document.createElement('button');
+        visBtn.type = 'button';
+        visBtn.className = 'pill-btn small';
+        visBtn.textContent = 'Inspect (27L Vision)';
+        visBtn.addEventListener('click', () => {
+          state.contextItems.push({
+            id: uid('img'),
+            label: `${it.title || 'media'}.${it.format || 'png'}`,
+            kind: 'image',
+            isImage: true,
+            mimeType: `image/${it.format === 'jpg' ? 'jpeg' : (it.format || 'png')}`,
+            dataUrl: it.dataUrl,
+          });
+          renderContextChips();
+          if (dom.chatInput) {
+            if (!dom.chatInput.value.trim()) dom.chatInput.value = 'Inspect this image with your 27L Vision tower and tell me what you see.';
+            dom.chatInput.focus();
+          }
+        });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'hist-del-btn';
+        del.title = 'Remove';
+        del.textContent = '×';
+        del.addEventListener('click', () => ms.removeItem(it.id));
+        actions.append(dl, visBtn, del);
+        card.append(img, meta, actions);
+        gal.appendChild(card);
+      });
+    }
+    if (window.ConstructUMediaStudio) {
+      window.ConstructUMediaStudio.onChange(() => renderMediaPanel());
+      renderMediaPanel();
+    }
     renderOrCheckpoints();
     // Settings events
     dom.settingsBtn.addEventListener('click', openSettings);

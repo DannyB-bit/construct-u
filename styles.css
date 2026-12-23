@@ -163,6 +163,55 @@ html, body {
   animation: cuBtnPress 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.media-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.media-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+  background: var(--surface, rgba(255,255,255,0.03));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.media-thumb {
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #0d0f14;
+}
+.media-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.media-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cu-inline-media {
+  margin: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cu-inline-media img {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  object-fit: contain;
+  background: #0d0f14;
+}
+
 .panel-left.open {
   width: var(--panel-left-w);
   opacity: 1;

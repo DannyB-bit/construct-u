@@ -296,7 +296,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
+      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|render_media|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -321,7 +321,8 @@
         const label = kind === 'web_search' ? 'Web Search'
           : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
             : kind === 'run_code' ? `Run ${lang || 'code'}`
-              : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
+              : kind === 'render_media' ? 'Render Media / GIF'
+                : kind === 'learn_skill' ? `Learn ${skillName || 'skill'}`
                 : kind === 'search_library' ? 'Search Library'
                   : kind === 'immune_check' ? 'Immune System'
                     : kind === 'list_files' ? 'List Files'
@@ -371,7 +372,7 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
+      const re = /<tool\s+name="(web_search|lookup_db|run_code|render_media|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
       const attr = (attrs, key) => {
         const mm = attrs.match(new RegExp(`\\b${key}="([^"]*)"`, 'i'));
         return mm ? mm[1].trim() : '';
@@ -392,6 +393,12 @@
           tab: attr(attrs, 'tab').toLowerCase(),
           action: attr(attrs, 'action').toLowerCase(),
           model: attr(attrs, 'model').toLowerCase(),
+          format: attr(attrs, 'format').toLowerCase(),
+          width: attr(attrs, 'width'),
+          height: attr(attrs, 'height'),
+          frames: attr(attrs, 'frames'),
+          fps: attr(attrs, 'fps'),
+          title: attr(attrs, 'title'),
           ai: attr(attrs, 'ai'),
           user: attr(attrs, 'user'),
           role: attr(attrs, 'role'),
@@ -413,10 +420,27 @@
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
+      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|render_media|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
     }
 
-    function appendToolCard(parent, title, bodyText, isError) {
+    function appendToolCard(parent, title, bodyText, isError, mediaItem) {
+      if (mediaItem && mediaItem.dataUrl) {
+        const box = document.createElement('div');
+        box.className = 'cu-inline-media';
+        const img = document.createElement('img');
+        img.src = mediaItem.dataUrl;
+        img.alt = mediaItem.title || 'Rendered media';
+        const row = document.createElement('div');
+        row.className = 'media-actions';
+        const dl = document.createElement('a');
+        dl.className = 'pill-btn small primary';
+        dl.href = mediaItem.dataUrl;
+        dl.download = `${(mediaItem.title || 'construct-u').replace(/[^a-z0-9_-]+/gi, '_')}.${mediaItem.format || 'gif'}`;
+        dl.textContent = `Download .${mediaItem.format || 'gif'}`;
+        row.appendChild(dl);
+        box.append(img, row);
+        parent.appendChild(box);
+      }
       const details = document.createElement('details');
       details.className = `cu-tool-card${isError ? ' err' : ''}`;
       const summary = document.createElement('summary');
@@ -438,7 +462,7 @@
         setTimeout(() => btn.classList.remove('cu-btn-pressed'), 520);
       }
       setPanelOpen(targetSide, open);
-      if (targetSide === 'left' && tab && ['files', 'body', 'research', 'history'].includes(tab)) {
+      if (targetSide === 'left' && tab && ['files', 'body', 'research', 'media', 'history'].includes(tab)) {
         switchLeftTab(tab);
       }
     }
@@ -447,15 +471,43 @@
       // Tactile auto-slide: visually press the panel button & glide the right/left panel open as the AI works!
       if (['list_files', 'read_file', 'search_files', 'patch_file', 'run_code'].includes(call.name)) {
         agentSlidePanel('right', null, true);
+      } else if (call.name === 'render_media') {
+        agentSlidePanel('left', 'media', true);
       } else if (['update_organ', 'immune_check', 'search_library', 'remember', 'learn_skill'].includes(call.name)) {
         agentSlidePanel('left', 'body', true);
       } else if (['web_search', 'lookup_db'].includes(call.name)) {
         agentSlidePanel('left', 'research', true);
       }
+      if (call.name === 'render_media') {
+        const ms = global.ConstructUMediaStudio;
+        if (!ms || typeof ms.renderMedia !== 'function') {
+          return { title: 'Media Studio unavailable', text: 'media-studio.js not loaded.', error: true, needsFollowup: false };
+        }
+        const res = ms.renderMedia({
+          format: call.format || 'gif',
+          width: call.width,
+          height: call.height,
+          frames: call.frames,
+          fps: call.fps,
+          title: call.title || 'animation',
+          code: call.payload,
+        });
+        if (!res.ok) {
+          return { title: `Render Media failed (${call.format || 'gif'})`, text: res.error || 'Error', error: true, needsFollowup: true };
+        }
+        const it = res.item;
+        return {
+          title: `Rendered ${it.format.toUpperCase()}: ${it.title} (${it.width}×${it.height}${it.frames > 1 ? ` · ${it.frames}f @ ${it.fps}fps` : ''} · ${(it.bytes / 1024).toFixed(1)} KB)`,
+          text: `Saved to Left Panel → Media tab and displayed inline with Download button.`,
+          error: false,
+          needsFollowup: false,
+          mediaItem: it,
+        };
+      }
       if (call.name === 'open_panel') {
         const raw = String(call.payload || '').toLowerCase();
-        const side = call.side || (raw.includes('left') || raw.includes('body') || raw.includes('research') || raw.includes('web') || raw.includes('history') || raw.includes('files') ? 'left' : 'right');
-        const tab = call.tab || (raw.includes('body') ? 'body' : raw.includes('research') || raw.includes('web') ? 'research' : raw.includes('history') ? 'history' : raw.includes('files') ? 'files' : '');
+        const side = call.side || (raw.includes('left') || raw.includes('body') || raw.includes('research') || raw.includes('web') || raw.includes('media') || raw.includes('history') || raw.includes('files') ? 'left' : 'right');
+        const tab = call.tab || (raw.includes('body') ? 'body' : raw.includes('media') ? 'media' : raw.includes('research') || raw.includes('web') ? 'research' : raw.includes('history') ? 'history' : raw.includes('files') ? 'files' : '');
         const shouldOpen = call.action !== 'close' && !raw.includes('close');
         agentSlidePanel(side, tab, shouldOpen);
         return {
@@ -1138,6 +1190,12 @@
 
       // Persist full vision image dataUrls in IndexedDB, keeping only lightweight refs in localStorage.
       const savedImageRefs = [];
+      if (imageItems.length && global.ConstructUMediaStudio && typeof global.ConstructUMediaStudio.registerVisionImage === 'function') {
+        for (const img of imageItems) {
+          global.ConstructUMediaStudio.registerVisionImage(img.label || 'vision.png', img.dataUrl);
+        }
+        agentSlidePanel('left', 'media', true);
+      }
       if (imageItems.length && global.ConstructUImageStore) {
         for (const img of imageItems) {
           try {
@@ -1310,7 +1368,7 @@
             finalReply = roundText;
             break;
           }
-          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent']);
+          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media']);
           const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
           const results = new Array(calls.length);
           const outcomes = new Array(calls.length);
@@ -1340,7 +1398,7 @@
           for (const i of writeIndices) await runOne(calls[i], i);
           for (let i = 0; i < outcomes.length; i++) {
             const tr = outcomes[i];
-            if (tr) appendToolCard(toolCardsHost, tr.title, tr.text, tr.error);
+            if (tr) appendToolCard(toolCardsHost, tr.title, tr.text, tr.error, tr.mediaItem);
           }
           const cleaned = stripToolTags(roundText);
           renderRichText(activeBubble, cleaned);

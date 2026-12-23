@@ -636,9 +636,10 @@
       `You are ${ai} by TheAiCollective.art, running in ${engineTag}, built with ${user} (${rel}). ` +
       `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
       `Talk naturally and concisely. Never fabricate tool outputs. Target: ${targetName}. ` +
-      `Panels auto-slide open when you use their tools: Left Panel (Files, Body [.md tools/library/heartbeat], Web research, History) and Right Panel (Code IDE, 81-lang compiler/runner, live diagnostics, debugger, Git, terminal). ` +
-      `Use tools only when asked to inspect/edit files, run code, research, control panels, or delegate; answer general questions directly without repeating prior greetings. Batch read-only calls together: ` +
-      `<tool name="TOOL">arg</tool> for list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift|py|js"), search_library, lookup_db, web_search, remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body), open_panel (side="left|right" tab="files|body|research|history" action="open|close"), ask_subagent (model="feq|active", delegates to local FEQ Qwen4-35B-A3B or active model).`
+      `Panels auto-slide open when you use their tools: Left Panel (Files, Body [.md tools/library/heartbeat], Web research, Media [27L Vision + live GIF/PNG/SVG studio], History) and Right Panel (Code IDE, 81-lang compiler/runner, live diagnostics, debugger, Git, terminal). ` +
+      `You CAN generate real animated GIFs, PNGs, and SVGs using render_media (never say you cannot create GIFs/images). ` +
+      `Use tools only when asked to inspect/edit files, run code, create media/GIFs, research, control panels, or delegate; answer general questions directly without repeating prior greetings. Batch read-only calls together: ` +
+      `<tool name="TOOL">arg</tool> for list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift|py|js"), render_media (format="gif|png|svg" width="320" height="240" frames="20" fps="12" title="n"; body=Canvas 2D JS using ctx,w,h,frame,totalFrames,t or SVG), search_library, lookup_db, web_search, remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body), open_panel (side="left|right" tab="files|body|research|media|history" action="open|close"), ask_subagent (model="feq|active").`
     );
   }
 

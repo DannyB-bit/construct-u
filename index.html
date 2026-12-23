@@ -29,6 +29,7 @@
           <button class="tab-btn active" data-left-tab="files" role="tab" aria-selected="true">Files</button>
           <button class="tab-btn" data-left-tab="body" role="tab" aria-selected="false">Body<span class="body-tab-badge hidden" id="body-tab-badge">0</span></button>
           <button class="tab-btn" data-left-tab="research" role="tab" aria-selected="false">Web</button>
+          <button class="tab-btn" data-left-tab="media" role="tab" aria-selected="false">Media</button>
           <button class="tab-btn" data-left-tab="history" role="tab" aria-selected="false">History</button>
         </div>
         <button class="icon-btn" id="close-left-btn" title="Collapse left panel" aria-label="Collapse left panel">
@@ -144,6 +145,19 @@
           <pre class="research-digest-body" id="research-digest-body"></pre>
         </div>
         <div class="research-results" id="research-results"></div>
+      </div>
+
+      <div class="panel-body" id="left-tab-media" role="tabpanel">
+        <div class="or-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Media &amp; 27L Vision Studio</span>
+            <span class="or-muted small" id="media-count-badge">0 items</span>
+          </div>
+          <div class="or-muted small">AI-generated animated GIFs, PNGs, SVGs &amp; 27L Vision images appear here automatically.</div>
+        </div>
+        <div class="media-gallery" id="media-gallery">
+          <div class="or-muted small" style="padding:12px 4px;">No media yet. Ask the AI to create a GIF, chart, or graphic — or attach an image for 27L Vision!</div>
+        </div>
       </div>
 
       <div class="panel-body" id="left-tab-history" role="tabpanel">
@@ -893,16 +907,17 @@
   <script src="frontend-ui.js?v=7"></script>
   <script src="model-hub.js?v=10"></script>
   <script src="image-store.js?v=1"></script>
+  <script src="media-studio.js?v=1"></script>
   <script src="trinity-memory.js?v=1"></script>
   <script src="immune-system.js?v=2"></script>
-  <script src="body-organs.js?v=13"></script>
+  <script src="body-organs.js?v=14"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=22"></script>
+  <script src="chat-module.js?v=23"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=34"></script>
+  <script src="app.js?v=35"></script>
 </body>
 
 </html>
