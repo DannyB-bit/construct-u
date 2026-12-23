@@ -218,6 +218,6 @@ python mcp_bridge.py --self-test
 
 ## License & Intellectual Property
 
-Copyright (c) 2026 **TheAiCollective.art** (*Autonomous Recycled Tech*). All rights reserved.
+Copyright (c) 2026 **TheAiCollective.art** (*Autonomous Recycled Tech*).
 
-Construct U — including its source code, architecture, UI/UX, brand assets, crests, scripts, and documentation — is proprietary intellectual property of **TheAiCollective.art**. See **[LICENSE](LICENSE)** for full terms. Optional external components such as **FEQ (Framework Engine Quantized)** and **Qwen4-35B-A3B** remain governed by their respective open-source licenses (Apache-2.0).
+Construct U — including its source code, architecture, UI/UX, brand assets, crests, scripts, and documentation — is the original intellectual property of **TheAiCollective.art**, released open-source under the **Apache License 2.0** (free to use, modify, redistribute, and build upon, personally or commercially, with attribution to **TheAiCollective.art**). See **[LICENSE](LICENSE)** and **[NOTICE](NOTICE)** for full terms. Optional external components such as **FEQ (Framework Engine Quantized)** and **Qwen4-35B-A3B** remain governed by their respective open-source licenses (Apache-2.0).
