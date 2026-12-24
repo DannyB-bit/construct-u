@@ -959,8 +959,9 @@
     function startVoiceInput() {
       const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
       if (!SR) {
+        if (global.ConstructUToast) global.ConstructUToast('Voice input requires Chrome, Edge, or Safari', 'warn');
         const b = createMessageRow('assistant');
-        b.textContent = 'Live Talk speech recognition is not supported in this browser (try Chrome or Edge).';
+        b.textContent = 'Live Talk speech recognition is not supported in this browser (try Chrome, Edge, or Safari).';
         return;
       }
       if (state.isListening) {
@@ -1877,6 +1878,7 @@
         }
         resetChatCanvas();
         renderHistoryPanel();
+        if (global.ConstructUToast) global.ConstructUToast('Started new chat', 'info');
       });
 
       const clearChatBtn = getEl('clear-chat-btn');
@@ -1886,6 +1888,7 @@
           if (state.activeChatId && global.ConstructUChatMemory) global.ConstructUChatMemory.deleteChat(state.activeChatId);
           resetChatCanvas();
           renderHistoryPanel();
+          if (global.ConstructUToast) global.ConstructUToast('Chat cleared', 'info');
         });
       }
 
@@ -1949,6 +1952,7 @@
         state.webOnSend = !state.webOnSend;
         dom.webToggle.classList.toggle('active', state.webOnSend);
         dom.webToggle.setAttribute('aria-pressed', String(state.webOnSend));
+        if (global.ConstructUToast) global.ConstructUToast(`Live Web Research ${state.webOnSend ? 'ON' : 'OFF'}`, state.webOnSend ? 'ok' : 'info');
         if (state.webOnSend && global.innerWidth > 640) { setPanelOpen('left', true); switchLeftTab('research'); }
       });
       dom.researchForm.addEventListener('submit', (e) => {
@@ -1960,6 +1964,7 @@
         state.ttsEnabled = !state.ttsEnabled;
         dom.ttsToggle.classList.toggle('active', state.ttsEnabled);
         dom.ttsToggle.setAttribute('aria-pressed', String(state.ttsEnabled));
+        if (global.ConstructUToast) global.ConstructUToast(`Voice Read-Aloud ${state.ttsEnabled ? 'ON' : 'OFF'}`, state.ttsEnabled ? 'ok' : 'info');
         if (!state.ttsEnabled) global.speechSynthesis?.cancel();
       });
       dom.micBtn.addEventListener('click', startVoiceInput);

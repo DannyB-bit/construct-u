@@ -401,8 +401,29 @@
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   }
 
+  let toastTimer = null;
+  function showToast(message, kind) {
+    let el = document.getElementById('cu-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'cu-toast';
+      el.className = 'cu-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = String(message || '');
+    el.className = `cu-toast show ${kind || 'info'}`;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.classList.remove('show'); }, 2400);
+  }
+  window.ConstructUToast = showToast;
+
+  let renderMediaPanelRef = null;
+
   function setTheme(theme) {
     const valid = ['white', 'grey', 'dark', 'color'].includes(theme) ? theme : 'grey';
+    const changed = state.theme !== valid;
     state.theme = valid;
     document.documentElement.setAttribute('data-theme', valid);
     localStorage.setItem(STORAGE.theme, valid);
@@ -417,6 +438,7 @@
       metaTheme.setAttribute('content', colors[valid] || '#121212');
     }
     if (GPU_BG) GPU_BG.setActive(valid === 'dark');
+    if (changed && dom.chatInput) showToast(`Theme: ${valid.charAt(0).toUpperCase() + valid.slice(1)}`, 'info');
   }
 
   function setPanelOpen(side, open) {
@@ -424,7 +446,18 @@
     const resizer = side === 'left' ? dom.resizerLeft : dom.resizerRight;
     panel.classList.toggle('open', open);
     resizer.classList.toggle('active', open);
-    if (side === 'right') dom.codeToggle.classList.toggle('active', open);
+    if (side === 'left' && dom.toggleLeft) {
+      dom.toggleLeft.classList.toggle('active', open);
+      dom.toggleLeft.setAttribute('aria-pressed', String(open));
+    }
+    if (side === 'right') {
+      dom.codeToggle.classList.toggle('active', open);
+      dom.codeToggle.setAttribute('aria-pressed', String(open));
+      if (dom.toggleRight) {
+        dom.toggleRight.classList.toggle('active', open);
+        dom.toggleRight.setAttribute('aria-pressed', String(open));
+      }
+    }
   }
 
   function togglePanel(side) {
@@ -438,12 +471,17 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
-    $('left-tab-files').classList.toggle('active', tabName === 'files');
+    const filesTab = $('left-tab-files');
+    if (filesTab) filesTab.classList.toggle('active', tabName === 'files');
     const bodyTab = $('left-tab-body');
     if (bodyTab) bodyTab.classList.toggle('active', tabName === 'body');
-    $('left-tab-research').classList.toggle('active', tabName === 'research');
+    const resTab = $('left-tab-research');
+    if (resTab) resTab.classList.toggle('active', tabName === 'research');
+    const mediaTab = $('left-tab-media');
+    if (mediaTab) mediaTab.classList.toggle('active', tabName === 'media');
     const histTab = $('left-tab-history');
     if (histTab) histTab.classList.toggle('active', tabName === 'history');
+    if (tabName === 'media' && typeof renderMediaPanelRef === 'function') renderMediaPanelRef();
     if (tabName === 'history' && typeof renderHistoryPanel === 'function') renderHistoryPanel();
     if (tabName === 'body' && typeof renderBodyPanel === 'function') renderBodyPanel();
   }
@@ -2491,6 +2529,7 @@
         gal.appendChild(card);
       });
     }
+    renderMediaPanelRef = renderMediaPanel;
     if (window.ConstructUMediaStudio) {
       window.ConstructUMediaStudio.onChange(() => renderMediaPanel());
       renderMediaPanel();
@@ -2520,10 +2559,20 @@
       };
       localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       if (window.ConstructUModelHub) {
-        window.ConstructUModelHub.updatePill();
-        window.ConstructUModelHub.renderFeqBar?.();
+        if (typeof window.ConstructUModelHub.select === 'function') {
+          window.ConstructUModelHub.select({
+            provider: state.settings.provider,
+            endpoint: state.settings.endpoint,
+            model: state.settings.model,
+            apiKey: state.settings.apiKey,
+          });
+        } else {
+          window.ConstructUModelHub.updatePill({ flash: true });
+          window.ConstructUModelHub.renderFeqBar?.();
+        }
       }
       dom.settingsModal.classList.add('hidden');
+      showToast(`Saved · Active model: ${state.settings.model}`, 'ok');
     });
 
     document.addEventListener('keydown', (e) => {

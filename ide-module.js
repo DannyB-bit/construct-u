@@ -936,8 +936,13 @@
       dom.ideCopy.addEventListener('click', () => {
         navigator.clipboard?.writeText(dom.ideEditor.value).catch(() => {});
         dom.ideStatus.textContent = 'Copied';
+        if (global.ConstructUToast) global.ConstructUToast('Copied code to clipboard', 'ok');
       });
-      dom.ideDownload.addEventListener('click', saveActiveFile);
+      dom.ideDownload.addEventListener('click', () => {
+        saveActiveFile();
+        const active = getActiveIdeFile();
+        if (active && global.ConstructUToast) global.ConstructUToast(`Saved ${active.name}`, 'ok');
+      });
       dom.ideDelete.addEventListener('click', () => closeIdeTab(state.activeIdeId));
     }
 

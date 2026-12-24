@@ -23,7 +23,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=57" />
+  <link rel="stylesheet" href="styles.css?v=58" />
 </head>
 
 <body>
@@ -73,7 +73,7 @@
             <span class="or-accent-cyan" id="body-ai-name">Living Body</span>
             <button type="button" class="pill-btn small primary" id="body-awaken-btn">Awaken</button>
           </div>
-          <div class="or-muted small" id="body-status-line">Construct U is the body; FEQ v3.0 is the light.</div>
+          <div class="or-muted small" id="body-status-line">Construct U is the body; FEQ v4.6 is the light.</div>
           <div class="body-organs-grid" id="body-organs-grid"></div>
         </div>
 
@@ -279,7 +279,7 @@
         </div>
         <div class="model-popover hidden" id="model-popover" role="dialog" aria-label="Model Picker and Auto-Connector">
         </div>
-        <div class="feq-bar hidden" id="feq-bar" role="region" aria-label="FEQ v3.0 Engine Controls"></div>
+        <div class="feq-bar hidden" id="feq-bar" role="region" aria-label="FEQ v4.6 Engine Controls"></div>
         <form class="composer-box" id="composer-form">
           <textarea id="chat-input" rows="1" placeholder="Message Construct U" autocomplete="off"></textarea>
           <div class="composer-actions">
@@ -940,20 +940,20 @@
   <script src="ecosystem-blueprints.js?v=4"></script>
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
-  <script src="model-hub.js?v=12"></script>
+  <script src="model-hub.js?v=13"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
   <script src="media-studio.js?v=6"></script>
   <script src="trinity-memory.js?v=1"></script>
   <script src="immune-system.js?v=2"></script>
-  <script src="body-organs.js?v=19"></script>
+  <script src="body-organs.js?v=20"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=33"></script>
+  <script src="chat-module.js?v=34"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=38"></script>
+  <script src="app.js?v=39"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });

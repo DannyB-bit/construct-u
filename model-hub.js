@@ -25,6 +25,8 @@
   let scanning = false;
   let feqStatus = null;
   let embeddedStatus = null;
+  let userPinnedModel = false;
+  let lastPillModel = '';
   let telemetryTimer = null;
   let cachedLastStats = loadCachedStats();
   const listeners = new Set();
@@ -180,8 +182,12 @@
           if (data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode) && cur.feqMode !== data.mode) {
             patch.feqMode = data.mode;
           }
-          if (data.active_model && /:8080\b/.test(cur.endpoint || '') && cur.model !== data.active_model) {
-            patch.model = data.active_model;
+          if (data.active_model && /:8080\b/.test(cur.endpoint || '')) {
+            if (cur.model === data.active_model) {
+              userPinnedModel = false;
+            } else if (!userPinnedModel) {
+              patch.model = data.active_model;
+            }
           }
           if (Object.keys(patch).length) hostApi.applySettings(patch);
         }
@@ -259,7 +265,14 @@
         extra.push(...await probePreset({ id: 'custom-active', name: 'Active API', provider: 'openai', modelsUrl: mUrl, chatUrl: cur.endpoint, needsKey: true }, cur.apiKey));
       }
     }
-    discovered = [...results.flat(), ...extra];
+    const rawFound = [...results.flat(), ...extra];
+    const seenKeys = new Set();
+    discovered = rawFound.filter((d) => {
+      const k = `${d.provider}|${d.endpoint}|${d.model}`;
+      if (seenKeys.has(k)) return false;
+      seenKeys.add(k);
+      return true;
+    });
     scanning = false;
     await fetchFeqStatus();
     return getSummary();
@@ -277,28 +290,62 @@
     };
   }
 
+  function notifyToast(msg, kind) {
+    if (global.ConstructUToast && typeof global.ConstructUToast === 'function') {
+      global.ConstructUToast(msg, kind);
+    }
+  }
+
+  function syncSettingsModalInputs(next) {
+    const modal = document.getElementById('settings-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    const pSel = document.getElementById('provider-select');
+    const epIn = document.getElementById('endpoint-input');
+    const mIn = document.getElementById('model-input');
+    if (pSel && next.provider) pSel.value = next.provider;
+    if (epIn && next.endpoint !== undefined) epIn.value = next.endpoint;
+    if (mIn && next.model) mIn.value = next.model;
+  }
+
   function selectModel(entry) {
     if (!hostApi) return;
-    hostApi.applySettings({
-      provider: entry.provider || 'openai',
-      endpoint: entry.endpoint || '',
-      model: entry.model || '',
+    const targetModel = String(entry.model || '').trim();
+    const targetEndpoint = entry.endpoint !== undefined ? entry.endpoint : '';
+    const targetProvider = entry.provider || 'openai';
+    const nextPatch = {
+      provider: targetProvider,
+      endpoint: targetEndpoint,
+      model: targetModel,
       apiKey: entry.apiKey !== undefined ? entry.apiKey : (hostApi.getSettings().apiKey || ''),
-    });
-    updatePill();
+    };
+    userPinnedModel = true;
+    hostApi.applySettings(nextPatch);
+    syncSettingsModalInputs(nextPatch);
+    updatePill({ flash: true });
     renderFeqBar();
     if (isFeqActive()) {
-      const targetModel = String(entry.model || '');
-      if (isEmbeddedRuntime() && /^(qwen4-35b-a3b|muse-glimmer-1\.5-30b)$/i.test(targetModel)) {
+      const isLocalFeqPair = /^(qwen4-35b-a3b|muse-glimmer-1\.5-30b)$/i.test(targetModel);
+      if (isEmbeddedRuntime() && isLocalFeqPair) {
         const es = embeddedStatus || {};
         const installed = Array.isArray(es.installed_models) && es.installed_models.includes(targetModel);
         if (installed && es.active_model !== targetModel && es.loading_model !== targetModel) {
+          userPinnedModel = false;
+          notifyToast(`Loading ${targetModel}…`, 'info');
           loadNativeModel(targetModel, 'nvq2f68');
         } else if (!installed && !es.ok) {
+          notifyToast(`Selected ${targetModel} — tap Download & Start`, 'info');
           openFeqSetupSheet();
+        } else {
+          notifyToast(`Switched to ${targetModel}`, 'ok');
         }
+      } else if (feqStatus && feqStatus.ok && feqStatus.active_model && feqStatus.active_model !== targetModel && isLocalFeqPair) {
+        notifyToast(`Selected ${targetModel} · click Models in the FEQ bar to load it on :8080`, 'warn');
+      } else {
+        notifyToast(`Switched to ${targetModel}`, 'ok');
       }
       fetchFeqStatus();
+    } else {
+      notifyToast(`Switched to ${targetModel || targetProvider}`, 'ok');
     }
     emit();
   }
@@ -802,13 +849,38 @@
     if (setupBtn) setupBtn.addEventListener('click', () => triggerDefaultFeqSetup(setupBtn));
   }
 
-  function updatePill() {
+  function updatePill(opts) {
     if (!pickerBtn || !hostApi) return;
     const s = hostApi.getSettings();
+    const curModel = String(s.model || 'Pick Model');
     const isLive = discovered.some((d) => d.model === s.model && d.provider === s.provider);
-    const shortName = String(s.model || 'Pick Model').split('/').pop().slice(0, 22);
-    pickerBtn.innerHTML = `<span class="mp-dot ${isLive ? 'on' : ''}"></span><span class="mp-name">${esc(shortName)}</span><span class="mp-caret">▾</span>`;
-    pickerBtn.title = `Active: ${s.provider} · ${s.model} (Click to switch or auto-connect)`;
+    const loadingThis = !!(embeddedStatus && embeddedStatus.loading_model && embeddedStatus.loading_model === s.model);
+    const feqMismatch = !!(isFeqActive() && feqStatus && feqStatus.ok && feqStatus.active_model && feqStatus.active_model !== s.model);
+    const shortName = curModel.split('/').pop().slice(0, 24);
+    let dotCls = '';
+    let statusHint = `Active: ${s.provider} · ${curModel}`;
+    if (loadingThis) {
+      dotCls = 'loading';
+      statusHint = `Loading ${curModel} into native C11 engine…`;
+    } else if (feqMismatch) {
+      dotCls = 'warn';
+      statusHint = `Selected ${curModel} (:8080 is currently serving ${feqStatus.active_model} — click to switch or download)`;
+    } else if (isLive || (isFeqActive() && feqStatus && feqStatus.ok && (!feqStatus.active_model || feqStatus.active_model === s.model))) {
+      dotCls = 'on';
+      statusHint = `Live: ${s.provider} · ${curModel} (Click to switch)`;
+    }
+    pickerBtn.innerHTML = `<span class="mp-dot ${dotCls}"></span><span class="mp-name">${esc(shortName)}</span><span class="mp-caret">▾</span>`;
+    pickerBtn.title = statusHint;
+    const chatInput = document.getElementById('chat-input');
+    if (chatInput) {
+      chatInput.placeholder = `Message Construct U · ${shortName}`;
+    }
+    if ((opts && opts.flash) || (lastPillModel && lastPillModel !== curModel)) {
+      pickerBtn.classList.remove('mp-switched');
+      void pickerBtn.offsetWidth;
+      pickerBtn.classList.add('mp-switched');
+    }
+    lastPillModel = curModel;
   }
 
   function renderPopover() {
@@ -825,8 +897,11 @@
         <button type="button" class="mp-icon-btn" id="mp-refresh-btn" title="Auto-scan local & connected APIs">${scanning ? '…' : '↻'}</button>
       </div>
       <div class="mp-body">
+        <div class="mp-sec">Local FEQ v4.6 Models (1-Click)</div>
+        <button type="button" class="mp-item ${s.model === 'qwen4-35b-a3b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="qwen4-35b-a3b"><span class="mp-dot ${feqStatus && feqStatus.ok && (!feqStatus.active_model || feqStatus.active_model === 'qwen4-35b-a3b') ? 'on' : ''}"></span><span class="mp-item-main"><strong>qwen4-35b-a3b</strong><small>FEQ v4.6 · 35B MoE + 27L Vision (Default)</small></span></button>
+        <button type="button" class="mp-item ${s.model === 'muse-glimmer-1.5-30b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="muse-glimmer-1.5-30b"><span class="mp-dot ${feqStatus && feqStatus.ok && feqStatus.active_model === 'muse-glimmer-1.5-30b' ? 'on' : (embeddedStatus && embeddedStatus.loading_model === 'muse-glimmer-1.5-30b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>muse-glimmer-1.5-30b</strong><small>FEQ v4.6 · Meta 30B Dense (NVQ2F-68)</small></span></button>
         ${liveMatches.length ? `<div class="mp-sec">Auto-Detected (${liveMatches.length})</div>
-          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning FEQ v3.0, Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
+          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning FEQ v4.6, Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
         ${plugMatches.length ? `<div class="mp-sec">Saved Model Plugins</div>
           ${plugMatches.map((p) => `<div class="mp-plug-row"><button type="button" class="mp-item ${s.model === p.model ? 'active' : ''}" data-plug="${esc(p.id)}"><span class="mp-dot custom"></span><span class="mp-item-main"><strong>${esc(p.name)}</strong><small>${esc(p.provider)} · ${esc(p.model)}</small></span></button><button type="button" class="mp-del" data-del-plug="${esc(p.id)}" title="Remove">×</button></div>`).join('')}` : ''}
         <div class="mp-sec">Auto-Connect Providers</div>
@@ -871,6 +946,11 @@
       }
     });
     popover.querySelector('#mp-refresh-btn').addEventListener('click', () => discoverAll().then(renderPopover));
+    popover.querySelectorAll('[data-feq-quick]').forEach((b) => b.addEventListener('click', () => {
+      const mid = b.dataset.feqQuick;
+      selectModel({ provider: 'openai', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', model: mid, apiKey: '' });
+      closePopover();
+    }));
     popover.querySelectorAll('[data-live]').forEach((b) => b.addEventListener('click', () => {
       const m = discovered.find((x) => x.id === b.dataset.live);
       if (m) { selectModel(m); closePopover(); }
@@ -921,11 +1001,11 @@
           return;
         }
         if (found.length) discovered = [...discovered.filter((d) => !d.id.startsWith(`${selPreset.id}:`)), ...found];
-        const chosenModel = (found.some((f) => f.model === model) || !found.length) ? model : found[0].model;
+        const chosenModel = model || (found[0] && found[0].model) || selPreset.defaultModel;
         selectModel({ provider: selPreset.provider, endpoint: selPreset.chatUrl, model: chosenModel, apiKey: key });
         stEl.className = 'mp-note';
-        stEl.textContent = found.length ? `✓ Connected (${found.length} models)!` : '✓ Saved & active!';
-        setTimeout(() => { closePopover(); }, 650);
+        stEl.textContent = found.length ? `✓ Switched to ${chosenModel}!` : `✓ Saved ${chosenModel}!`;
+        setTimeout(() => { closePopover(); }, 500);
       });
     }
     const cf = popover.querySelector('#mp-custom-form');
@@ -997,7 +1077,7 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.28.3',
+    VERSION: '1.28.4',
     PRESETS,
     bindHost,
     openPopover,
