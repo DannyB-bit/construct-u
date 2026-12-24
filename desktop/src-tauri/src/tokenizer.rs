@@ -474,6 +474,7 @@ pub struct MuseStreamFilter {
     buf: String,
     in_think: bool,
     seen_channel: bool,
+    trim_leading_ws: bool,
 }
 
 impl MuseStreamFilter {
@@ -495,6 +496,7 @@ impl MuseStreamFilter {
             buf: String::new(),
             in_think: false,
             seen_channel: false,
+            trim_leading_ws: true,
         }
     }
 
@@ -508,6 +510,17 @@ impl MuseStreamFilter {
     fn drain(&mut self, flush_all: bool) -> String {
         let mut out = String::new();
         while !self.buf.is_empty() {
+            if self.trim_leading_ws {
+                let trimmed = self.buf.trim_start_matches([' ', '\t', '\r', '\n']);
+                let drop_n = self.buf.len() - trimmed.len();
+                if drop_n > 0 {
+                    self.buf.drain(..drop_n);
+                    if self.buf.is_empty() {
+                        break;
+                    }
+                }
+            }
+
             // 1. Check exact match at start of buffer (longest first).
             let mut matched: Option<&'static str> = None;
             for &tok in Self::TOKENS {
@@ -518,6 +531,7 @@ impl MuseStreamFilter {
             }
             if let Some(tok) = matched {
                 self.buf.drain(..tok.len());
+                self.trim_leading_ws = true;
                 if tok.contains("to=self") {
                     self.seen_channel = true;
                     if !self.in_think {
@@ -534,13 +548,6 @@ impl MuseStreamFilter {
                     if self.in_think {
                         out.push_str("</think>\n");
                         self.in_think = false;
-                    }
-                }
-                // Strip leading whitespace immediately after channel markers
-                if tok.contains("to=user") || tok == "<|eom|>" || tok == "<|start|>assistant" {
-                    let trim_n = self.buf.len() - self.buf.trim_start_matches([' ', '\r', '\n']).len();
-                    if trim_n > 0 && flush_all {
-                        self.buf.drain(..trim_n);
                     }
                 }
                 continue;
@@ -570,6 +577,7 @@ impl MuseStreamFilter {
                     if idx > 0 {
                         out.push_str(&self.buf[..idx]);
                         self.buf.drain(..idx);
+                        self.trim_leading_ws = false;
                         continue;
                     }
                     break;
@@ -599,6 +607,7 @@ impl MuseStreamFilter {
             }
             out.push_str(&self.buf[..emit_len]);
             self.buf.drain(..emit_len);
+            self.trim_leading_ws = false;
         }
         if flush_all && self.in_think {
             out.push_str("</think>");
