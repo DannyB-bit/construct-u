@@ -366,7 +366,9 @@
         let delta = (1 / (RRF_K + idx + 1)) * weight;
         const hay = `${item.title} ${item.url}`.toLowerCase();
         if (entities.some((e) => hay.includes(e))) delta *= 1.2;
-        if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.08 * weight;
+        if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.015 * weight;
+        if (item.source === 'ESPN Live' || item.source === 'Live Weather' || item.source === 'Live Markets') delta += 0.18;
+        else if (item.source === 'Live News') delta += 0.09;
         entry.rrf += delta;
         if (!entry.sources.includes(item.source)) entry.sources.push(item.source);
       });

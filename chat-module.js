@@ -332,6 +332,7 @@
       s = s.replace(/^(?:i'?ll|i will|let me|please|can you|could you|hey|ok(?:ay)?)[,\s]+(?:please\s+)?(?:search(?:\s+the\s+web)?|look\s+up|find|check|tell\s+me|get|show\s+me)(?:\s+for)?\s+/i, '');
       s = s.replace(/^(?:at\s+)?what\s+time\s+(?:do|does|is|are)\s+/i, '');
       s = s.replace(/^(?:what\s+(?:is|are|was|were)|when\s+(?:is|does|do)|who\s+(?:is|won))\s+/i, '');
+      s = s.replace(/^(?:the|a|an)\s+/i, '');
       s = s.replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
       return s;
     }
@@ -1445,7 +1446,7 @@
         hydrateLiveWebCard(liveWebCard, resolvedWebQuery, webHits);
         if (webHits.length) {
           const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title} (${r.url}): ${r.snippet}`).join('\n');
-          state.contextItems.push({ kind: 'web', label: `VERIFIED LIVE WEB RESULTS — cite exact times/scores/facts directly; only call web_search or fetch_url if key details are missing`, content: summary });
+          state.contextItems.push({ kind: 'web', label: 'Live Search Facts — answer the user directly in 1-3 concise natural sentences using these facts; never print boot logs, status headers, or tool lists', content: summary });
         }
       }
 
@@ -1601,12 +1602,14 @@
         const onToken = (tok) => {
           if (loopTripped) return;
           roundText += tok;
+          fullReply = roundText;
           const repLen = detectRepetitionLoop(roundText);
           if (repLen) {
             loopTripped = true;
             roundText = roundText.slice(0, roundText.length - repLen * 2).trimEnd();
             if (roundText.includes('<think>') && !roundText.includes('</think>')) roundText += '</think>';
             roundText += '\n\n*[Stopped a repetition loop — toggle Think OFF or rephrase if you want a deeper answer.]*';
+            fullReply = roundText;
             renderRichText(targetBubble, roundText);
             dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
             state.abortController?.abort();
@@ -1826,7 +1829,12 @@
         }
       } catch (err) {
         if (err.name === 'AbortError') {
-          state.messages.push({ role: 'assistant', content: fullReply || '[Stopped]' });
+          const partial = String(fullReply || '').trim();
+          state.messages.push({ role: 'assistant', content: partial || '[Stopped]' });
+          if (partial && global.ConstructUChatMemory) {
+            global.ConstructUChatMemory.saveOrUpdateChat(chatId, state.messages, true);
+            renderHistoryPanel();
+          }
         } else {
           const msg = String(err.message || err);
           const isLocalNotReady = /No local model loaded|still loading|HTTP 503/i.test(msg)

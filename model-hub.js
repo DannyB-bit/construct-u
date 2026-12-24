@@ -1134,7 +1134,7 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.28.7',
+    VERSION: '1.28.8',
     PRESETS,
     bindHost,
     openPopover,

@@ -34,7 +34,8 @@
       <div class="panel-header">
         <div class="panel-tabs" role="tablist">
           <button class="tab-btn active" data-left-tab="files" role="tab" aria-selected="true">Files</button>
-          <button class="tab-btn" data-left-tab="body" role="tab" aria-selected="false">Body<span class="body-tab-badge hidden" id="body-tab-badge">0</span></button>
+          <button class="tab-btn" data-left-tab="body" role="tab" aria-selected="false">Body<span
+              class="body-tab-badge hidden" id="body-tab-badge">0</span></button>
           <button class="tab-btn" data-left-tab="research" role="tab" aria-selected="false">Web</button>
           <button class="tab-btn" data-left-tab="media" role="tab" aria-selected="false">Media</button>
           <button class="tab-btn" data-left-tab="history" role="tab" aria-selected="false">History</button>
@@ -82,12 +83,17 @@
             <span class="or-accent-cyan">FEQ v4.6 · Speed &amp; Routing</span>
             <span class="or-pill" id="body-feq-mode-pill">Turbo</span>
           </div>
-          <div class="or-muted small" id="body-feq-mode-desc">Turbo (Eq. 4 K=6) · Fastest daily driver, 8/8 accuracy.</div>
+          <div class="or-muted small" id="body-feq-mode-desc">Turbo (Eq. 4 K=6) · Fastest daily driver, 8/8 accuracy.
+          </div>
           <div class="theme-switcher feq-mode-switcher" role="group" aria-label="FEQ Engine Mode">
-            <button type="button" class="theme-btn active" data-feq-mode="turbo" aria-pressed="true" title="Turbo (Eq. 4 K=6) — fastest daily driver">Turbo</button>
-            <button type="button" class="theme-btn" data-feq-mode="auto" aria-pressed="false" title="Auto — hardware-adaptive routing">Auto</button>
-            <button type="button" class="theme-btn" data-feq-mode="canp" aria-pressed="false" title="CANP — cache-aware tail routing">CANP</button>
-            <button type="button" class="theme-btn" data-feq-mode="exact" aria-pressed="false" title="Exact — full top-8 experts per token">Exact</button>
+            <button type="button" class="theme-btn active" data-feq-mode="turbo" aria-pressed="true"
+              title="Turbo (Eq. 4 K=6) — fastest daily driver">Turbo</button>
+            <button type="button" class="theme-btn" data-feq-mode="auto" aria-pressed="false"
+              title="Auto — hardware-adaptive routing">Auto</button>
+            <button type="button" class="theme-btn" data-feq-mode="canp" aria-pressed="false"
+              title="CANP — cache-aware tail routing">CANP</button>
+            <button type="button" class="theme-btn" data-feq-mode="exact" aria-pressed="false"
+              title="Exact — full top-8 experts per token">Exact</button>
           </div>
         </div>
 
@@ -174,10 +180,12 @@
             <span class="or-accent-cyan">Media &amp; 27L Vision Studio</span>
             <span class="or-muted small" id="media-count-badge">0 items</span>
           </div>
-          <div class="or-muted small">AI-generated animated GIFs, PNGs, SVGs &amp; 27L Vision images appear here automatically.</div>
+          <div class="or-muted small">AI-generated animated GIFs, PNGs, SVGs &amp; 27L Vision images appear here
+            automatically.</div>
         </div>
         <div class="media-gallery" id="media-gallery">
-          <div class="or-muted small" style="padding:12px 4px;">No media yet. Ask the AI to create a GIF, chart, or graphic — or attach an image for 27L Vision!</div>
+          <div class="or-muted small" style="padding:12px 4px;">No media yet. Ask the AI to create a GIF, chart, or
+            graphic — or attach an image for 27L Vision!</div>
         </div>
       </div>
 
@@ -238,17 +246,18 @@
           </button>
         </div>
 
-        <h1 class="brand-title"><img class="brand-crest" src="construct-u-collective-signature-transparent-1024.png?v=1" alt="" aria-hidden="true" /><span>Construct U</span></h1>
+        <h1 class="brand-title"><img class="brand-crest" src="construct-u-collective-signature-transparent-1024.png?v=1"
+            alt="" aria-hidden="true" /><span>Construct U</span></h1>
 
         <div class="bar-group right">
           <div class="theme-switcher" role="group" aria-label="Theme">
             <button class="theme-btn" data-theme-choice="white" title="Pure White theme">White</button>
             <button class="theme-btn active" data-theme-choice="grey" title="Matte Charcoal Grey theme">Grey</button>
             <button class="theme-btn" data-theme-choice="dark" title="Inverted Dark theme">Dark</button>
-            <button class="theme-btn" data-theme-choice="color"
-              title="TheAiCollective.art Color theme">Color</button>
+            <button class="theme-btn" data-theme-choice="color" title="TheAiCollective.art Color theme">Color</button>
           </div>
-          <button type="button" class="mobile-theme-btn" id="mobile-theme-btn" title="Switch Theme (White / Grey / Dark / Color)" aria-label="Switch Theme">
+          <button type="button" class="mobile-theme-btn" id="mobile-theme-btn"
+            title="Switch Theme (White / Grey / Dark / Color)" aria-label="Switch Theme">
             <span class="mobile-theme-swatch" id="mobile-theme-swatch"></span>
             <span id="mobile-theme-label">Grey</span>
           </button>
@@ -805,8 +814,12 @@
           </select>
         </label>
         <label class="field">
-          <span>Image Generator API Key (optional · stays local on your device) <a class="mp-key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Free Gemini Key ↗</a> · <a class="mp-key-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Free HF FLUX Token ↗</a></span>
-          <input type="password" id="image-apikey-input" placeholder="AIza... (Gemini), hf_... (FLUX.1), or sk-... (OpenAI)" autocomplete="off" />
+          <span>Image Generator API Key (optional · stays local on your device) <a class="mp-key-link"
+              href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Free Gemini Key ↗</a> · <a
+              class="mp-key-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Free HF
+              FLUX Token ↗</a></span>
+          <input type="password" id="image-apikey-input"
+            placeholder="AIza... (Gemini), hf_... (FLUX.1), or sk-... (OpenAI)" autocomplete="off" />
         </label>
         <label class="field">
           <span>FEQ Engine Mode (Local Qwen4 Routing)</span>
@@ -952,7 +965,7 @@
   <script src="lang-rag.js?v=1"></script>
   <script src="lang-rsi.js?v=1"></script>
   <script src="surgeon.js?v=1"></script>
-  <script src="knowledge-engine.js?v=4"></script>
+  <script src="knowledge-engine.js?v=5"></script>
   <script src="editor-pro.js?v=1"></script>
   <script src="agent-port.js?v=3"></script>
   <script src="rea-engine.js?v=2"></script>
@@ -963,23 +976,23 @@
   <script src="ecosystem-blueprints.js?v=4"></script>
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
-  <script src="model-hub.js?v=16"></script>
+  <script src="model-hub.js?v=17"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
   <script src="media-studio.js?v=6"></script>
   <script src="trinity-memory.js?v=1"></script>
   <script src="immune-system.js?v=2"></script>
-  <script src="body-organs.js?v=22"></script>
+  <script src="body-organs.js?v=23"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=36"></script>
+  <script src="chat-module.js?v=37"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
   <script src="app.js?v=42"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
-      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+      window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { }); });
     }
   </script>
 </body>
