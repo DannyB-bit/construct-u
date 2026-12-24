@@ -35,7 +35,159 @@
   }
 
   /* 1. LIVE FREE / KEY-LESS SOURCE-OF-TRUTH CHANNELS */
+  const NFL_TEAMS = /\b(nfl|football|super bowl|eagles|texans|chiefs|cowboys|49ers|niners|bills|ravens|lions|packers|bears|steelers|commanders|giants|jets|patriots|dolphins|bengals|browns|broncos|raiders|chargers|seahawks|rams|cardinals|vikings|saints|buccaneers|bucs|falcons|panthers|colts|jaguars|titans)\b/i;
+  const NBA_TEAMS = /\b(nba|basketball|lakers|celtics|warriors|knicks|bulls|heat|sixers|76ers|nuggets|bucks|suns|mavs|mavericks|thunder|cavaliers|cavs|spurs|rockets|clippers|nets|raptors|pacers|magic|hawks|hornets|wizards|pistons|timberwolves|wolves|pelicans|grizzlies|kings|jazz|blazers)\b/i;
+  const MLB_TEAMS = /\b(mlb|baseball|yankees|dodgers|phillies|astros|braves|mets|cubs|red sox|padres|orioles|rangers|guardians|twins|mariners|blue jays|brewers|diamondbacks|cardinals|giants)\b/i;
+  const NHL_TEAMS = /\b(nhl|hockey|flyers|bruins|rangers|penguins|capitals|oilers|panthers|avalanche|lightning|maple leafs|leafs|canucks|stars|hurricanes|devils|islanders|golden knights|kings)\b/i;
+
+  function detectEspnLeagues(q) {
+    const leagues = [];
+    if (NFL_TEAMS.test(q)) leagues.push({ path: 'football/nfl', label: 'NFL' });
+    if (NBA_TEAMS.test(q)) leagues.push({ path: 'basketball/nba', label: 'NBA' });
+    if (MLB_TEAMS.test(q)) leagues.push({ path: 'baseball/mlb', label: 'MLB' });
+    if (NHL_TEAMS.test(q)) leagues.push({ path: 'hockey/nhl', label: 'NHL' });
+    if (/\b(college football|ncaaf|cfb)\b/i.test(q)) leagues.push({ path: 'football/college-football', label: 'NCAAF' });
+    if (/\b(college basketball|ncaab|march madness)\b/i.test(q)) leagues.push({ path: 'basketball/mens-college-basketball', label: 'NCAAB' });
+    if (/\b(mls|inter miami)\b/i.test(q)) leagues.push({ path: 'soccer/usa.1', label: 'MLS' });
+    if (/\b(premier league|epl|arsenal|liverpool|man city|man united|chelsea|tottenham)\b/i.test(q)) leagues.push({ path: 'soccer/eng.1', label: 'EPL' });
+    if (!leagues.length && /\b(score|scores|schedule|kickoff|game time|playing today|playing tonight|who won)\b/i.test(q)) {
+      leagues.push({ path: 'football/nfl', label: 'NFL' }, { path: 'basketball/nba', label: 'NBA' });
+    }
+    return leagues.slice(0, 2);
+  }
+
+  function detectMarketsQuery(q) {
+    return /\b(bitcoin|btc|ethereum|eth|solana|sol|dogecoin|doge|xrp|usd to|eur to|gbp to|exchange rate|currency rate|crypto price)\b/i.test(q);
+  }
+
   const CHANNELS = {
+    espnLive: {
+      name: 'ESPN Live',
+      group: ['web'],
+      weight: 4.0,
+      async run(q) {
+        const leagues = detectEspnLeagues(q);
+        if (!leagues.length) return [];
+        const qWords = String(q || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !/^(the|and|for|what|time|does|start|today|todays|tonight|tomorrow|game|games|play|playing|nfl|nba|mlb|nhl|when|who|won|score|scores|schedule|match|kickoff|with|from)$/.test(w));
+        const allItems = [];
+        await Promise.all(leagues.map(async (lg) => {
+          const d = await fetchJsonWithTimeout(`https://site.api.espn.com/apis/site/v2/sports/${lg.path}/scoreboard`, 4500);
+          const events = d?.events || [];
+          for (const ev of events) {
+            const comp = (ev.competitions && ev.competitions[0]) || {};
+            const teams = (comp.competitors || []).map((c) => {
+              const t = c.team || {};
+              return {
+                hay: `${t.displayName || ''} ${t.shortDisplayName || ''} ${t.name || ''} ${t.location || ''} ${t.abbreviation || ''}`.toLowerCase(),
+                name: t.displayName || t.shortDisplayName || '',
+                score: c.score,
+                homeAway: c.homeAway || '',
+              };
+            });
+            const hay = `${ev.name || ''} ${ev.shortName || ''} ${teams.map((t) => t.hay).join(' ')}`.toLowerCase();
+            let matchScore = 0;
+            for (const w of qWords) {
+              if (hay.includes(w)) matchScore += 10;
+            }
+            if (qWords.length > 0 && matchScore === 0) continue;
+            const detail = ev.status?.type?.shortDetail || ev.status?.type?.detail || ev.date || '';
+            const stateType = ev.status?.type?.state || 'pre';
+            const broadcasts = (comp.broadcasts || []).flatMap((b) => b.names || []).filter(Boolean);
+            const venue = comp.venue?.fullName || '';
+            const scoreStr = (stateType !== 'pre' && teams.length >= 2)
+              ? ` Score: ${teams.map((t) => `${t.name} ${t.score ?? 0}`).join(' — ')}.`
+              : '';
+            const tvStr = broadcasts.length ? ` TV/Stream: ${broadcasts.join(', ')}.` : '';
+            const venueStr = venue ? ` Venue: ${venue}.` : '';
+            const link = (ev.links && ev.links[0] && ev.links[0].href) || `https://www.espn.com/${lg.path.split('/')[0]}/scoreboard`;
+            allItems.push({
+              matchScore,
+              title: `${ev.shortName || ev.name} — ${detail}`,
+              url: link,
+              snippet: `[${lg.label}] ${ev.name || ev.shortName}. Start/Status: ${detail} (UTC: ${ev.date || ''}).${scoreStr}${tvStr}${venueStr}`,
+              source: 'ESPN Live',
+            });
+          }
+        }));
+        allItems.sort((a, b) => b.matchScore - a.matchScore);
+        return allItems.slice(0, 5).map(({ matchScore, ...rest }) => rest);
+      }
+    },
+    liveMarkets: {
+      name: 'Live Markets',
+      group: ['web'],
+      weight: 3.4,
+      async run(q) {
+        if (!detectMarketsQuery(q)) return [];
+        const low = q.toLowerCase();
+        const out = [];
+        const coinMap = [
+          ['bitcoin', /\b(bitcoin|btc)\b/i],
+          ['ethereum', /\b(ethereum|eth)\b/i],
+          ['solana', /\b(solana|sol)\b/i],
+          ['dogecoin', /\b(dogecoin|doge)\b/i],
+          ['ripple', /\b(xrp|ripple)\b/i],
+        ];
+        const ids = coinMap.filter(([, rx]) => rx.test(low)).map(([id]) => id);
+        if (ids.length) {
+          const d = await fetchJsonWithTimeout(`https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(',')}&vs_currencies=usd&include_24hr_change=true`, 4000);
+          for (const id of ids) {
+            const row = d?.[id];
+            if (row && row.usd !== undefined) {
+              const chg = row.usd_24h_change !== undefined ? ` (${row.usd_24h_change >= 0 ? '+' : ''}${Number(row.usd_24h_change).toFixed(2)}% 24h)` : '';
+              out.push({
+                title: `${id.toUpperCase()} Live Price: $${Number(row.usd).toLocaleString('en-US')}${chg}`,
+                url: `https://www.coingecko.com/en/coins/${id}`,
+                snippet: `Real-time CoinGecko USD spot price for ${id}: $${row.usd}${chg}.`,
+                source: 'Live Markets',
+              });
+            }
+          }
+        }
+        const fxM = low.match(/\b(usd|eur|gbp|jpy|cad|aud|chf|mxn)\s+(?:to|in)\s+(usd|eur|gbp|jpy|cad|aud|chf|mxn)\b/i);
+        if (fxM || /\bexchange rate\b/i.test(low)) {
+          const from = (fxM ? fxM[1] : 'usd').toUpperCase();
+          const to = (fxM ? fxM[2] : 'eur').toUpperCase();
+          const d = await fetchJsonWithTimeout(`https://api.frankfurter.app/latest?from=${from}&to=${to}`, 4000);
+          const rate = d?.rates?.[to];
+          if (rate !== undefined) {
+            out.push({
+              title: `${from}/${to} Exchange Rate: ${rate}`,
+              url: `https://www.frankfurter.app/latest?from=${from}&to=${to}`,
+              snippet: `1 ${from} = ${rate} ${to} (date: ${d.date || 'latest'}).`,
+              source: 'Live Markets',
+            });
+          }
+        }
+        return out;
+      }
+    },
+    liveWeb: {
+      name: 'Live News',
+      group: ['web'],
+      weight: 2.8,
+      async run(q) {
+        const enc = encodeURIComponent(q);
+        const urls = [];
+        if (bridgeUrl) urls.push(`${bridgeUrl}/web/live?q=${enc}`);
+        else urls.push(`http://127.0.0.1:8766/web/live?q=${enc}`);
+        urls.push(`http://127.0.0.1:8080/v1/web/search?q=${enc}`);
+        for (const u of urls) {
+          try {
+            const d = await fetchJsonWithTimeout(u, u.includes(':8766') ? 3200 : 4000);
+            if (d && d.ok && Array.isArray(d.results) && d.results.length) {
+              return d.results.slice(0, 6).map((r) => ({
+                title: r.title,
+                url: r.url,
+                snippet: r.snippet || '',
+                source: r.source || 'Live News',
+              }));
+            }
+          } catch (_e) { /* fall through to next proxy */ }
+        }
+        return [];
+      }
+    },
     wikipedia: {
       name: 'Wikipedia',
       group: ['web', 'academic'],
@@ -205,15 +357,16 @@
     for (const run of channelRuns) {
       stats.push({ name: run.name, ok: run.ok, count: run.items.length, ms: run.ms, error: run.error || '' });
       if (!run.ok) continue;
+      const weight = Number(run.weight || 1.0);
       run.items.forEach((item, idx) => {
         const key = normUrl(item.url);
         if (!key) return;
         if (!byUrl.has(key)) byUrl.set(key, { ...item, sources: [], rrf: 0 });
         const entry = byUrl.get(key);
-        let delta = 1 / (RRF_K + idx + 1);
+        let delta = (1 / (RRF_K + idx + 1)) * weight;
         const hay = `${item.title} ${item.url}`.toLowerCase();
         if (entities.some((e) => hay.includes(e))) delta *= 1.2;
-        if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.08;
+        if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.08 * weight;
         entry.rrf += delta;
         if (!entry.sources.includes(item.source)) entry.sources.push(item.source);
       });
@@ -244,9 +397,9 @@
       const t0 = Date.now();
       try {
         const items = await ch.run(q);
-        return { name: ch.name, ok: true, items, ms: Date.now() - t0 };
+        return { name: ch.name, weight: ch.weight || 1.0, ok: true, items, ms: Date.now() - t0 };
       } catch (err) {
-        return { name: ch.name, ok: false, items: [], ms: Date.now() - t0, error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'failed') };
+        return { name: ch.name, weight: ch.weight || 1.0, ok: false, items: [], ms: Date.now() - t0, error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'failed') };
       }
     }));
 
@@ -341,12 +494,34 @@
     return hints[langId] || `Install the ${langId.toUpperCase()} compiler/runtime for your OS.`;
   }
 
+  async function fetchPage(url) {
+    const clean = String(url || '').trim();
+    if (!/^https?:\/\//i.test(clean)) return { ok: false, error: 'Only http:// and https:// URLs are supported.' };
+    const enc = encodeURIComponent(clean);
+    const endpoints = [];
+    if (bridgeUrl) endpoints.push(`${bridgeUrl}/web/fetch?url=${enc}`);
+    else endpoints.push(`http://127.0.0.1:8766/web/fetch?url=${enc}`);
+    endpoints.push(`http://127.0.0.1:8080/v1/web/fetch?url=${enc}`);
+    let lastErr = 'No web fetch proxy reachable.';
+    for (const ep of endpoints) {
+      try {
+        const d = await fetchJsonWithTimeout(ep, 6000);
+        if (d && d.ok) return d;
+        if (d && d.error) lastErr = d.error;
+      } catch (err) {
+        lastErr = err?.message || String(err);
+      }
+    }
+    return { ok: false, error: lastErr };
+  }
+
   const api = {
-    version: '1.4.0',
+    version: '1.5.0',
     RRF_K,
     setBridgeUrl,
     channelNames: () => Object.values(CHANNELS).map((c) => c.name),
     search,
+    fetchPage,
     fuseResults,
     buildGroundedDigest,
     auditManifests,

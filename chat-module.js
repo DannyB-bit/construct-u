@@ -324,30 +324,72 @@
       }
     }
 
+    const TOOL_NAMES_PAT = 'web_search|fetch_url|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening';
+
+    function sanitizeSearchQuery(raw) {
+      let s = String(raw || '').trim();
+      s = s.replace(/^["'`]+|["'`]+$/g, '').trim();
+      s = s.replace(/^(?:i'?ll|i will|let me|please|can you|could you|hey|ok(?:ay)?)[,\s]+(?:please\s+)?(?:search(?:\s+the\s+web)?|look\s+up|find|check|tell\s+me|get|show\s+me)(?:\s+for)?\s+/i, '');
+      s = s.replace(/^(?:at\s+)?what\s+time\s+(?:do|does|is|are)\s+/i, '');
+      s = s.replace(/^(?:what\s+(?:is|are|was|were)|when\s+(?:is|does|do)|who\s+(?:is|won))\s+/i, '');
+      s = s.replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
+      return s;
+    }
+
+    function resolveWebQuery(rawText, priorMessages) {
+      const cleaned = sanitizeSearchQuery(rawText);
+      const words = cleaned.split(/\s+/).filter(Boolean);
+      const isShortFollowUp = words.length <= 3
+        && /^(today'?s?|todays|tonight'?s?|tomorrow'?s?|now|that|it|this|them|those|when|what time|schedule|score|scores|link|source|yes|please)\b/i.test(cleaned);
+      if (isShortFollowUp && Array.isArray(priorMessages) && priorMessages.length) {
+        const lastSub = [...priorMessages].reverse().find((m) => {
+          if (!m || m.role !== 'user') return false;
+          const c = sanitizeSearchQuery(m.content || '');
+          return c.split(/\s+/).length >= 3 && !/^(today'?s?|todays|tonight|tomorrow|hi|hello|hey|ok|yes)\b/i.test(c);
+        });
+        if (lastSub) {
+          const base = sanitizeSearchQuery(lastSub.content || '');
+          const merged = `${base} ${cleaned}`.replace(/\b(todays|today's|today)\b/gi, 'today');
+          const dedup = [];
+          const seen = new Set();
+          for (const w of merged.split(/\s+/)) {
+            const k = w.toLowerCase();
+            if (!seen.has(k)) { seen.add(k); dedup.push(w); }
+          }
+          return dedup.join(' ').trim();
+        }
+      }
+      return cleaned || String(rawText || '').trim();
+    }
+
     function renderToolTags(target, text) {
-      const toolRe = /<tool\s+name="(web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"(?:\s+[^>]*)?(?:\/>|>([\s\S]*?)(?:<\/tool>|$))/gi;
+      const toolRe = new RegExp(`<tool\\s+name=["'](${TOOL_NAMES_PAT})["'](?:\\s+[^>]*)?(?:\\/>|>([\\s\\S]*?)(?:<\\/tool>|$))|<tool_call>([\\s\\S]*?)(?:<\\/tool_call>|$)`, 'gi');
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
         if (m.index > cursor) renderFencedBlocks(target, text.slice(cursor, m.index));
-        const kind = m[1].toLowerCase();
-        const tagHead = m[0].slice(0, m[0].indexOf('>') + 1);
-        const langM = tagHead.match(/\blang="([^"]+)"/i);
-        const skillM = tagHead.match(/\bskill="([^"]+)"/i);
-        const pathM = tagHead.match(/\bpath="([^"]+)"/i);
-        const organM = tagHead.match(/\borgan="([^"]+)"/i);
-        const aiM = tagHead.match(/\bai="([^"]+)"/i);
-        const dbIdM = tagHead.match(/\bid="([^"]+)"/i);
+        let kind = (m[1] || '').toLowerCase();
+        const tagHead = m[0].slice(0, Math.max(0, m[0].indexOf('>') + 1));
+        if (!kind && m[3]) {
+          try { kind = String(JSON.parse(m[3].trim()).name || 'tool').toLowerCase(); } catch (_e) { kind = 'tool'; }
+        }
+        const langM = tagHead.match(/\blang=["']([^"']+)["']/i);
+        const skillM = tagHead.match(/\bskill=["']([^"']+)["']/i);
+        const pathM = tagHead.match(/\bpath=["']([^"']+)["']/i);
+        const organM = tagHead.match(/\borgan=["']([^"']+)["']/i);
+        const aiM = tagHead.match(/\bai=["']([^"']+)["']/i);
+        const dbIdM = tagHead.match(/\bid=["']([^"']+)["']/i);
         const lang = langM ? langM[1] : '';
         const skillName = skillM ? skillM[1] : '';
         const pathName = pathM ? pathM[1] : '';
         const organName = organM ? organM[1] : '';
         const aiName = aiM ? aiM[1] : '';
         const dbId = dbIdM ? dbIdM[1] : '';
-        const closed = m[0].toLowerCase().endsWith('</tool>') || m[0].endsWith('/>');
+        const closed = /<\/tool(?:_call)?>$/i.test(m[0]) || m[0].endsWith('/>');
         const pill = document.createElement('span');
         pill.className = 'cu-tool-pill';
         const label = kind === 'web_search' ? 'Web Search'
+          : kind === 'fetch_url' ? 'Read Webpage'
           : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
             : kind === 'run_code' ? `Run ${lang || 'code'}`
               : kind === 'render_media' ? 'Render Media / GIF'
@@ -402,16 +444,19 @@
 
     function parseToolCalls(text) {
       const calls = [];
-      const re = /<tool\s+name="(web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"([^>]*?)(?:\/>|>([\s\S]*?)<\/tool>)/gi;
+      const src = String(text || '');
+      const re = new RegExp(`<tool\\s+name=["'](${TOOL_NAMES_PAT})["']([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/tool>)`, 'gi');
       const attr = (attrs, key) => {
-        const mm = attrs.match(new RegExp(`\\b${key}="([^"]*)"`, 'i'));
+        const mm = attrs.match(new RegExp(`\\b${key}=["']([^"']*)["']`, 'i'));
         return mm ? mm[1].trim() : '';
       };
       let m;
-      while ((m = re.exec(String(text || ''))) !== null) {
+      while ((m = re.exec(src)) !== null) {
         const name = m[1].toLowerCase();
         const attrs = m[2] || '';
-        const payload = (m[3] || '').trim();
+        const bodyPayload = (m[3] || '').trim();
+        const attrPayload = attr(attrs, 'query') || attr(attrs, 'q') || attr(attrs, 'url') || attr(attrs, 'arg') || attr(attrs, 'code') || attr(attrs, 'prompt') || '';
+        const payload = bodyPayload || attrPayload || (name === 'list_files' ? '.' : '');
         const item = {
           name,
           lang: (attr(attrs, 'lang') || 'rust').toLowerCase(),
@@ -440,17 +485,55 @@
           id: attr(attrs, 'id'),
           fetch: attr(attrs, 'fetch'),
           intent: attr(attrs, 'intent'),
-          payload: payload || (name === 'list_files' ? '.' : ''),
+          url: attr(attrs, 'url'),
+          payload,
         };
         if (payload || name === 'list_files' || name === 'open_panel' || name === 'save_soul' || name === 'complete_awakening' || (name === 'lookup_db' && item.id)) {
           calls.push(item);
         }
       }
+      // Also support native Qwen4 / Hermes JSON <tool_call>{"name":"...","arguments":{...}}</tool_call>
+      const tcRe = /<tool_call>([\s\S]*?)<\/tool_call>/gi;
+      const validNames = new Set(TOOL_NAMES_PAT.split('|'));
+      while ((m = tcRe.exec(src)) !== null) {
+        try {
+          const obj = JSON.parse(m[1].trim());
+          const name = String(obj.name || '').toLowerCase();
+          if (!validNames.has(name)) continue;
+          const a = obj.arguments || obj.args || obj.parameters || {};
+          const payload = String(a.query || a.q || a.url || a.code || a.prompt || a.payload || a.text || a.content || (name === 'list_files' ? '.' : '')).trim();
+          calls.push({
+            name,
+            lang: String(a.lang || 'rust').toLowerCase(),
+            skill: String(a.skill || ''),
+            desc: String(a.desc || ''),
+            path: String(a.path || ''),
+            organ: String(a.organ || ''),
+            side: String(a.side || '').toLowerCase(),
+            tab: String(a.tab || '').toLowerCase(),
+            action: String(a.action || '').toLowerCase(),
+            model: String(a.model || '').toLowerCase(),
+            format: String(a.format || '').toLowerCase(),
+            width: a.width ? String(a.width) : '',
+            height: a.height ? String(a.height) : '',
+            frames: a.frames ? String(a.frames) : '',
+            fps: a.fps ? String(a.fps) : '',
+            title: String(a.title || ''),
+            id: String(a.id || ''),
+            fetch: a.fetch !== undefined ? String(a.fetch) : '',
+            url: String(a.url || ''),
+            payload,
+          });
+        } catch (_e) { /* skip malformed JSON tool_call */ }
+      }
       return calls;
     }
 
     function stripToolTags(text) {
-      return String(text || '').replace(/<tool\s+name="(?:web_search|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening)"[^>]*?(?:\/>|>[\s\S]*?<\/tool>)/gi, '').trim();
+      return String(text || '')
+        .replace(new RegExp(`<tool\\s+name=["'](?:${TOOL_NAMES_PAT})["'][^>]*?(?:\\/>|>[\\s\\S]*?<\\/tool>)`, 'gi'), '')
+        .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '')
+        .trim();
     }
 
     function appendToolCard(parent, title, bodyText, isError, mediaItem, openSettingsAction) {
@@ -525,7 +608,7 @@
           <span class="cu-web-live-title">Searching live web for "${String(query || '').slice(0, 60).replace(/[<>&"]/g, '')}"…</span>
           <span class="cu-web-live-badge">LIVE</span>
         </div>
-        <div class="cu-web-live-sources">Querying Wikipedia · DuckDuckGo · HackerNews · GitHub · StackOverflow · OpenAlex</div>
+        <div class="cu-web-live-sources">Querying ESPN Live · Live News &amp; Weather · Markets · Web · Wikipedia · GitHub</div>
       `;
       return card;
     }
@@ -570,7 +653,7 @@
         agentSlidePanel('left', 'media', true);
       } else if (['update_organ', 'immune_check', 'search_library', 'remember', 'learn_skill'].includes(call.name)) {
         agentSlidePanel('left', 'body', true);
-      } else if (['web_search', 'lookup_db'].includes(call.name)) {
+      } else if (['web_search', 'fetch_url', 'lookup_db'].includes(call.name)) {
         agentSlidePanel('left', 'research', true);
       }
       if (call.name === 'generate_image' || (call.name === 'render_media' && ['photo', 'image', 'realistic', 'jpg', 'jpeg'].includes(call.format))) {
@@ -697,20 +780,41 @@
         return { title: 'RSI engine unavailable', text: 'rsi-engine.js not loaded.', error: true, needsFollowup: false };
       }
       if (call.name === 'web_search') {
+        const cleanQ = resolveWebQuery(call.payload, state.messages) || call.payload;
         try {
           if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
-            const res = await global.ConstructUKnowledge.search(call.payload, 'web');
-            const hits = (res && res.results ? res.results : []).slice(0, 5);
+            const res = await global.ConstructUKnowledge.search(cleanQ, 'web');
+            const hits = (res && res.results ? res.results : []).slice(0, 6);
             if (!hits.length) {
-              return { title: `Web Search: "${call.payload}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
+              return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
             }
-            const formatted = hits.map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.snippet || ''}`).join('\n\n');
-            return { title: `Web Search: "${call.payload}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
+            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Web'}] ${r.title} (${r.url})\n${r.snippet || ''}`).join('\n\n');
+            return { title: `Web Search: "${cleanQ}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
           }
         } catch (err) {
-          return { title: `Web Search failed: "${call.payload}"`, text: String(err.message || err), error: true, needsFollowup: true };
+          return { title: `Web Search failed: "${cleanQ}"`, text: String(err.message || err), error: true, needsFollowup: true };
         }
         return { title: 'Web Search unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'fetch_url') {
+        const targetUrl = String(call.url || call.payload || '').trim();
+        try {
+          if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.fetchPage === 'function') {
+            const d = await global.ConstructUKnowledge.fetchPage(targetUrl);
+            if (!d || !d.ok) {
+              return { title: `Read Webpage failed`, text: (d && d.error) || 'Could not fetch URL.', error: true, needsFollowup: true };
+            }
+            return {
+              title: `Read Webpage: ${String(d.title || targetUrl).slice(0, 56)}`,
+              text: `URL: ${d.url}\nTitle: ${d.title}\n\n${String(d.text || '').slice(0, 3500)}`,
+              error: false,
+              needsFollowup: true,
+            };
+          }
+        } catch (err) {
+          return { title: `Read Webpage failed`, text: String(err.message || err), error: true, needsFollowup: true };
+        }
+        return { title: 'Web fetch unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
       }
       if (call.name === 'lookup_db') {
         const q = String(call.payload || '').trim();
@@ -932,7 +1036,29 @@
             needsFollowup: true
           };
         } catch (err) {
-          return { title: `Run ${call.lang} failed (bridge offline)`, text: `Start server_bridge.py to run code locally (${err.message}).`, error: true, needsFollowup: true };
+          // Native JS sandbox fallback for Android APK / standalone Desktop when Python bridge (:8766) is offline
+          if (normLang === 'js') {
+            try {
+              const logs = [];
+              const safeConsole = {
+                log: (...a) => logs.push(a.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ')),
+                warn: (...a) => logs.push('[warn] ' + a.map(String).join(' ')),
+                error: (...a) => logs.push('[err] ' + a.map(String).join(' ')),
+              };
+              const fn = new Function('console', `"use strict";\n${call.payload}`);
+              const ret = fn(safeConsole);
+              if (ret !== undefined) logs.push(`=> ${typeof ret === 'object' ? JSON.stringify(ret) : String(ret)}`);
+              return {
+                title: `Ran js (local sandbox)`,
+                text: (logs.join('\n') || '(no output)').slice(0, 4000),
+                error: false,
+                needsFollowup: true,
+              };
+            } catch (jsErr) {
+              return { title: `Run js error (local sandbox)`, text: String(jsErr.message || jsErr), error: true, needsFollowup: true };
+            }
+          }
+          return { title: `Run ${call.lang} failed (bridge offline)`, text: `Start server_bridge.py to run ${call.lang} locally (${err.message}).`, error: true, needsFollowup: true };
         }
       }
       return { title: `Unknown tool: ${call.name}`, text: '', error: true, needsFollowup: false };
@@ -1052,7 +1178,7 @@
         const thinkOn = state.settings.feqThink === true;
         body.think = thinkOn;
         body.mode = state.settings.feqMode || 'turbo';
-        body.max_tokens = thinkOn ? 1536 : 512;
+        body.max_tokens = thinkOn ? 1536 : 768;
       }
       const res = await fetch(state.settings.endpoint, {
         method: 'POST',
@@ -1295,10 +1421,12 @@
         }
       }
 
-      const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s|current news|weather|stock price|price of|who won|release notes|2026)\b/i.test(text);
+      const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|current news|breaking news|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026)\b/i.test(text);
+      const needsDateContext = state.webOnSend || autoWebIntent || /\b(today|todays|tonight|tomorrow|now|current|date|day|time|schedule|game|weather|news|score|year)\b/i.test(text);
+      const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages) : '';
       let liveWebCard = null;
       if (state.webOnSend || autoWebIntent) {
-        liveWebCard = createLiveWebCard(text);
+        liveWebCard = createLiveWebCard(resolvedWebQuery);
         const webRow = document.createElement('div');
         webRow.className = 'msg-row assistant cu-web-row';
         webRow.appendChild(liveWebCard);
@@ -1307,24 +1435,24 @@
         let webHits = [];
         try {
           webHits = state.webOnSend
-            ? await runWebResearch(text)
+            ? await runWebResearch(resolvedWebQuery)
             : ((global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function')
-              ? ((await global.ConstructUKnowledge.search(text, 'web')).results || [])
+              ? ((await global.ConstructUKnowledge.search(resolvedWebQuery, 'web')).results || [])
               : []);
         } catch (_e) {
           webHits = [];
         }
-        hydrateLiveWebCard(liveWebCard, text, webHits);
+        hydrateLiveWebCard(liveWebCard, resolvedWebQuery, webHits);
         if (webHits.length) {
-          const summary = webHits.slice(0, 4).map((r) => `- ${r.title} (${r.url}): ${r.snippet}`).join('\n');
-          state.contextItems.push({ kind: 'web', label: `Web: ${text.slice(0, 24)}`, content: summary });
+          const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title} (${r.url}): ${r.snippet}`).join('\n');
+          state.contextItems.push({ kind: 'web', label: `VERIFIED LIVE WEB RESULTS — cite exact times/scores/facts directly; only call web_search or fetch_url if key details are missing`, content: summary });
         }
       }
 
       const imageItems = state.contextItems.filter((c) => c.isImage && c.dataUrl);
       const textItems = state.contextItems.filter((c) => !c.isImage);
       // Keep attached context compact so local FEQ stays fast & strictly inside its 2048-token prefix cache
-      const isLocalFeq = /:8080\b/.test(state.settings.endpoint || '') || /^qwen4-35b-a3b/i.test(state.settings.model || '');
+      const isLocalFeq = /:8080\b/.test(state.settings.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(state.settings.model || '');
       const MAX_CTX_CHARS = isLocalFeq ? 3000 : 12000;
       let rawCtx = textItems.length
         ? '\n\n[Attached Context]\n' + textItems.map((c) => `--- ${c.label} ---\n${c.content}`).join('\n\n')
@@ -1402,7 +1530,10 @@
       const sparseBodyContext = (global.ConstructUBodyOrgans && typeof global.ConstructUBodyOrgans.buildSparseContextBlock === 'function')
         ? global.ConstructUBodyOrgans.buildSparseContextBlock(text)
         : '';
-      const dynamicPerTurnContext = `${liveIdeBlock}${memBlock}${skillBlock}${ragContext}${sparseBodyContext}`;
+      const dateStampBlock = needsDateContext
+        ? `[Current local date/time: ${new Date().toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}]\n`
+        : '';
+      const dynamicPerTurnContext = `${dateStampBlock}${liveIdeBlock}${memBlock}${skillBlock}${ragContext}${sparseBodyContext}`;
       const finalUserText = (dynamicPerTurnContext ? `${dynamicPerTurnContext.trim()}\n\n` : '') + promptToSend + contextBlock;
       const finalUserContent = (imageItems.length && state.settings.provider === 'openai')
         ? [
@@ -1505,14 +1636,14 @@
       try {
         const workingMsgs = apiMessages.slice();
         let activeBubble = aiBubble;
-        const toolCardsHost = document.createElement('div');
-        toolCardsHost.className = 'cu-tool-host';
         const turnToolOutcomes = [];
         const loopGuard = (global.ConstructUImmuneSystem && typeof global.ConstructUImmuneSystem.createToolLoopGuard === 'function')
           ? global.ConstructUImmuneSystem.createToolLoopGuard({ warnAt: 2, blockAt: 3 })
           : null;
         let finalReply = '';
-        for (let round = 0; round < 3; round++) {
+        for (let round = 0; round < 4; round++) {
+          const toolCardsHost = document.createElement('div');
+          toolCardsHost.className = 'cu-tool-host';
           const roundText = await streamOnce(workingMsgs, activeBubble);
           fullReply = roundText;
           let calls = parseToolCalls(roundText);
@@ -1630,7 +1761,7 @@
             }
             break;
           }
-          const READ_ONLY_TOOLS = new Set(['web_search', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
+          const READ_ONLY_TOOLS = new Set(['web_search', 'fetch_url', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
           const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
           const results = new Array(calls.length);
           const outcomes = new Array(calls.length);
@@ -1665,7 +1796,7 @@
           const cleaned = stripToolTags(roundText);
           renderRichText(activeBubble, cleaned);
           activeBubble.appendChild(toolCardsHost);
-          if (!needsFollowup || round === 2) {
+          if (!needsFollowup || round === 3) {
             finalReply = cleaned || results.join('\n');
             break;
           }

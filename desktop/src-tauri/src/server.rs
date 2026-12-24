@@ -8,6 +8,7 @@ use crate::downloader::{
     DownloaderState,
 };
 use crate::engine::{free_disk_gib, EmbeddedEngine};
+use regex::Regex;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -298,6 +299,18 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
         ("GET", "/v1/feq/status") => {
             write_json(&mut writer, 200, "OK", &state.status_json())
         }
+        ("GET", "/v1/web/search") => {
+            let q = extract_query_param(raw_path, "q").unwrap_or_default();
+            let val = native_live_web_search(&q);
+            write_json(&mut writer, 200, "OK", &val)
+        }
+        ("GET", "/v1/web/fetch") => {
+            let u = extract_query_param(raw_path, "url").unwrap_or_default();
+            let val = native_live_web_fetch(&u);
+            let code = if val.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) { 200 } else { 400 };
+            let txt = if code == 200 { "OK" } else { "Bad Request" };
+            write_json(&mut writer, code, txt, &val)
+        }
         ("POST", "/v1/feq/mode") => {
             let req: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
             let mode = req.get("mode").and_then(|v| v.as_str()).unwrap_or("turbo");
@@ -486,5 +499,293 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
             "Not Found",
             &json!({ "error": { "message": format!("Not found: {}", route) } }),
         ),
+    }
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let hi = (bytes[i + 1] as char).to_digit(16);
+                let lo = (bytes[i + 2] as char).to_digit(16);
+                if let (Some(h), Some(l)) = (hi, lo) {
+                    out.push(((h << 4) | l) as u8);
+                    i += 3;
+                } else {
+                    out.push(bytes[i]);
+                    i += 1;
+                }
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn extract_query_param(raw_path: &str, key: &str) -> Option<String> {
+    let (_, qs) = raw_path.split_once('?')?;
+    for pair in qs.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(percent_decode(v));
+            }
+        }
+    }
+    None
+}
+
+fn url_encode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn decode_html_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ")
+}
+
+fn parse_rss_items(xml: &str, limit: usize) -> Vec<Value> {
+    let item_re = Regex::new(r"(?is)<item>(.*?)</item>").unwrap();
+    let title_re = Regex::new(r"(?is)<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>").unwrap();
+    let link_re = Regex::new(r"(?is)<link>(.*?)</link>").unwrap();
+    let pub_re = Regex::new(r"(?is)<pubDate>(.*?)</pubDate>").unwrap();
+    let src_re = Regex::new(r"(?is)<source[^>]*>(.*?)</source>").unwrap();
+    let mut out = Vec::new();
+    for cap in item_re.captures_iter(xml).take(limit) {
+        let block = cap.get(1).map(|m| m.as_str()).unwrap_or("");
+        let title = title_re
+            .captures(block)
+            .and_then(|c| c.get(1))
+            .map(|m| decode_html_entities(m.as_str().trim()))
+            .unwrap_or_default();
+        let url = link_re
+            .captures(block)
+            .and_then(|c| c.get(1))
+            .map(|m| m.as_str().trim().to_string())
+            .unwrap_or_default();
+        let pub_date = pub_re
+            .captures(block)
+            .and_then(|c| c.get(1))
+            .map(|m| m.as_str().trim().to_string())
+            .unwrap_or_default();
+        let src_name = src_re
+            .captures(block)
+            .and_then(|c| c.get(1))
+            .map(|m| decode_html_entities(m.as_str().trim()))
+            .unwrap_or_else(|| "Google News".to_string());
+        if !title.is_empty() && !url.is_empty() {
+            let snippet = if pub_date.is_empty() {
+                src_name
+            } else {
+                format!("{} · {}", src_name, pub_date)
+            };
+            out.push(json!({
+                "title": title,
+                "url": url,
+                "snippet": snippet,
+                "source": "Live News"
+            }));
+        }
+    }
+    out
+}
+
+fn is_public_http_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    let rest = if let Some(r) = trimmed.strip_prefix("https://") {
+        r
+    } else if let Some(r) = trimmed.strip_prefix("http://") {
+        r
+    } else {
+        return false;
+    };
+    let authority = rest.split(&['/', '?', '#'][..]).next().unwrap_or("");
+    let host_raw = if authority.starts_with('[') {
+        authority.split(']').next().unwrap_or("").trim_start_matches('[')
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    let host = host_raw.trim().to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host == "::1"
+        || host == "0.0.0.0"
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("192.168.")
+        || host.starts_with("169.254.")
+    {
+        return false;
+    }
+    if let Some(after_172) = host.strip_prefix("172.") {
+        if let Some(oct2) = after_172.split('.').next().and_then(|s| s.parse::<u8>().ok()) {
+            if (16..=31).contains(&oct2) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn native_live_weather(query: &str) -> Option<Value> {
+    let wx_re = Regex::new(r"(?i)\b(weather|forecast|temperature|rain|snow)\b").ok()?;
+    if !wx_re.is_match(query) {
+        return None;
+    }
+    let loc_re = Regex::new(r"(?i)\b(?:in|for|at)\s+([A-Za-z][A-Za-z .,'-]{1,40})").ok()?;
+    let raw_loc = loc_re
+        .captures(query)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str().to_string())
+        .unwrap_or_else(|| query.to_string());
+    let strip_re = Regex::new(r"(?i)\b(what|is|the|weather|forecast|temperature|like|today|tonight|tomorrow|right|now|outside|current|in|for|at|rain|snow)\b").ok()?;
+    let loc = strip_re.replace_all(&raw_loc, " ").trim().trim_matches(|c: char| " ?.,!".contains(c)).to_string();
+    if loc.is_empty() {
+        return None;
+    }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
+    let geo_url = format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&format=json", url_encode_component(&loc));
+    let geo: Value = agent.get(&geo_url).set("User-Agent", "ConstructU/1.28").call().ok()?.into_json().ok()?;
+    let p = geo.get("results")?.as_array()?.first()?;
+    let lat = p.get("latitude")?.as_f64()?;
+    let lon = p.get("longitude")?.as_f64()?;
+    let name = p.get("name").and_then(|v| v.as_str()).unwrap_or(&loc);
+    let fc_url = format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current_weather=true&temperature_unit=fahrenheit&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto",
+        lat, lon
+    );
+    let fc: Value = agent.get(&fc_url).set("User-Agent", "ConstructU/1.28").call().ok()?.into_json().ok()?;
+    let cw = fc.get("current_weather")?;
+    let temp_f = cw.get("temperature")?.as_f64()?;
+    let temp_c = ((temp_f - 32.0) * 5.0 / 9.0 * 10.0).round() / 10.0;
+    let wind = cw.get("windspeed").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    Some(json!({
+        "title": format!("Weather in {}: {}°F ({}°C)", name, temp_f, temp_c),
+        "url": format!("https://open-meteo.com/en/docs#latitude={}&longitude={}", lat, lon),
+        "snippet": format!("Current temperature: {}°F ({}°C), wind {} km/h.", temp_f, temp_c, wind),
+        "source": "Live Weather"
+    }))
+}
+
+fn native_live_web_search(query: &str) -> Value {
+    let q = query.trim();
+    if q.is_empty() {
+        return json!({ "ok": true, "query": "", "results": [] });
+    }
+    let mut results = Vec::new();
+    if let Some(wx) = native_live_weather(q) {
+        results.push(wx);
+    }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).build();
+    let rss_url = format!(
+        "https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
+        url_encode_component(q)
+    );
+    if let Ok(resp) = agent
+        .get(&rss_url)
+        .set("User-Agent", "Mozilla/5.0 ConstructU/1.28")
+        .call()
+    {
+        if let Ok(xml) = resp.into_string() {
+            results.extend(parse_rss_items(&xml, 6));
+        }
+    }
+    json!({ "ok": true, "query": q, "results": results })
+}
+
+fn native_live_web_fetch(url: &str) -> Value {
+    let clean = url.trim();
+    if !is_public_http_url(clean) {
+        return json!({ "ok": false, "url": clean, "error": "Only public http:// and https:// URLs are allowed." });
+    }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).build();
+    let resp = match agent
+        .get(clean)
+        .set("User-Agent", "Mozilla/5.0 ConstructU/1.28")
+        .set("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5")
+        .call()
+    {
+        Ok(r) => r,
+        Err(e) => return json!({ "ok": false, "url": clean, "error": format!("Fetch failed: {}", e) }),
+    };
+    let raw = match resp.into_string() {
+        Ok(s) => s.chars().take(120_000).collect::<String>(),
+        Err(e) => return json!({ "ok": false, "url": clean, "error": format!("Read failed: {}", e) }),
+    };
+    let title_re = Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap();
+    let title = title_re
+        .captures(&raw)
+        .and_then(|c| c.get(1))
+        .map(|m| decode_html_entities(m.as_str().trim()))
+        .unwrap_or_else(|| clean.to_string());
+    let strip_blocks = Regex::new(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</(?:script|style|noscript|svg)>").unwrap();
+    let no_blocks = strip_blocks.replace_all(&raw, " ");
+    let tag_re = Regex::new(r"(?s)<[^>]+>").unwrap();
+    let no_tags = decode_html_entities(&tag_re.replace_all(&no_blocks, " "));
+    let ws_re = Regex::new(r"\s+").unwrap();
+    let text: String = ws_re.replace_all(&no_tags, " ").trim().chars().take(4500).collect();
+    json!({ "ok": true, "url": clean, "title": title.chars().take(200).collect::<String>(), "text": text })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_query_param() {
+        assert_eq!(
+            extract_query_param("/v1/web/search?q=Eagles+NFL+today&foo=1", "q").as_deref(),
+            Some("Eagles NFL today")
+        );
+        assert_eq!(
+            extract_query_param("/v1/web/fetch?url=https%3A%2F%2Fexample.com", "url").as_deref(),
+            Some("https://example.com")
+        );
+    }
+
+    #[test]
+    fn test_is_public_http_url_blocks_ssrf() {
+        assert!(is_public_http_url("https://example.com/news"));
+        assert!(is_public_http_url("http://espn.com/nfl"));
+        assert!(!is_public_http_url("http://127.0.0.1:8080/health"));
+        assert!(!is_public_http_url("http://localhost:8766/exec"));
+        assert!(!is_public_http_url("http://192.168.1.1/admin"));
+        assert!(!is_public_http_url("http://10.0.0.5/secret"));
+        assert!(!is_public_http_url("http://172.16.5.1/internal"));
+        assert!(!is_public_http_url("file:///etc/passwd"));
+    }
+
+    #[test]
+    fn test_parse_rss_items() {
+        let xml = r#"<rss><channel><item><title><![CDATA[Texans vs. Eagles Time &amp; TV]]></title><link>https://example.com/game</link><pubDate>Thu, 24 Dec 2026 15:00:00 GMT</pubDate><source>ESPN</source></item></channel></rss>"#;
+        let items = parse_rss_items(xml, 5);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["title"], "Texans vs. Eagles Time & TV");
+        assert_eq!(items[0]["url"], "https://example.com/game");
+        assert_eq!(items[0]["source"], "Live News");
     }
 }

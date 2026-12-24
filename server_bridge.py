@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -864,6 +868,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
             pp = int(qs.get("per_page", ["5"])[0] or "5")
             self._send(200, proxy_crates(q, pp))
             return
+        if parsed.path == "/web/live":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            self._send(200, live_web_search(q))
+            return
+        if parsed.path == "/web/fetch":
+            qs = parse_qs(parsed.query)
+            u = qs.get("url", [""])[0]
+            data = live_web_fetch(u)
+            self._send(200 if data.get("ok") else 400, data)
+            return
         if parsed.path == "/body/list":
             self._send(200, BODY_STORE.list_organs())
             return
@@ -1203,6 +1218,154 @@ def _self_test() -> int:
     print(f"KNOWLEDGE_MERKLE_BRIDGE_TEST: PASS (leaves={bp['leafCount']}, root={bp_ver['globalMerkleRoot'][:16]}…)")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
+
+
+def _is_public_http_url(url: str) -> tuple[bool, str]:
+    try:
+        parsed = urlparse(str(url or "").strip())
+    except Exception:
+        return False, "Invalid URL"
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False, "Only http:// and https:// URLs are allowed"
+    host = parsed.hostname.lower().strip("[]")
+    if host in ("localhost",) or host.endswith(".local") or host.endswith(".internal"):
+        return False, "Local/internal hosts are blocked"
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except Exception as exc:
+        return False, f"DNS resolution failed: {exc}"
+    if not infos:
+        return False, "No IP addresses resolved"
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+        except ValueError:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            return False, f"Blocked non-public IP: {ip_str}"
+    return True, ""
+
+
+def _weather_code_label(code: int) -> str:
+    table = {
+        0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+        45: "Fog", 48: "Rime fog", 51: "Light drizzle", 53: "Drizzle", 55: "Dense drizzle",
+        61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Heavy freezing rain",
+        71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+        80: "Rain showers", 81: "Moderate showers", 82: "Violent showers",
+        85: "Snow showers", 86: "Heavy snow showers", 95: "Thunderstorm",
+        96: "Thunderstorm with hail", 99: "Severe thunderstorm with hail",
+    }
+    return table.get(int(code), f"Weather code {code}")
+
+
+def _live_weather_lookup(query: str) -> dict | None:
+    if not re.search(r"\b(weather|forecast|temperature|rain|snow|humid|wind)\b", query, re.I):
+        return None
+    m = re.search(r"\b(?:in|for|at)\s+([A-Za-z][A-Za-z .,'-]{1,40})", query, re.I)
+    loc = m.group(1) if m else re.sub(
+        r"\b(what|is|the|weather|forecast|temperature|like|today|tonight|tomorrow|right|now|outside|current|in|for|at|rain|snow)\b",
+        " ",
+        query,
+        flags=re.I,
+    )
+    loc = re.sub(r"\s+", " ", loc).strip(" ?.,!")
+    if not loc:
+        return None
+    try:
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={quote(loc)}&count=1&format=json"
+        with urlopen(Request(geo_url, headers={"User-Agent": "ConstructU/1.28"}), timeout=4) as r:
+            geo = json.loads(r.read().decode("utf-8", errors="ignore"))
+        places = geo.get("results") or []
+        if not places:
+            return None
+        p = places[0]
+        lat, lon = p["latitude"], p["longitude"]
+        name = ", ".join(x for x in [p.get("name"), p.get("admin1"), p.get("country_code")] if x)
+        fc_url = (
+            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+            "&current_weather=true&temperature_unit=fahrenheit"
+            "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
+        )
+        with urlopen(Request(fc_url, headers={"User-Agent": "ConstructU/1.28"}), timeout=4) as r:
+            fc = json.loads(r.read().decode("utf-8", errors="ignore"))
+        cw = fc.get("current_weather") or {}
+        temp_f = cw.get("temperature")
+        if temp_f is None:
+            return None
+        temp_c = round((float(temp_f) - 32.0) * 5.0 / 9.0, 1)
+        desc = _weather_code_label(cw.get("weathercode", 0))
+        wind = cw.get("windspeed", "?")
+        daily = fc.get("daily") or {}
+        hi = (daily.get("temperature_2m_max") or [None])[0]
+        lo = (daily.get("temperature_2m_min") or [None])[0]
+        precip = (daily.get("precipitation_probability_max") or [None])[0]
+        extra = ""
+        if hi is not None and lo is not None:
+            extra += f" · Today High {hi}°F / Low {lo}°F"
+        if precip is not None:
+            extra += f" · Precip {precip}%"
+        return {
+            "title": f"Weather in {name}: {temp_f}°F ({temp_c}°C), {desc}",
+            "url": f"https://open-meteo.com/en/docs#latitude={lat}&longitude={lon}",
+            "snippet": f"Current: {temp_f}°F ({temp_c}°C), {desc}, wind {wind} km/h{extra}.",
+            "source": "Live Weather",
+        }
+    except Exception:
+        return None
+
+
+def live_web_search(query: str) -> dict:
+    q = str(query or "").strip()
+    if not q:
+        return {"ok": True, "query": "", "results": []}
+    results: list[dict] = []
+    wx = _live_weather_lookup(q)
+    if wx:
+        results.append(wx)
+    try:
+        rss_url = f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
+        with urlopen(Request(rss_url, headers={"User-Agent": "Mozilla/5.0 ConstructU/1.28"}), timeout=5) as r:
+            xml_bytes = r.read(250_000)
+        root = ET.fromstring(xml_bytes)
+        for item in root.findall("./channel/item")[:6]:
+            title = html.unescape((item.findtext("title") or "").strip())
+            link = (item.findtext("link") or "").strip()
+            pub = (item.findtext("pubDate") or "").strip()
+            src_el = item.find("source")
+            src_name = html.unescape((src_el.text or "").strip()) if src_el is not None else "Google News"
+            if title and link:
+                results.append({
+                    "title": title,
+                    "url": link,
+                    "snippet": f"{src_name} · {pub}" if pub else src_name,
+                    "source": "Live News",
+                })
+    except Exception as exc:
+        if not results:
+            return {"ok": False, "query": q, "results": [], "error": str(exc)}
+    return {"ok": True, "query": q, "results": results}
+
+
+def live_web_fetch(url: str) -> dict:
+    clean_url = str(url or "").strip()
+    allowed, reason = _is_public_http_url(clean_url)
+    if not allowed:
+        return {"ok": False, "url": clean_url, "error": reason}
+    try:
+        req = Request(clean_url, headers={"User-Agent": "Mozilla/5.0 ConstructU/1.28", "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
+        with urlopen(req, timeout=5) as r:
+            raw = r.read(120_000).decode("utf-8", errors="ignore")
+        title_m = re.search(r"<title[^>]*>(.*?)</title>", raw, re.I | re.S)
+        title = html.unescape(re.sub(r"\s+", " ", title_m.group(1)).strip()) if title_m else clean_url
+        cleaned = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", raw, flags=re.I | re.S)
+        cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+        cleaned = html.unescape(cleaned)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        return {"ok": True, "url": clean_url, "title": title[:200], "text": cleaned[:4500]}
+    except Exception as exc:
+        return {"ok": False, "url": clean_url, "error": str(exc)}
 
 
 def main() -> None:
