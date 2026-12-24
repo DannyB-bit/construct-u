@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urljoin, urlparse
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
@@ -1354,16 +1354,71 @@ def live_web_fetch(url: str) -> dict:
     if not allowed:
         return {"ok": False, "url": clean_url, "error": reason}
     try:
-        req = Request(clean_url, headers={"User-Agent": "Mozilla/5.0 ConstructU/1.28", "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
+        req = Request(clean_url, headers={"User-Agent": "Mozilla/5.0 ConstructU/1.29", "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
         with urlopen(req, timeout=5) as r:
-            raw = r.read(120_000).decode("utf-8", errors="ignore")
+            raw_bytes = r.read(200_000)
+        raw = raw_bytes.decode("utf-8", errors="ignore")
+        domain = (urlparse(clean_url).hostname or "").lower()
         title_m = re.search(r"<title[^>]*>(.*?)</title>", raw, re.I | re.S)
         title = html.unescape(re.sub(r"\s+", " ", title_m.group(1)).strip()) if title_m else clean_url
-        cleaned = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", raw, flags=re.I | re.S)
-        cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+
+        # Strip script/style/noscript/svg before DOM extraction
+        body_html = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", raw, flags=re.I | re.S)
+
+        # Extract up to 8 deduplicated headings (h1-h3)
+        headings: list[str] = []
+        seen_h: set[str] = set()
+        for hm in re.finditer(r"<h[1-3][^>]*>(.*?)</h[1-3]>", body_html, re.I | re.S):
+            htxt = html.unescape(re.sub(r"<[^>]+>", " ", hm.group(1)))
+            htxt = re.sub(r"\s+", " ", htxt).strip()
+            if htxt and len(htxt) >= 3 and htxt.lower() not in seen_h:
+                seen_h.add(htxt.lower())
+                headings.append(htxt[:100])
+                if len(headings) >= 8:
+                    break
+
+        # Extract up to 18 deduplicated public http/https clickable links
+        links: list[dict] = []
+        seen_urls: set[str] = set()
+        for lm in re.finditer(r'<a\s[^>]*?href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', body_html, re.I | re.S):
+            href_raw = html.unescape(lm.group(1)).strip()
+            if not href_raw or href_raw.startswith(("#", "javascript:", "mailto:", "tel:")):
+                continue
+            abs_url = urljoin(clean_url, href_raw)
+            if not abs_url.startswith(("http://", "https://")):
+                continue
+            norm_u = abs_url.split("#", 1)[0]
+            if norm_u in seen_urls:
+                continue
+            ok_u, _ = _is_public_http_url(norm_u)
+            if not ok_u:
+                continue
+            label = html.unescape(re.sub(r"<[^>]+>", " ", lm.group(2)))
+            label = re.sub(r"\s+", " ", label).strip()
+            if not label or len(label) < 2:
+                continue
+            seen_urls.add(norm_u)
+            links.append({"id": len(links) + 1, "text": label[:72], "url": norm_u})
+            if len(links) >= 18:
+                break
+
+        # Preserve paragraph breaks for clean viewport scrolling & find highlights
+        para_html = re.sub(r"</?(?:p|div|li|tr|h[1-6]|section|article|header|footer|br)\b[^>]*>", "\n", body_html, flags=re.I)
+        cleaned = re.sub(r"<[^>]+>", " ", para_html)
         cleaned = html.unescape(cleaned)
-        cleaned = re.sub(r"\s+", " ", cleaned).strip()
-        return {"ok": True, "url": clean_url, "title": title[:200], "text": cleaned[:4500]}
+        lines = [re.sub(r"[ \t\r\f\v]+", " ", ln).strip() for ln in cleaned.split("\n")]
+        cleaned_text = "\n".join(ln for ln in lines if ln)[:10_000]
+        return {
+            "ok": True,
+            "url": clean_url,
+            "domain": domain,
+            "title": title[:200],
+            "headings": headings,
+            "links": links,
+            "text": cleaned_text,
+            "totalChars": len(cleaned_text),
+            "bytes": len(raw_bytes),
+        }
     except Exception as exc:
         return {"ok": False, "url": clean_url, "error": str(exc)}
 

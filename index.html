@@ -23,7 +23,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=62" />
+  <link rel="stylesheet" href="styles.css?v=63" />
 </head>
 
 <body>
@@ -157,38 +157,64 @@
         </div>
         <form class="research-form" id="research-form">
           <input type="text" id="research-query" class="panel-input"
-            placeholder="Deep search live ESPN, News, Weather, Markets &amp; Web..." />
+            placeholder="Enter a URL or search the live web..." />
           <button type="submit" class="pill-btn small primary">Search</button>
         </form>
         <div class="or-card api-highway-card" id="api-highway-card">
           <div class="or-card-head">
-            <span class="or-accent-cyan">API Data Highway</span>
+            <span class="or-accent-cyan">Live Web Browser</span>
             <span class="api-highway-badges">
               <span class="api-gl-badge" id="api-highway-engine-badge">WebGL</span>
               <span class="or-pill" id="api-highway-pill">LIVE</span>
             </span>
           </div>
+          <div class="browser-chrome-bar">
+            <button type="button" class="browser-nav-btn" id="browser-back-btn" title="Back" aria-label="Browser Back" disabled>&#9664;</button>
+            <button type="button" class="browser-nav-btn" id="browser-fwd-btn" title="Forward" aria-label="Browser Forward" disabled>&#9654;</button>
+            <button type="button" class="browser-nav-btn" id="browser-reload-btn" title="Reload" aria-label="Browser Reload" disabled>&#8635;</button>
+            <form class="browser-omnibar-form" id="browser-omnibar-form">
+              <input type="text" id="browser-omnibar-input" class="browser-omnibar-input"
+                placeholder="https://… or search query" aria-label="Browser address bar" />
+            </form>
+            <span class="ssrf-pill">SSRF</span>
+          </div>
           <div class="api-highway-stage" id="api-highway-stage">
             <canvas id="api-highway-gl" aria-hidden="true"></canvas>
-            <canvas id="api-highway-canvas" width="320" height="196" aria-label="Live API data highway visualization"></canvas>
+            <canvas id="api-highway-canvas" width="320" height="192"
+              aria-label="Live WebGL2 browser overview"></canvas>
           </div>
-          <div class="or-muted small api-highway-ticker" id="api-highway-ticker">Ready — ask or search to watch live data packets fuse.</div>
+          <div class="browser-apt-terminal" id="browser-apt-stream" aria-label="Live web telemetry stream">
+            <div class="browser-apt-lines" id="browser-apt-lines"></div>
+            <div class="browser-apt-progress" id="browser-apt-progress">
+              <span class="browser-apt-bar"><i id="browser-apt-progress-fill"></i></span>
+              <span class="browser-apt-ptext" id="browser-apt-progress-text">100% · Standby</span>
+            </div>
+          </div>
         </div>
         <div class="or-card web-live-inspector hidden" id="web-live-inspector">
           <div class="or-card-head">
-            <span class="or-accent-cyan">Computer-Use Web Reader</span>
+            <span class="or-accent-cyan">Live Page</span>
             <span class="api-highway-badges">
               <span class="ssrf-pill">SSRF-SAFE</span>
-              <button type="button" class="icon-btn tiny" id="web-inspector-close" title="Close webpage preview">&times;</button>
+              <button type="button" class="text-btn" id="browser-send-chat-btn" title="Attach page to chat">↗ Chat</button>
+              <button type="button" class="icon-btn tiny" id="web-inspector-close"
+                title="Close webpage preview">&times;</button>
             </span>
+          </div>
+          <div class="web-inspector-toolbar">
+            <button type="button" class="browser-mini-btn" id="browser-scroll-up-btn" title="Scroll Up">↑</button>
+            <button type="button" class="browser-mini-btn" id="browser-scroll-down-btn" title="Scroll Down">↓</button>
+            <span class="browser-scroll-pct" id="browser-scroll-pct">0%</span>
+            <input type="text" id="browser-find-input" class="browser-find-input" placeholder="Find on page…" aria-label="Find text on page" />
           </div>
           <div class="web-inspector-url" id="web-inspector-url"></div>
           <div class="web-inspector-title" id="web-inspector-title"></div>
+          <div class="web-inspector-headings hidden" id="web-inspector-headings"></div>
           <pre class="web-inspector-body" id="web-inspector-body"></pre>
+          <div class="web-inspector-links hidden" id="web-inspector-links"></div>
         </div>
         <div class="research-channels" id="research-channels"></div>
-        <div class="research-status" id="research-status">Ready · Wikipedia, DuckDuckGo, HackerNews, StackOverflow,
-          GitHub, OpenAlex, MDN, crates.io, npm (RRF k=60).</div>
+        <div class="research-status" id="research-status">Ready · Multi-channel live web search &amp; autonomous browser navigator (RRF k=60).</div>
         <div class="research-history" id="research-history"></div>
         <div class="research-digest hidden" id="research-digest-card">
           <div class="or-card-head">
@@ -325,8 +351,10 @@
           <span class="voice-dot"></span>
           <span class="voice-wave" id="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
           <span id="voice-status-text">Listening...</span>
-          <button type="button" class="voice-chip" id="voice-autosend-btn" title="Auto-send after pause (Hands-Free Live Talk)" aria-pressed="false">Auto-Send</button>
-          <button type="button" class="voice-chip primary hidden" id="voice-send-btn" title="Send spoken prompt now">Send ↗</button>
+          <button type="button" class="voice-chip" id="voice-autosend-btn"
+            title="Auto-send after pause (Hands-Free Live Talk)" aria-pressed="false">Auto-Send</button>
+          <button type="button" class="voice-chip primary hidden" id="voice-send-btn"
+            title="Send spoken prompt now">Send ↗</button>
           <button type="button" class="text-btn" id="voice-stop-btn">Stop</button>
         </div>
         <div class="model-popover hidden" id="model-popover" role="dialog" aria-label="Model Picker and Auto-Connector">
@@ -994,8 +1022,9 @@
   <script src="lang-rag.js?v=1"></script>
   <script src="lang-rsi.js?v=1"></script>
   <script src="surgeon.js?v=1"></script>
-  <script src="knowledge-engine.js?v=5"></script>
-  <script src="api-highway.js?v=2"></script>
+  <script src="knowledge-engine.js?v=6"></script>
+  <script src="api-highway.js?v=3"></script>
+  <script src="web-navigator.js?v=1"></script>
   <script src="editor-pro.js?v=1"></script>
   <script src="agent-port.js?v=3"></script>
   <script src="rea-engine.js?v=2"></script>
@@ -1012,14 +1041,14 @@
   <script src="media-studio.js?v=6"></script>
   <script src="trinity-memory.js?v=1"></script>
   <script src="immune-system.js?v=2"></script>
-  <script src="body-organs.js?v=23"></script>
+  <script src="body-organs.js?v=24"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=40"></script>
+  <script src="chat-module.js?v=42"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=43"></script>
+  <script src="app.js?v=44"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { }); });

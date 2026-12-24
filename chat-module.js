@@ -615,7 +615,7 @@
           <span class="cu-web-live-title">Searching live web for "${String(query || '').slice(0, 60).replace(/[<>&"]/g, '')}"…</span>
           <span class="cu-web-live-badge">LIVE</span>
         </div>
-        <div class="cu-web-live-sources">Querying ESPN Live · Live News &amp; Weather · Markets · Web · Wikipedia · GitHub</div>
+        <div class="cu-web-live-sources">Browsing Live Sports · Live News &amp; Weather · Markets · Reference · Open Code · Research</div>
       `;
       return card;
     }
@@ -789,20 +789,20 @@
       if (call.name === 'web_search') {
         const cleanQ = resolveWebQuery(call.payload, state.messages) || call.payload;
         try {
-          if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
-            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.startSearch === 'function') {
-              global.ConstructUApiHighway.startSearch(cleanQ, 'web');
-            }
-            const res = await global.ConstructUKnowledge.search(cleanQ, 'web');
-            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.updateFromSearch === 'function') {
-              global.ConstructUApiHighway.updateFromSearch(res);
-            }
+          if (global.ConstructUWebNavigator && typeof global.ConstructUWebNavigator.search === 'function') {
+            const res = await global.ConstructUWebNavigator.search(cleanQ, 'web');
             if (res && Array.isArray(res.results) && res.results.length) hook('renderResearchResults', res);
             const hits = (res && res.results ? res.results : []).slice(0, 6);
-            if (!hits.length) {
-              return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
-            }
-            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n');
+            if (!hits.length) return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
+            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Live Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n');
+            return { title: `Web Search: "${cleanQ}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
+          }
+          if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
+            const res = await global.ConstructUKnowledge.search(cleanQ, 'web');
+            if (res && Array.isArray(res.results) && res.results.length) hook('renderResearchResults', res);
+            const hits = (res && res.results ? res.results : []).slice(0, 6);
+            if (!hits.length) return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
+            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Live Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n');
             return { title: `Web Search: "${cleanQ}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
           }
         } catch (err) {
@@ -810,28 +810,47 @@
         }
         return { title: 'Web Search unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
       }
-      if (call.name === 'fetch_url') {
+      if (call.name === 'web_navigate' || call.name === 'fetch_url' || call.name === 'browse_page') {
         const targetUrl = String(call.url || call.payload || '').trim();
         try {
+          if (global.ConstructUWebNavigator && typeof global.ConstructUWebNavigator.navigate === 'function') {
+            const r = await global.ConstructUWebNavigator.navigate(targetUrl);
+            if (!r || !r.ok) return { title: `Navigate failed`, text: (r && r.error) || 'Could not load URL.', error: true, needsFollowup: true };
+            return { title: `Browsing: ${String(r.page.title || r.page.domain).slice(0, 52)}`, text: r.snapshot, error: false, needsFollowup: true };
+          }
           if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.fetchPage === 'function') {
             const d = await global.ConstructUKnowledge.fetchPage(targetUrl);
-            if (!d || !d.ok) {
-              return { title: `Read Webpage failed`, text: (d && d.error) || 'Could not fetch URL.', error: true, needsFollowup: true };
-            }
-            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.showFetch === 'function') {
-              global.ConstructUApiHighway.showFetch(d.url || targetUrl, d.title || targetUrl, d.text || '');
-            }
-            return {
-              title: `Read Webpage: ${String(d.title || targetUrl).slice(0, 56)}`,
-              text: `URL: ${d.url}\nTitle: ${d.title}\n\n${String(d.text || '').slice(0, 3500)}`,
-              error: false,
-              needsFollowup: true,
-            };
+            if (!d || !d.ok) return { title: `Read Webpage failed`, text: (d && d.error) || 'Could not fetch URL.', error: true, needsFollowup: true };
+            return { title: `Read Webpage: ${String(d.title || targetUrl).slice(0, 56)}`, text: `URL: ${d.url}\nTitle: ${d.title}\n\n${String(d.text || '').slice(0, 3500)}`, error: false, needsFollowup: true };
           }
         } catch (err) {
-          return { title: `Read Webpage failed`, text: String(err.message || err), error: true, needsFollowup: true };
+          return { title: `Navigate failed`, text: String(err.message || err), error: true, needsFollowup: true };
         }
-        return { title: 'Web fetch unavailable', text: 'Knowledge engine not loaded.', error: true, needsFollowup: true };
+        return { title: 'Web navigator unavailable', text: 'web-navigator.js not loaded.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'web_click') {
+        const nav = global.ConstructUWebNavigator;
+        if (!nav || typeof nav.click !== 'function') return { title: 'Web Click unavailable', text: 'web-navigator.js not loaded.', error: true, needsFollowup: true };
+        const r = await nav.click(call.target || call.payload);
+        if (!r || !r.ok) return { title: `Click failed`, text: (r && r.error) || 'Could not click link.', error: true, needsFollowup: true };
+        return { title: `Clicked → ${String(r.page.title || r.page.domain).slice(0, 48)}`, text: r.snapshot, error: false, needsFollowup: true };
+      }
+      if (call.name === 'web_scroll') {
+        const nav = global.ConstructUWebNavigator;
+        if (!nav || typeof nav.scroll !== 'function') return { title: 'Web Scroll unavailable', text: 'web-navigator.js not loaded.', error: true, needsFollowup: true };
+        const r = nav.scroll(call.direction || call.payload || 'down');
+        if (!r || !r.ok) return { title: `Scroll failed`, text: (r && r.error) || 'No active page.', error: true, needsFollowup: true };
+        return { title: `Scrolled to ${r.scrollPct}%`, text: r.snapshot, error: false, needsFollowup: true };
+      }
+      if (call.name === 'web_find') {
+        const nav = global.ConstructUWebNavigator;
+        if (!nav || typeof nav.find !== 'function') return { title: 'Web Find unavailable', text: 'web-navigator.js not loaded.', error: true, needsFollowup: true };
+        const r = nav.find(call.query || call.payload);
+        if (!r || !r.ok) return { title: `Find failed`, text: (r && r.error) || 'No active page.', error: true, needsFollowup: true };
+        const body = r.matches.length
+          ? r.matches.map((m, i) => `[${i + 1}] ${m}`).join('\n')
+          : `No occurrences of "${r.query}" found on page.`;
+        return { title: `Find "${r.query}" (${r.count} hits)`, text: body, error: false, needsFollowup: true };
       }
       if (call.name === 'lookup_db') {
         const q = String(call.payload || '').trim();
@@ -1222,6 +1241,9 @@
     }
 
     const talkStreamer = {
+      beginRound() {
+        voiceSpokenOffset = 0;
+      },
       reset() {
         voiceGenerationId += 1;
         voiceQueue = [];
@@ -1356,9 +1378,10 @@
           const pending = clean.slice(voiceSpokenOffset).trimStart();
           if (!pending) break;
           const leadWs = clean.slice(voiceSpokenOffset).length - pending.length;
-          // Extract complete sentence first (min 14 chars to avoid cutting "Dr." / "e.g." mid-clause)
+          // Extract complete sentence first (min 6 chars so "Welcome!" speaks live; skip common abbreviations)
           const sentMatch = pending.match(/^([\s\S]*?[.!?](?:["')\]]+)?)(?:\s+|$)/);
-          if (sentMatch && sentMatch[1].length >= 14 && (sentMatch[0].length < pending.length || /\s$/.test(sentMatch[0]) || /[.!?]["')\]]*$/.test(pending))) {
+          const isAbbrev = sentMatch ? /\b(?:Dr|Mr|Mrs|Ms|St|Jr|Sr|vs|etc|e\.g|i\.e)\.$/i.test(sentMatch[1].trim()) : false;
+          if (sentMatch && !isAbbrev && sentMatch[1].length >= 6 && (sentMatch[0].length < pending.length || /\s$/.test(sentMatch[0]) || /[.!?]["')\]]*$/.test(pending))) {
             const sentence = sentMatch[1].trim();
             voiceSpokenOffset += leadWs + sentMatch[0].length;
             queued += this.enqueue(sentence);
@@ -1567,7 +1590,16 @@
         }
       };
       rec.onend = () => {
-        if (state.isListening) stopVoiceInput(false);
+        if (!state.isListening) return;
+        const spoken = dom.chatInput.value.trim();
+        if (state.voiceAutoSend && capturedNewSpeech && spoken) {
+          const keepHandsFree = Boolean(state.voiceAutoSend && state.ttsEnabled);
+          stopVoiceInput(!keepHandsFree);
+          state.handsFreeArmed = keepHandsFree;
+          sendMessage(spoken);
+        } else {
+          stopVoiceInput(false);
+        }
       };
       state.recognition = rec;
       try {
@@ -2084,6 +2116,7 @@
       const streamOnce = async (msgs, targetBubble) => {
         let roundText = '';
         let loopTripped = false;
+        talkStreamer.beginRound();
         const onToken = (tok) => {
           if (loopTripped) return;
           roundText += tok;
@@ -2250,7 +2283,7 @@
             }
             break;
           }
-          const READ_ONLY_TOOLS = new Set(['web_search', 'fetch_url', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
+          const READ_ONLY_TOOLS = new Set(['web_search', 'web_navigate', 'web_click', 'web_scroll', 'web_find', 'fetch_url', 'browse_page', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
           const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
           const results = new Array(calls.length);
           const outcomes = new Array(calls.length);
@@ -2588,6 +2621,9 @@
       });
 
       syncVoiceButtons();
+      if ('speechSynthesis' in global && typeof global.speechSynthesis.addEventListener === 'function') {
+        global.speechSynthesis.addEventListener('voiceschanged', () => pickBestVoice());
+      }
       dom.ttsToggle.addEventListener('click', () => {
         state.ttsEnabled = !state.ttsEnabled;
         try { localStorage.setItem(VOICE_TTS_KEY, state.ttsEnabled ? '1' : '0'); } catch (_e) { }

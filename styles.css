@@ -3741,9 +3741,9 @@ html[data-theme="white"] .api-gl-badge.is-gl {
 .api-highway-stage {
   position: relative;
   width: 100%;
-  aspect-ratio: 320 / 196;
-  max-height: 220px;
-  border-radius: 12px;
+  aspect-ratio: 320 / 192;
+  max-height: 218px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border);
   background: #060911;
@@ -3756,9 +3756,7 @@ html[data-theme="white"] .api-gl-badge.is-gl {
   height: 100%;
   display: block;
 }
-#api-highway-gl {
-  z-index: 1;
-}
+#api-highway-gl { z-index: 1; }
 #api-highway-canvas {
   z-index: 2;
   pointer-events: none;
@@ -3772,12 +3770,219 @@ html[data-theme="color"] .api-highway-stage {
   border-color: rgba(12, 199, 230, 0.48);
   box-shadow: 0 0 24px rgba(12, 199, 230, 0.22), inset 0 1px 0 rgba(12, 199, 230, 0.24);
 }
-.api-highway-ticker {
-  font-family: 'JetBrains Mono', monospace;
+/* Browser Chrome Toolbar */
+.browser-chrome-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.browser-nav-btn {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.35);
+  color: var(--text);
   font-size: 0.65rem;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+html[data-theme="white"] .browser-nav-btn {
+  background: #ffffff;
+}
+.browser-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.browser-omnibar-form {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.browser-omnibar-input {
+  width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.64rem;
+  outline: none;
+}
+.browser-omnibar-input:focus {
+  border-color: #38bdf8;
+}
+/* Theme-Oriented Linux `sudo apt update`-Style Real Telemetry Terminal */
+.browser-apt-terminal {
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #040608;
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.60rem;
+  line-height: 1.42;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+html[data-theme="color"] .browser-apt-terminal {
+  background: #03050c;
+  border-color: rgba(12, 199, 230, 0.36);
+  box-shadow: inset 0 0 18px rgba(12, 199, 230, 0.06);
+}
+html[data-theme="grey"] .browser-apt-terminal {
+  background: #0c0e12;
+  border-color: rgba(148, 163, 184, 0.24);
+}
+html[data-theme="white"] .browser-apt-terminal {
+  background: #f4f7fb;
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.browser-apt-lines {
+  max-height: 82px;
+  overflow-y: auto;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.apt-line {
+  white-space: nowrap;
+}
+.apt-tag { font-weight: 700; }
+.apt-hit .apt-tag { color: #10b981; }
+.apt-get .apt-tag { color: #38bdf8; }
+.apt-nav .apt-tag { color: #f59e0b; }
+.apt-click .apt-tag { color: #c084fc; }
+.apt-done .apt-tag { color: #22d3ee; }
+.apt-ign .apt-tag { color: #64748b; }
+.apt-target { opacity: 0.92; }
+.apt-detail { opacity: 0.65; }
+html[data-theme="white"] .apt-hit .apt-tag { color: #059669; }
+html[data-theme="white"] .apt-get .apt-tag { color: #0284c7; }
+html[data-theme="white"] .apt-nav .apt-tag { color: #b45309; }
+html[data-theme="white"] .apt-click .apt-tag { color: #7c3aed; }
+html[data-theme="white"] .apt-done .apt-tag { color: #0e7490; }
+.browser-apt-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.22);
+}
+.browser-apt-bar {
+  width: 68px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.browser-apt-bar i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #38bdf8);
+  transition: width 180ms ease;
+}
+html[data-theme="color"] .browser-apt-bar i {
+  background: linear-gradient(90deg, #10b981, #0cc7e6, #c084fc);
+}
+.browser-apt-ptext {
+  font-size: 0.58rem;
+  opacity: 0.78;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Interactive Page Surface Controls */
+.web-inspector-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.browser-mini-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 0.66rem;
+  cursor: pointer;
+}
+.browser-scroll-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.60rem;
+  color: #10b981;
+  min-width: 28px;
+  text-align: center;
+}
+.browser-find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 21px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text);
+  font-size: 0.66rem;
+  outline: none;
+}
+.web-inspector-headings,
+.web-inspector-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.web-heading-pill {
+  font-size: 0.60rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-link-pill {
+  appearance: none;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(14, 165, 233, 0.10);
+  color: var(--text);
+  font-size: 0.62rem;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.web-link-pill:hover {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.16);
+}
+.web-link-id {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  color: #38bdf8;
+}
+mark.web-find-hit {
+  background: rgba(250, 204, 21, 0.36);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 3px;
 }
 .ssrf-pill {
   font-family: 'JetBrains Mono', monospace;
@@ -3789,6 +3994,15 @@ html[data-theme="color"] .api-highway-stage {
   color: #10b981;
   background: rgba(16, 185, 129, 0.14);
   border: 1px solid rgba(16, 185, 129, 0.42);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.web-live-inspector .or-card-head {
+  gap: 6px;
+}
+.web-live-inspector .or-accent-cyan,
+#browser-send-chat-btn {
+  white-space: nowrap;
 }
 .web-live-inspector {
   border-color: rgba(16, 185, 129, 0.48);

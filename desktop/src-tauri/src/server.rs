@@ -717,6 +717,50 @@ fn native_live_web_search(query: &str) -> Value {
     json!({ "ok": true, "query": q, "results": results })
 }
 
+fn resolve_link_url(base_url: &str, href: &str) -> Option<String> {
+    let h = href.trim();
+    if h.is_empty()
+        || h.starts_with('#')
+        || h.starts_with("javascript:")
+        || h.starts_with("mailto:")
+        || h.starts_with("tel:")
+    {
+        return None;
+    }
+    let resolved = if h.starts_with("http://") || h.starts_with("https://") {
+        h.to_string()
+    } else if h.starts_with("//") {
+        let scheme = base_url.split("://").next().unwrap_or("https");
+        format!("{}:{}", scheme, h)
+    } else {
+        let scheme_end = base_url.find("://")? + 3;
+        let rest = &base_url[scheme_end..];
+        let origin_len = rest.find('/').unwrap_or(rest.len());
+        let origin = &base_url[..scheme_end + origin_len];
+        if h.starts_with('/') {
+            format!("{}{}", origin, h)
+        } else {
+            let dir_base = match base_url.rfind('/') {
+                Some(idx) if idx >= scheme_end + origin_len => &base_url[..idx + 1],
+                _ => return Some(format!("{}/{}", origin, h)),
+            };
+            format!("{}{}", dir_base, h)
+        }
+    };
+    let no_frag = resolved.split('#').next().unwrap_or("").to_string();
+    if is_public_http_url(&no_frag) {
+        Some(no_frag)
+    } else {
+        None
+    }
+}
+
+fn extract_url_domain(url: &str) -> String {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let host_port = rest.split('/').next().unwrap_or(rest);
+    host_port.split(':').next().unwrap_or(host_port).to_lowercase()
+}
+
 fn native_live_web_fetch(url: &str) -> Value {
     let clean = url.trim();
     if !is_public_http_url(clean) {
@@ -725,30 +769,107 @@ fn native_live_web_fetch(url: &str) -> Value {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).build();
     let resp = match agent
         .get(clean)
-        .set("User-Agent", "Mozilla/5.0 ConstructU/1.28")
+        .set("User-Agent", "Mozilla/5.0 ConstructU/1.29")
         .set("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5")
         .call()
     {
         Ok(r) => r,
         Err(e) => return json!({ "ok": false, "url": clean, "error": format!("Fetch failed: {}", e) }),
     };
-    let raw = match resp.into_string() {
-        Ok(s) => s.chars().take(120_000).collect::<String>(),
+    let raw_full = match resp.into_string() {
+        Ok(s) => s,
         Err(e) => return json!({ "ok": false, "url": clean, "error": format!("Read failed: {}", e) }),
     };
+    let raw_bytes = raw_full.len().min(200_000);
+    let raw: String = raw_full.chars().take(200_000).collect();
+    let domain = extract_url_domain(clean);
+
     let title_re = Regex::new(r"(?is)<title[^>]*>(.*?)</title>").unwrap();
     let title = title_re
         .captures(&raw)
         .and_then(|c| c.get(1))
         .map(|m| decode_html_entities(m.as_str().trim()))
         .unwrap_or_else(|| clean.to_string());
+
     let strip_blocks = Regex::new(r"(?is)<(script|style|noscript|svg)[^>]*>.*?</(?:script|style|noscript|svg)>").unwrap();
-    let no_blocks = strip_blocks.replace_all(&raw, " ");
+    let body_html = strip_blocks.replace_all(&raw, " ").to_string();
     let tag_re = Regex::new(r"(?s)<[^>]+>").unwrap();
-    let no_tags = decode_html_entities(&tag_re.replace_all(&no_blocks, " "));
     let ws_re = Regex::new(r"\s+").unwrap();
-    let text: String = ws_re.replace_all(&no_tags, " ").trim().chars().take(4500).collect();
-    json!({ "ok": true, "url": clean, "title": title.chars().take(200).collect::<String>(), "text": text })
+
+    // Extract up to 8 deduplicated headings (h1-h3)
+    let h_re = Regex::new(r"(?is)<h[1-3][^>]*>(.*?)</h[1-3]>").unwrap();
+    let mut headings: Vec<String> = Vec::new();
+    let mut seen_h: Vec<String> = Vec::new();
+    for cap in h_re.captures_iter(&body_html) {
+        if let Some(m) = cap.get(1) {
+            let htxt = decode_html_entities(&tag_re.replace_all(m.as_str(), " "));
+            let clean_h = ws_re.replace_all(&htxt, " ").trim().to_string();
+            let low = clean_h.to_lowercase();
+            if clean_h.len() >= 3 && !seen_h.contains(&low) {
+                seen_h.push(low);
+                headings.push(clean_h.chars().take(100).collect());
+                if headings.len() >= 8 {
+                    break;
+                }
+            }
+        }
+    }
+
+    // Extract up to 18 deduplicated public clickable links
+    let a_re = Regex::new(r#"(?is)<a\s[^>]*?href=["']([^"']+)["'][^>]*>(.*?)</a>"#).unwrap();
+    let mut links: Vec<Value> = Vec::new();
+    let mut seen_u: Vec<String> = Vec::new();
+    for cap in a_re.captures_iter(&body_html) {
+        let href_raw = cap.get(1).map(|m| decode_html_entities(m.as_str())).unwrap_or_default();
+        let label_raw = cap.get(2).map(|m| m.as_str()).unwrap_or_default();
+        if let Some(abs_u) = resolve_link_url(clean, &href_raw) {
+            if seen_u.contains(&abs_u) {
+                continue;
+            }
+            let lbl_stripped = decode_html_entities(&tag_re.replace_all(label_raw, " "));
+            let lbl = ws_re.replace_all(&lbl_stripped, " ").trim().to_string();
+            if lbl.len() < 2 {
+                continue;
+            }
+            seen_u.push(abs_u.clone());
+            let id = links.len() + 1;
+            links.push(json!({
+                "id": id,
+                "text": lbl.chars().take(72).collect::<String>(),
+                "url": abs_u
+            }));
+            if links.len() >= 18 {
+                break;
+            }
+        }
+    }
+
+    let para_re = Regex::new(r"(?i)</?(?:p|div|li|tr|h[1-6]|section|article|header|footer|br)\b[^>]*>").unwrap();
+    let para_html = para_re.replace_all(&body_html, "\n");
+    let no_tags = decode_html_entities(&tag_re.replace_all(&para_html, " "));
+    let hws_re = Regex::new(r"[ \t\r\f\v]+").unwrap();
+    let text: String = no_tags
+        .split('\n')
+        .map(|ln| hws_re.replace_all(ln, " ").trim().to_string())
+        .filter(|ln| !ln.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .chars()
+        .take(10_000)
+        .collect();
+    let total_chars = text.chars().count();
+
+    json!({
+        "ok": true,
+        "url": clean,
+        "domain": domain,
+        "title": title.chars().take(200).collect::<String>(),
+        "headings": headings,
+        "links": links,
+        "text": text,
+        "totalChars": total_chars,
+        "bytes": raw_bytes
+    })
 }
 
 #[cfg(test)]

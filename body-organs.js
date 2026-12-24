@@ -638,7 +638,7 @@
       `${CORE_ETHIC} Answer ONLY what the user asked directly and naturally in plain prose. Never output boot logs, status headers, "Context Received" sections, or lists/tables of your tools or capabilities unless explicitly asked. Be concise, honest, and never fabricate tool outputs. Target: ${targetName}. ` +
       `Rules: (1) For realistic images/photos/art, emit <tool name="generate_image" title="n">detailed prompt</tool>; for GIF/SVG/PNG, emit <tool name="render_media" format="gif|svg|png" title="n">code</tool>. Never paste example canvas code in chat. ` +
       `(2) For writing/editing/running code, use the Right Panel IDE via <tool name="run_code" lang="..."> or <tool name="patch_file" path="..."> — never dump full code in chat unless asked for a copy-paste snippet. ` +
-      `Use tools only when requested: generate_image, render_media, list_files, read_file, search_files, patch_file, run_code, search_library, lookup_db, web_search (concise keywords only), fetch_url, remember, learn_skill, immune_check, update_organ, open_panel, ask_subagent.`
+      `Use tools only when requested: generate_image, render_media, list_files, read_file, search_files, patch_file, run_code, search_library, lookup_db, web_search, web_navigate, web_click, web_scroll, web_find, remember, learn_skill, immune_check, update_organ, open_panel, ask_subagent.`
     );
   }
 

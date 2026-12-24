@@ -1,6 +1,6 @@
 <div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
   <img src="https://cdn.jsdelivr.net/gh/DannyB-bit/construct-u@main/construct-u-collective-signature-1024.png" alt="Construct U by TheAiCollective.art" width="200" />
-  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.28.9)</h1>
+  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.29.0)</h1>
   <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
     <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
   </p>
@@ -8,7 +8,7 @@
     A private, local-first 3-column AI studio for <strong>phones, laptops &amp; desktops</strong> — with built-in <strong>FEQ v4.6.1 (<code>Qwen4-35B-A3B</code> + 27L Vision &amp; <code>Muse-Glimmer-1.5-30B-Anywhere</code>)</strong>, live web search, media creation &amp; an 81-language code editor.
   </p>
   <p>
-    <a href="https://github.com/DannyB-bit/construct-u/releases/tag/v1.28.9"><img src="https://img.shields.io/badge/Release-v1.28.9-a855f7?style=flat-square" alt="v1.28.9" /></a>
+    <a href="https://github.com/DannyB-bit/construct-u/releases/tag/v1.29.0"><img src="https://img.shields.io/badge/Release-v1.29.0-a855f7?style=flat-square" alt="v1.29.0" /></a>
     <img src="https://img.shields.io/badge/Built--In%20Engine-FEQ%20v4.6.1%20%7C%20Qwen4%20%2B%20Muse--Glimmer-0ea5e9?style=flat-square" alt="FEQ v4.6.1" />
     <img src="https://img.shields.io/badge/Zero%20Termux-Android%20APK%20Native-22c55e?style=flat-square" alt="Zero Termux Android APK" />
     <img src="https://img.shields.io/badge/Live%20Web-ESPN%20%7C%20News%20%7C%20Weather%20%7C%20Markets-10b981?style=flat-square" alt="Live Web Search" />
@@ -41,13 +41,13 @@ Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook
 
 Just click the button for your phone or computer below — **no terminal, no Termux, and no coding skills required.**
 
-| Your Device | Direct Download (v1.28.9) | How to Start |
+| Your Device | Direct Download (v1.29.0) | How to Start |
 | :--- | :--- | :--- |
-| **Android Phone or Tablet** *(Zero Termux)* | **[Download Android App (`.apk`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct-U-android-arm64.apk)** | 1. Tap the download.<br/>2. Open the `.apk` to install *(uninstall any older version first)*.<br/>3. Open **Construct U** → tap **Download Local AI** (or switch to free Google Gemini in the model pill). |
-| **Mac — Apple Silicon (M1 / M2 / M3 / M4)** | **[Download Mac M-Series (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct.U_1.28.9_aarch64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
-| **Mac — Intel** | **[Download Mac Intel (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct.U_1.28.9_x64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
-| **Windows 10 / 11** *(Recommended)* | **[Download Windows Installer (`.exe`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct.U_1.28.9_x64-setup.exe)** · **[`.msi`](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct.U_1.28.9_x64_en-US.msi)** | Double-click the `.exe` (or `.msi`), follow the installer prompts, and launch **Construct U**. |
-| **Linux / SteamOS / Raspberry Pi** | **[Download `.AppImage`](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct.U_1.28.9_amd64.AppImage)** · **[`.deb`](https://github.com/DannyB-bit/construct-u/releases/download/v1.28.9/Construct.U_1.28.9_amd64.deb)** | **`.AppImage`:** right-click → *Properties → Allow executing* → double-click.<br/>**`.deb`:** double-click to install (Ubuntu/Debian/Mint). |
+| **Android Phone or Tablet** *(Zero Termux)* | **[Download Android App (`.apk`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct-U-android-arm64.apk)** | 1. Tap the download.<br/>2. Open the `.apk` to install *(uninstall any older version first)*.<br/>3. Open **Construct U** → tap **Download Local AI** (or switch to free Google Gemini in the model pill). |
+| **Mac — Apple Silicon (M1 / M2 / M3 / M4)** | **[Download Mac M-Series (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct.U_1.29.0_aarch64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
+| **Mac — Intel** | **[Download Mac Intel (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct.U_1.29.0_x64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
+| **Windows 10 / 11** *(Recommended)* | **[Download Windows Installer (`.exe`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct.U_1.29.0_x64-setup.exe)** · **[`.msi`](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct.U_1.29.0_x64_en-US.msi)** | Double-click the `.exe` (or `.msi`), follow the installer prompts, and launch **Construct U**. |
+| **Linux / SteamOS / Raspberry Pi** | **[Download `.AppImage`](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct.U_1.29.0_amd64.AppImage)** · **[`.deb`](https://github.com/DannyB-bit/construct-u/releases/download/v1.29.0/Construct.U_1.29.0_amd64.deb)** | **`.AppImage`:** right-click → *Properties → Allow executing* → double-click.<br/>**`.deb`:** double-click to install (Ubuntu/Debian/Mint). |
 | **iPhone &amp; iPad** *(Web App)* | **[Open Latest Release Page](https://github.com/DannyB-bit/construct-u/releases/latest)** | Open Construct U in **Safari** → tap **Share** → **Add to Home Screen**. |
 
 > **Need the full release page with all files &amp; notes?** → **[github.com/DannyB-bit/construct-u/releases/latest](https://github.com/DannyB-bit/construct-u/releases/latest)**
@@ -86,7 +86,10 @@ feq --help
 
 ---
 
-## Highlights (v1.28.9)
+## Highlights (v1.29.0)
+
+- **Autonomous WebGL2 Live Web Browser &amp; `apt`-Style Telemetry Stream (`web-navigator.js`):** Gives every AI model precision browser tools (`web_search`, `web_navigate`, `web_click`, `web_scroll`, `web_find`) with full **Back / Forward / Reload / Omnibar**, extracted headings &amp; numbered clickable links, in-page `<mark>` find highlights, strict **SSRF-SAFE** protection, a **brand-free WebGL2 holographic Live Browser Overview** with animated AI cursor &amp; click ripples, and a theme-oriented Linux **`apt update`-style horizontal real-telemetry stream** (`Hit:` / `Get:` / `Nav:` / `Click:` / `Ign:` + progress bar).
+- **Real-Time Sentence-Streaming Live Talk Mic &amp; Native Permissions:** Speaks replies aloud **sentence-by-sentence while tokens stream**, with `<think>`/`<tool>`/code sanitizer, multi-round tool-call support, natural voice selection, VoiceStudio → browser fallback, 5-bar live `AudioContext` equalizer wave, Hands-Free **`Auto-Send`** (including Safari `onend` recovery), barge-in interrupt, and native **macOS (`Info.plist`) &amp; Android (`RECORD_AUDIO`)** microphone permissions.
 
 - **True Zero-Termux Native Embedded FEQ v4.6.1:** Both pure-C11 engines (`qmxy_muse_glimmer_30b.c` and `qmxy_qwen4_256.c`) + a pure-Rust Byte-Level BPE tokenizer and resumable Hugging Face downloader are compiled directly inside the **Android ARM64 `.apk`** and every **Desktop installer**.
 - **Dual Frontier Local Models:** Run **`Qwen4-35B-A3B` + 27L Vision** (`TheAiCollectiveART/Qwen4-35b-a3b-Anywhere`, fast sparse MoE default) OR Meta's 52-layer dense **`Muse-Glimmer-1.5-30B-Anywhere`** (`TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere`, ideal for Android &amp; lower storage) in both `NVQ2F-68` and `RVQ92_sym10` tiers.

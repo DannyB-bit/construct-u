@@ -62,7 +62,8 @@
 
   const CHANNELS = {
     espnLive: {
-      name: 'ESPN Live',
+      name: 'Live Sports',
+      proto: 'live://sports',
       group: ['web'],
       weight: 4.0,
       async run(q) {
@@ -105,7 +106,7 @@
               title: `${ev.shortName || ev.name} — ${detail}`,
               url: link,
               snippet: `[${lg.label}] ${ev.name || ev.shortName}. Start/Status: ${detail} (UTC: ${ev.date || ''}).${scoreStr}${tvStr}${venueStr}`,
-              source: 'ESPN Live',
+              source: 'Live Sports',
             });
           }
         }));
@@ -115,6 +116,7 @@
     },
     liveMarkets: {
       name: 'Live Markets',
+      proto: 'live://markets',
       group: ['web'],
       weight: 3.4,
       async run(q) {
@@ -138,7 +140,7 @@
               out.push({
                 title: `${id.toUpperCase()} Live Price: $${Number(row.usd).toLocaleString('en-US')}${chg}`,
                 url: `https://www.coingecko.com/en/coins/${id}`,
-                snippet: `Real-time CoinGecko USD spot price for ${id}: $${row.usd}${chg}.`,
+                snippet: `Real-time USD spot price for ${id}: $${row.usd}${chg}.`,
                 source: 'Live Markets',
               });
             }
@@ -164,6 +166,7 @@
     },
     liveWeb: {
       name: 'Live News',
+      proto: 'live://news',
       group: ['web'],
       weight: 2.8,
       async run(q) {
@@ -189,7 +192,8 @@
       }
     },
     wikipedia: {
-      name: 'Wikipedia',
+      name: 'Encyclopedia',
+      proto: 'live://reference',
       group: ['web', 'academic'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=5&format=json&origin=*`);
@@ -197,25 +201,27 @@
           title: x.title,
           url: `https://en.wikipedia.org/wiki/${encodeURIComponent(x.title.replace(/ /g, '_'))}`,
           snippet: stripHtml(x.snippet),
-          source: 'Wikipedia'
+          source: 'Encyclopedia'
         }));
       }
     },
     duckduckgo: {
-      name: 'DuckDuckGo',
+      name: 'Web Index',
+      proto: 'live://index',
       group: ['web'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`);
         const items = [];
-        if (d.AbstractText && d.AbstractURL) items.push({ title: d.Heading || q, url: d.AbstractURL, snippet: d.AbstractText, source: d.AbstractSource || 'DuckDuckGo' });
+        if (d.AbstractText && d.AbstractURL) items.push({ title: d.Heading || q, url: d.AbstractURL, snippet: d.AbstractText, source: 'Web Index' });
         (d.RelatedTopics || []).slice(0, 5).forEach((t) => {
-          if (t.Text && t.FirstURL) items.push({ title: t.Text.split(' - ')[0].slice(0, 72), url: t.FirstURL, snippet: t.Text, source: 'DuckDuckGo' });
+          if (t.Text && t.FirstURL) items.push({ title: t.Text.split(' - ')[0].slice(0, 72), url: t.FirstURL, snippet: t.Text, source: 'Web Index' });
         });
         return items;
       }
     },
     hackernews: {
-      name: 'HackerNews',
+      name: 'Tech Feed',
+      proto: 'live://tech',
       group: ['web', 'code'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&hitsPerPage=5`);
@@ -223,12 +229,13 @@
           title: h.title,
           url: h.url || `https://news.ycombinator.com/item?id=${h.objectID}`,
           snippet: `${h.points || 0} pts · ${h.num_comments || 0} comments${h.author ? ' · by ' + h.author : ''}`,
-          source: 'HackerNews'
+          source: 'Tech Feed'
         }));
       }
     },
     stackoverflow: {
-      name: 'StackOverflow',
+      name: 'Dev Q&A',
+      proto: 'live://qa',
       group: ['web', 'code'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&site=stackoverflow&q=${encodeURIComponent(q)}&pagesize=5`);
@@ -236,12 +243,13 @@
           title: stripHtml(x.title),
           url: x.link,
           snippet: `Score ${x.score} · ${x.answer_count} answers${x.is_answered ? ' · ✓ answered' : ''} · tags: ${(x.tags || []).slice(0, 4).join(', ')}`,
-          source: 'StackOverflow'
+          source: 'Dev Q&A'
         }));
       }
     },
     github: {
-      name: 'GitHub',
+      name: 'Open Code',
+      proto: 'live://code',
       group: ['web', 'code'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&per_page=5`);
@@ -249,12 +257,13 @@
           title: r.full_name,
           url: r.html_url,
           snippet: `${r.language || 'multi'} · ★ ${r.stargazers_count} · ${r.description || 'Repository'}`,
-          source: 'GitHub'
+          source: 'Open Code'
         }));
       }
     },
     openalex: {
-      name: 'OpenAlex',
+      name: 'Research',
+      proto: 'live://research',
       group: ['web', 'academic'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=5`);
@@ -262,12 +271,13 @@
           title: w.title || 'Untitled paper',
           url: w.doi ? (w.doi.startsWith('http') ? w.doi : `https://doi.org/${w.doi}`) : (w.id || ''),
           snippet: `${w.publication_year || ''} · cited by ${w.cited_by_count || 0}${w.primary_location?.source?.display_name ? ' · ' + w.primary_location.source.display_name : ''}`,
-          source: 'OpenAlex'
+          source: 'Research'
         })).filter((x) => x.url);
       }
     },
     mdn: {
-      name: 'MDN Docs',
+      name: 'Web Docs',
+      proto: 'live://docs',
       group: ['code'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://developer.mozilla.org/api/v1/search?q=${encodeURIComponent(q)}&locale=en-US&size=5`);
@@ -275,12 +285,13 @@
           title: doc.title,
           url: `https://developer.mozilla.org${doc.mdn_url}`,
           snippet: stripHtml(doc.summary || ''),
-          source: 'MDN'
+          source: 'Web Docs'
         }));
       }
     },
     crates: {
-      name: 'crates.io',
+      name: 'Rust Crates',
+      proto: 'live://crates',
       group: ['code'],
       async run(q) {
         const directUrl = `https://crates.io/api/v1/crates?q=${encodeURIComponent(q)}&per_page=5`;
@@ -296,14 +307,15 @@
           title: `${c.name} v${c.max_stable_version || c.newest_version}`,
           url: `https://crates.io/crates/${encodeURIComponent(c.name)}`,
           snippet: `Rust crate · ${c.downloads?.toLocaleString?.() || c.downloads || 0} downloads · ${c.description || ''}`,
-          source: 'crates.io',
+          source: 'Rust Crates',
           pkg: c.name,
           version: c.max_stable_version || c.newest_version
         }));
       }
     },
     npm: {
-      name: 'npm',
+      name: 'JS Packages',
+      proto: 'live://packages',
       group: ['code'],
       async run(q) {
         const d = await fetchJsonWithTimeout(`https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(q)}&size=5`);
@@ -313,7 +325,7 @@
             title: `${p.name} v${p.version}`,
             url: p.links?.npm || `https://www.npmjs.com/package/${encodeURIComponent(p.name)}`,
             snippet: `Node/React/TS package · ${p.description || ''}`,
-            source: 'npm',
+            source: 'JS Packages',
             pkg: p.name,
             version: p.version
           };
@@ -321,18 +333,19 @@
       }
     },
     iiab: {
-      name: 'IIAB Offline',
+      name: 'Offline Archive',
+      proto: 'local://archive',
       group: ['web', 'code', 'academic'],
       async run(q) {
         const customUrl = (typeof localStorage !== 'undefined' && localStorage.getItem('construct_u_iiab_url')) || '';
         const qp = `q=${encodeURIComponent(q)}&limit=5${customUrl ? `&url=${encodeURIComponent(customUrl)}` : ''}`;
         const d = await fetchJsonWithTimeout(`http://127.0.0.1:8766/iiab/search?${qp}`, 2800);
-        if (!d || !d.reachable) throw new Error((d && d.error) || 'IIAB/Kiwix offline');
+        if (!d || !d.reachable) throw new Error((d && d.error) || 'Offline archive unavailable');
         return (d.results || []).map((r) => ({
           title: r.title,
           url: r.url,
-          snippet: r.snippet || 'Offline IIAB / Kiwix ZIM entry',
-          source: 'IIAB Offline'
+          snippet: r.snippet || 'Offline archive entry',
+          source: 'Offline Archive'
         }));
       }
     }
@@ -355,7 +368,11 @@
     const stats = [];
 
     for (const run of channelRuns) {
-      stats.push({ name: run.name, ok: run.ok, count: run.items.length, ms: run.ms, error: run.error || '' });
+      const approxBytes = run.ok
+        ? run.items.reduce((acc, it) => acc + String(it.title || '').length + String(it.snippet || '').length + String(it.url || '').length + 24, 0)
+        : 0;
+      const topTitle = run.ok && run.items[0] ? String(run.items[0].title || '').slice(0, 64) : '';
+      stats.push({ name: run.name, proto: run.proto || 'live://web', ok: run.ok, count: run.items.length, bytes: approxBytes, topTitle, ms: run.ms, error: run.error || '' });
       if (!run.ok) continue;
       const weight = Number(run.weight || 1.0);
       run.items.forEach((item, idx) => {
@@ -367,7 +384,7 @@
         const hay = `${item.title} ${item.url}`.toLowerCase();
         if (entities.some((e) => hay.includes(e))) delta *= 1.2;
         if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.015 * weight;
-        if (item.source === 'ESPN Live' || item.source === 'Live Weather' || item.source === 'Live Markets') delta += 0.18;
+        if (item.source === 'Live Sports' || item.source === 'Live Weather' || item.source === 'Live Markets') delta += 0.18;
         else if (item.source === 'Live News') delta += 0.09;
         entry.rrf += delta;
         if (!entry.sources.includes(item.source)) entry.sources.push(item.source);
@@ -399,9 +416,9 @@
       const t0 = Date.now();
       try {
         const items = await ch.run(q);
-        return { name: ch.name, weight: ch.weight || 1.0, ok: true, items, ms: Date.now() - t0 };
+        return { name: ch.name, proto: ch.proto || 'live://web', weight: ch.weight || 1.0, ok: true, items, ms: Date.now() - t0 };
       } catch (err) {
-        return { name: ch.name, weight: ch.weight || 1.0, ok: false, items: [], ms: Date.now() - t0, error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'failed') };
+        return { name: ch.name, proto: ch.proto || 'live://web', weight: ch.weight || 1.0, ok: false, items: [], ms: Date.now() - t0, error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'failed') };
       }
     }));
 
@@ -506,19 +523,49 @@
     endpoints.push(`http://127.0.0.1:8080/v1/web/fetch?url=${enc}`);
     let lastErr = 'No web fetch proxy reachable.';
     for (const ep of endpoints) {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 6500);
       try {
-        const d = await fetchJsonWithTimeout(ep, 6000);
-        if (d && d.ok) return d;
-        if (d && d.error) lastErr = d.error;
+        const res = await fetch(ep, { signal: ctrl.signal });
+        let d = null;
+        try { d = await res.json(); } catch (_e) { d = null; }
+        if (res.ok && d && d.ok) {
+          let domain = d.domain || '';
+          if (!domain) {
+            try { domain = new URL(d.url || clean).hostname; } catch (_e) { domain = ''; }
+          }
+          const text = String(d.text || '');
+          return {
+            ok: true,
+            url: d.url || clean,
+            domain,
+            title: String(d.title || clean),
+            headings: Array.isArray(d.headings) ? d.headings : [],
+            links: Array.isArray(d.links) ? d.links : [],
+            text,
+            totalChars: Number(d.totalChars || text.length),
+            bytes: Number(d.bytes || text.length),
+          };
+        }
+        if (d && d.error) {
+          lastErr = String(d.error);
+          if (/only public|blocked|private|loopback|non-public|disallowed|ssrf/i.test(lastErr)) {
+            return { ok: false, url: clean, error: lastErr };
+          }
+        } else if (!res.ok) {
+          lastErr = `HTTP ${res.status}`;
+        }
       } catch (err) {
         lastErr = err?.message || String(err);
+      } finally {
+        clearTimeout(tid);
       }
     }
-    return { ok: false, error: lastErr };
+    return { ok: false, url: clean, error: lastErr };
   }
 
   const api = {
-    version: '1.5.0',
+    version: '1.6.0',
     RRF_K,
     setBridgeUrl,
     channelNames: () => Object.values(CHANNELS).map((c) => c.name),

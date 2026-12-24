@@ -711,13 +711,15 @@
     setPanelOpen('left', true);
     switchLeftTab('research');
     dom.researchQuery.value = q;
-    dom.researchStatus.textContent = `Fan-out (${mode}) across live sources for "${q}"...`;
+    // Allow pasting a direct URL into the search bar to navigate in the Live Web Browser plugin
+    if (/^https?:\/\//i.test(q) && window.ConstructUWebNavigator && typeof window.ConstructUWebNavigator.navigate === 'function') {
+      await window.ConstructUWebNavigator.navigate(q);
+      return [];
+    }
+    dom.researchStatus.textContent = `Fan-out (${mode}) across live channels for "${q}"...`;
     dom.researchResults.innerHTML = '';
     dom.researchChannels.innerHTML = '';
     dom.researchDigestCard.classList.add('hidden');
-    if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.startSearch === 'function') {
-      window.ConstructUApiHighway.startSearch(q, mode);
-    }
 
     if (!state.researchHistory.includes(q)) {
       state.researchHistory.unshift(q);
@@ -725,14 +727,22 @@
       renderResearchHistory();
     }
 
-    const res = await KNOW.search(q, mode);
+    let res = null;
+    if (window.ConstructUWebNavigator && typeof window.ConstructUWebNavigator.search === 'function') {
+      res = await window.ConstructUWebNavigator.search(q, mode);
+    } else {
+      if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.startSearch === 'function') {
+        window.ConstructUApiHighway.startSearch(q, mode);
+      }
+      res = await KNOW.search(q, mode);
+      if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.updateFromSearch === 'function') {
+        window.ConstructUApiHighway.updateFromSearch(res);
+      }
+    }
     state.lastResearch = res;
     renderResearchResults(res);
-    if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.updateFromSearch === 'function') {
-      window.ConstructUApiHighway.updateFromSearch(res);
-    }
-    OR.log.add('web-trinity', 'deep-search', `"${q}" (${mode}) → ${res.results.length} fused${res.cached ? ' [cache]' : ''}`);
-    return res.results;
+    OR.log.add('web-trinity', 'deep-search', `"${q}" (${mode}) → ${(res.results || []).length} fused${res.cached ? ' [cache]' : ''}`);
+    return res.results || [];
   }
 
   function renderResearchResults(payload) {
@@ -786,11 +796,16 @@
       readBtn.addEventListener('click', async () => {
         readBtn.textContent = 'Reading…';
         try {
-          const d = await KNOW.fetchPage(r.url);
-          if (d && d.ok && window.ConstructUApiHighway && typeof window.ConstructUApiHighway.showFetch === 'function') {
-            window.ConstructUApiHighway.showFetch(d.url || r.url, d.title || r.title, d.text || '');
+          if (window.ConstructUWebNavigator && typeof window.ConstructUWebNavigator.navigate === 'function') {
+            const navRes = await window.ConstructUWebNavigator.navigate(r.url);
+            if (!navRes || !navRes.ok) showToast((navRes && navRes.error) || 'Could not read page', 'warn');
           } else {
-            showToast((d && d.error) || 'Could not read page', 'warn');
+            const d = await KNOW.fetchPage(r.url);
+            if (d && d.ok && window.ConstructUApiHighway && typeof window.ConstructUApiHighway.showFetch === 'function') {
+              window.ConstructUApiHighway.showFetch(d.url || r.url, d.title || r.title, d.text || '');
+            } else {
+              showToast((d && d.error) || 'Could not read page', 'warn');
+            }
           }
         } catch (_e) {
           showToast('Could not read page', 'warn');
@@ -2717,7 +2732,10 @@
   }
 
   if (GPU_BG) GPU_BG.init(document.getElementById('gpu-backdrop'));
-  if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.init === 'function') {
+  window.ConstructUAddContext = addContextItem;
+  if (window.ConstructUWebNavigator && typeof window.ConstructUWebNavigator.init === 'function') {
+    window.ConstructUWebNavigator.init();
+  } else if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.init === 'function') {
     window.ConstructUApiHighway.init();
   }
   if (window.ConstructUBodyOrgans) window.ConstructUBodyOrgans.init();
