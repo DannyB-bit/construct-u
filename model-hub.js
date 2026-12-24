@@ -409,7 +409,11 @@
     const desktopCmd = isWin
       ? 'irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex'
       : 'curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
+    const desktopMuseCmd = isWin
+      ? '$env:FEQ_MODEL="muse-glimmer"; irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex'
+      : 'FEQ_MODEL=muse-glimmer curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
     const termuxCmd = 'pkg install git python clang && curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
+    const termuxMuseCmd = 'pkg install git python clang && FEQ_MODEL=muse-glimmer curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
 
     const modal = document.createElement('div');
     modal.id = 'cu-feq-setup-modal';
@@ -431,10 +435,14 @@
         <div class="cu-legal-body">
           ${mobile ? `
             <h3>Option 1 · Run Locally on Android (Termux)</h3>
-            <p>Install <strong>Termux</strong>, paste this 1-line command to download <code>Qwen4-35B-A3B</code> + FEQ v4.6 right on your phone (or add <code>FEQ_MODEL=muse-glimmer</code> for Muse-Glimmer-1.5-30B):</p>
+            <p>Install <strong>Termux</strong>, then paste either 1-line command to run <strong>Qwen4-35B-A3B</strong> or <strong>Muse-Glimmer-1.5-30B-Anywhere</strong> right on your phone:</p>
             <div class="cu-setup-cmd-row">
               <code id="cu-setup-cmd-text">${esc(termuxCmd)}</code>
               <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
+            </div>
+            <div class="cu-setup-cmd-row">
+              <code id="cu-setup-muse-cmd-text">${esc(termuxMuseCmd)}</code>
+              <button type="button" class="pill-btn small primary" id="cu-setup-muse-copy-btn">Copy</button>
             </div>
             <h3>Option 2 · Connect Your Own Home PC / Mac on Wi-Fi</h3>
             <p>If FEQ is running on your own computer at home, enter its local Wi-Fi address:</p>
@@ -443,11 +451,17 @@
               <button type="button" class="pill-btn small primary" id="cu-setup-lan-btn">Connect</button>
             </div>
           ` : `
-            <h3>1-Click Local Model Download (FEQ v4.6 · Qwen4-35B or Muse-Glimmer-30B)</h3>
-            <p>Downloads <code>TheAiCollectiveART/Qwen4-35b-a3b-Anywhere</code> (27L Vision included) and starts <code>:8080</code> automatically. For Meta's 30B dense model, run with <code>FEQ_MODEL=muse-glimmer</code> (<code>TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere</code>):</p>
+            <h3>1-Click Local · Qwen4-35B-A3B + 27L Vision (Default)</h3>
+            <p>Downloads <code>TheAiCollectiveART/Qwen4-35b-a3b-Anywhere</code> and starts <code>:8080</code> automatically:</p>
             <div class="cu-setup-cmd-row">
               <code id="cu-setup-cmd-text">${esc(desktopCmd)}</code>
               <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
+            </div>
+            <h3>1-Click Local · Muse-Glimmer-1.5-30B-Anywhere (Meta 30B Dense)</h3>
+            <p>Downloads <code>TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere</code> (<code>NVQ2F-68</code> + <code>RVQ92_sym10</code>) and starts <code>:8080</code> automatically:</p>
+            <div class="cu-setup-cmd-row">
+              <code id="cu-setup-muse-cmd-text">${esc(desktopMuseCmd)}</code>
+              <button type="button" class="pill-btn small primary" id="cu-setup-muse-copy-btn">Copy</button>
             </div>
           `}
           <h3>Or Use Any Other Local / Cloud Model Instantly</h3>
@@ -478,6 +492,16 @@
       });
     }
 
+    const museCopyBtn = modal.querySelector('#cu-setup-muse-copy-btn');
+    const museCmdText = modal.querySelector('#cu-setup-muse-cmd-text');
+    if (museCopyBtn && museCmdText) {
+      museCopyBtn.addEventListener('click', async () => {
+        const ok = await copyTextSafe(museCmdText.textContent || '');
+        museCopyBtn.textContent = ok ? 'Copied!' : 'Select & Copy';
+        setTimeout(() => { museCopyBtn.textContent = 'Copy'; }, 1800);
+      });
+    }
+
     const lanBtn = modal.querySelector('#cu-setup-lan-btn');
     const lanInput = modal.querySelector('#cu-setup-lan-input');
     const statusEl = modal.querySelector('#cu-setup-status');
@@ -492,7 +516,7 @@
           const st = await fetchJson(`${base}/v1/feq/status`, '', 3000);
           if (st && st.ok) {
             if (hostApi) {
-              hostApi.applySettings({ provider: 'openai', endpoint: `${base}/v1/chat/completions`, model: 'qwen4-35b-a3b' });
+              hostApi.applySettings({ provider: 'openai', endpoint: `${base}/v1/chat/completions`, model: st.arch === 'muse_glimmer_1_5_30b' ? 'muse-glimmer-1.5-30b' : 'qwen4-35b-a3b' });
             }
             feqStatus = st;
             closeFeqSetupSheet();
