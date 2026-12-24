@@ -1,6 +1,6 @@
 [package]
 name = "construct-u-app"
-version = "1.27.1"
+version = "1.28.0"
 description = "Construct U — Universal AI Operating Room Harness by TheAiCollective.art"
 authors = ["TheAiCollective.art"]
 license = "Apache-2.0"
@@ -12,8 +12,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+regex = "1"

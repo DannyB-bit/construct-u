@@ -1,80 +1,100 @@
-// Construct U — Native Tauri v2 App Entry (macOS, Windows, Linux, Android, iOS)
+// Construct U — Native Tauri v2 App Entry with Embedded FEQ v4.6 C11 Engine
+// (macOS, Windows, Linux, Android ARM64, iOS)
 // Copyright 2026 TheAiCollective.art — Apache-2.0 License
 
-#[cfg(target_os = "macos")]
+mod downloader;
+mod engine;
+mod server;
+mod tokenizer;
+
+use downloader::DownloaderState;
+use engine::EmbeddedEngine;
+use server::AppState;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::Manager;
+
 #[tauri::command]
 fn setup_default_feq() -> Result<String, String> {
-    let cmd = "curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash";
-    let script = format!(
-        "tell application \"Terminal\"\nactivate\ndo script \"{}\"\nend tell",
-        cmd
-    );
-    std::process::Command::new("osascript")
-        .arg("-e")
-        .arg(script)
-        .spawn()
-        .map_err(|e| format!("Could not open Terminal: {}", e))?;
-    Ok("desktop-macos".to_string())
+    Ok("embedded".to_string())
 }
 
-#[cfg(target_os = "windows")]
 #[tauri::command]
-fn setup_default_feq() -> Result<String, String> {
-    std::process::Command::new("cmd")
-        .args([
-            "/C",
-            "start",
-            "powershell",
-            "-NoExit",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            "irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex",
-        ])
-        .spawn()
-        .map_err(|e| format!("Could not open PowerShell: {}", e))?;
-    Ok("desktop-windows".to_string())
+fn feq_embedded_status(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    Ok(state.status_json())
 }
 
-#[cfg(target_os = "linux")]
 #[tauri::command]
-fn setup_default_feq() -> Result<String, String> {
-    let cmd = "curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash; echo ''; read -p 'Press Enter to close...'";
-    let launched = std::process::Command::new("x-terminal-emulator")
-        .args(["-e", "bash", "-lc", cmd])
-        .spawn()
-        .or_else(|_| {
-            std::process::Command::new("gnome-terminal")
-                .args(["--", "bash", "-lc", cmd])
-                .spawn()
-        })
-        .or_else(|_| {
-            std::process::Command::new("konsole")
-                .args(["-e", "bash", "-lc", cmd])
-                .spawn()
-        })
-        .or_else(|_| {
-            std::process::Command::new("bash")
-                .args([
-                    "-lc",
-                    "curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash",
-                ])
-                .spawn()
-        });
-    launched.map_err(|e| format!("Could not launch installer: {}", e))?;
-    Ok("desktop-linux".to_string())
+fn feq_start_download(
+    model: String,
+    tier: Option<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    state.start_download(&model, tier.as_deref().unwrap_or("nvq2f68"))
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
 #[tauri::command]
-fn setup_default_feq() -> Result<String, String> {
-    Ok("mobile".to_string())
+fn feq_cancel_download(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    state.downloader.cancel_active();
+    Ok(serde_json::json!({ "ok": true, "cancelled": true }))
+}
+
+#[tauri::command]
+fn feq_load_model(
+    model: String,
+    tier: Option<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    state.load_installed(&model, tier.as_deref().unwrap_or("nvq2f68"))
+}
+
+fn resolve_models_root(app: &tauri::App) -> PathBuf {
+    #[cfg(target_os = "android")]
+    {
+        if let Ok(dir) = app.path().app_data_dir() {
+            let p = dir.join("models");
+            let _ = std::fs::create_dir_all(&p);
+            return p;
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+            let p = PathBuf::from(home).join(".cache").join("feq").join("weights");
+            let _ = std::fs::create_dir_all(&p);
+            return p;
+        }
+    }
+    let fallback = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("models");
+    let _ = std::fs::create_dir_all(&fallback);
+    fallback
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![setup_default_feq])
+        .setup(|app| {
+            let models_root = resolve_models_root(app);
+            let state = AppState {
+                engine: EmbeddedEngine::new(),
+                downloader: Arc::new(DownloaderState::new()),
+                models_root,
+            };
+            app.manage(state.clone());
+            server::spawn_embedded_server(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            setup_default_feq,
+            feq_embedded_status,
+            feq_start_download,
+            feq_cancel_download,
+            feq_load_model
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Construct U");
 }

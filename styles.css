@@ -3342,3 +3342,76 @@ html[data-theme="white"] .cu-web-live-badge { color: #0369a1; }
 .mp-note.err { color: var(--danger, #f43f5e); }
 html[data-theme="color"] .composer-actions .icon-btn { color: #020102; }
 html[data-theme="color"] .composer-actions .icon-btn:hover { background: rgba(2, 1, 2, 0.08); }
+
+/* Native Embedded FEQ v4.6 Model Cards & Download Progress (v1.28.0) */
+.cu-native-model-card {
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.cu-native-model-card.active {
+  border-color: #10b981;
+}
+.cu-native-model-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cu-native-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #0ea5e9;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(14, 165, 233, 0.35);
+}
+.cu-native-model-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 6px 0 10px;
+  line-height: 1.4;
+}
+.cu-native-badge.ready {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #10b981;
+}
+.cu-dl-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.25);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.cu-dl-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #10b981);
+  transition: width 250ms ease;
+}
+.cu-dl-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text);
+}
+.cu-dl-file {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cu-dl-err {
+  font-size: 0.72rem;
+  color: #f43f5e;
+  margin-top: 6px;
+}

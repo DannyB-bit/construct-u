@@ -24,6 +24,7 @@
   let hostApi = null;
   let scanning = false;
   let feqStatus = null;
+  let embeddedStatus = null;
   let telemetryTimer = null;
   let cachedLastStats = loadCachedStats();
   const listeners = new Set();
@@ -167,20 +168,41 @@
     const base = getFeqBaseUrl();
     try {
       const data = await fetchJson(`${base}/v1/feq/status`, '', 2000);
+      if (data && data.embedded) {
+        embeddedStatus = data;
+      }
       if (data && data.ok) {
         data.last_stats = mergeAndPersistStats(data.last_stats);
         feqStatus = data;
-        if (hostApi && data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode)) {
+        if (hostApi) {
           const cur = hostApi.getSettings();
-          if (cur.feqMode !== data.mode) hostApi.applySettings({ feqMode: data.mode });
+          const patch = {};
+          if (data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode) && cur.feqMode !== data.mode) {
+            patch.feqMode = data.mode;
+          }
+          if (data.active_model && /:8080\b/.test(cur.endpoint || '') && cur.model !== data.active_model) {
+            patch.model = data.active_model;
+          }
+          if (Object.keys(patch).length) hostApi.applySettings(patch);
         }
       } else {
         feqStatus = null;
       }
     } catch (_e) {
       feqStatus = null;
+      // Fallback: query Tauri IPC directly if HTTP server is still binding
+      if (hasTauriInvoke()) {
+        try {
+          const ipc = await global.__TAURI__.core.invoke('feq_embedded_status');
+          if (ipc && ipc.embedded) {
+            embeddedStatus = ipc;
+            if (ipc.ok) feqStatus = ipc;
+          }
+        } catch (_ipcErr) { }
+      }
     }
     renderFeqBar();
+    renderNativeModalProgress();
     updatePill();
     emit();
     return feqStatus;
@@ -346,8 +368,156 @@
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   }
 
+  function hasTauriInvoke() {
+    return !!(global.__TAURI__ && global.__TAURI__.core && typeof global.__TAURI__.core.invoke === 'function');
+  }
+
   function hasDesktopTauriInvoke() {
-    return !isMobileDevice() && !!(global.__TAURI__ && global.__TAURI__.core && typeof global.__TAURI__.core.invoke === 'function');
+    return !isMobileDevice() && hasTauriInvoke();
+  }
+
+  function isEmbeddedRuntime() {
+    return !!(embeddedStatus && embeddedStatus.embedded) || hasTauriInvoke();
+  }
+
+  function formatGib(bytes) {
+    return (Number(bytes || 0) / 1073741824).toFixed(2);
+  }
+
+  async function callEmbeddedAction(httpPath, tauriCmd, payload) {
+    const base = getFeqBaseUrl();
+    try {
+      const r = await fetch(`${base}${httpPath}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+      });
+      if (r.ok) return await r.json();
+    } catch (_e) { }
+    if (hasTauriInvoke()) {
+      return await global.__TAURI__.core.invoke(tauriCmd, payload || {});
+    }
+    throw new Error('Embedded FEQ runtime unavailable');
+  }
+
+  async function startNativeModelDownload(modelId, tier) {
+    try {
+      await callEmbeddedAction('/v1/feq/download', 'feq_start_download', { model: modelId, tier: tier || 'nvq2f68' });
+      startSetupAutoPoll();
+      await fetchFeqStatus();
+    } catch (err) {
+      const st = document.getElementById('cu-setup-status');
+      if (st) st.textContent = `Could not start download: ${err.message || err}`;
+    }
+  }
+
+  async function loadNativeModel(modelId, tier) {
+    try {
+      await callEmbeddedAction('/v1/feq/load', 'feq_load_model', { model: modelId, tier: tier || 'nvq2f68' });
+      const st = document.getElementById('cu-setup-status');
+      if (st) st.textContent = `Loading ${modelId} into native C11 engine…`;
+      startSetupAutoPoll();
+      await fetchFeqStatus();
+    } catch (err) {
+      const st = document.getElementById('cu-setup-status');
+      if (st) st.textContent = `Could not load model: ${err.message || err}`;
+    }
+  }
+
+  async function cancelNativeDownload() {
+    try {
+      await callEmbeddedAction('/v1/feq/cancel-download', 'feq_cancel_download', {});
+      await fetchFeqStatus();
+    } catch (_e) { }
+  }
+
+  function renderNativeModelCardHtml(spec) {
+    const es = embeddedStatus || {};
+    const installed = Array.isArray(es.installed_models) && es.installed_models.includes(spec.id);
+    const active = es.ok && es.active_model === spec.id;
+    const dl = es.download || {};
+    const dlThis = !!(dl.active && dl.model === spec.id);
+    const dlOther = !!(dl.active && dl.model !== spec.id);
+    const pct = Number(dl.pct || 0).toFixed(1);
+    const errText = (!dl.active && dl.model === spec.id && dl.error) ? dl.error : '';
+
+    let actionHtml = '';
+    if (active) {
+      actionHtml = `<span class="cu-native-badge ready">● Running Live</span>`;
+    } else if (dlThis) {
+      actionHtml = `
+        <div class="cu-dl-bar"><div class="cu-dl-fill" style="width:${Math.max(1, Number(dl.pct || 0))}%"></div></div>
+        <div class="cu-dl-meta">
+          <span>${esc(pct)}% · ${esc(formatGib(dl.bytes_done))} / ${esc(formatGib(dl.bytes_total))} GiB · ${esc(Number(dl.speed_mbps || 0).toFixed(1))} MB/s</span>
+          <button type="button" class="pill-btn small" data-cu-dl-cancel="1">Cancel</button>
+        </div>
+        <div class="cu-dl-file">${esc(dl.files_done || 0)}/${esc(dl.files_total || 0)} · ${esc(dl.file || '')}</div>
+      `;
+    } else if (installed) {
+      actionHtml = `<button type="button" class="pill-btn small primary" data-cu-load-model="${esc(spec.id)}">▶ Load &amp; Start</button>`;
+    } else {
+      actionHtml = `<button type="button" class="pill-btn small primary" data-cu-dl-model="${esc(spec.id)}" ${dlOther ? 'disabled' : ''}>⬇ Download &amp; Start (${esc(spec.sizeLabel)})</button>`;
+    }
+
+    return `
+      <div class="cu-native-model-card ${active ? 'active' : ''}">
+        <div class="cu-native-model-head">
+          <strong>${esc(spec.title)}</strong>
+          <span class="cu-native-tag">${esc(spec.tag)}</span>
+        </div>
+        <p class="cu-native-model-desc">${esc(spec.desc)}</p>
+        <div class="cu-native-model-actions">${actionHtml}</div>
+        ${errText ? `<div class="cu-dl-err">${esc(errText)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  const NATIVE_MODELS = [
+    {
+      id: 'muse-glimmer-1.5-30b',
+      title: 'Muse-Glimmer-1.5-30B-Anywhere',
+      tag: 'Recommended · Android & Laptops',
+      sizeLabel: '9.15 GiB',
+      desc: 'Meta 30B dense model quantized to FEQ NVQ2F-68 (2.125 bpw, ~520 MiB RAM). Zero Termux, runs natively inside Construct U.',
+    },
+    {
+      id: 'qwen4-35b-a3b',
+      title: 'Qwen4-35B-A3B-Anywhere',
+      tag: '35B MoE · High Storage',
+      sizeLabel: '29.4 GiB',
+      desc: 'Full 40-layer Qwen4 MoE quantized to FEQ NVQ2F-68. Best for desktops & devices with 35+ GiB free storage.',
+    },
+  ];
+
+  function bindNativeCardButtons(container) {
+    container.querySelectorAll('[data-cu-dl-model]').forEach((b) => {
+      b.addEventListener('click', () => startNativeModelDownload(b.dataset.cuDlModel, 'nvq2f68'));
+    });
+    container.querySelectorAll('[data-cu-load-model]').forEach((b) => {
+      b.addEventListener('click', () => loadNativeModel(b.dataset.cuLoadModel, 'nvq2f68'));
+    });
+    container.querySelectorAll('[data-cu-dl-cancel]').forEach((b) => {
+      b.addEventListener('click', () => cancelNativeDownload());
+    });
+  }
+
+  function renderNativeModalProgress() {
+    const wrap = document.getElementById('cu-native-models-wrap');
+    if (!wrap) return;
+    wrap.innerHTML = NATIVE_MODELS.map(renderNativeModelCardHtml).join('');
+    bindNativeCardButtons(wrap);
+    const st = document.getElementById('cu-setup-status');
+    if (st && embeddedStatus) {
+      if (embeddedStatus.ok) {
+        st.textContent = `Ready — ${embeddedStatus.active_model || 'local model'} is live inside Construct U!`;
+      } else if (embeddedStatus.download && embeddedStatus.download.active) {
+        st.textContent = `Downloading directly inside Construct U (resumable if paused)…`;
+      } else if (embeddedStatus.error) {
+        st.textContent = embeddedStatus.error;
+      } else {
+        st.textContent = '100% Built-In Native C11 Engine — zero Termux or terminal commands needed.';
+      }
+    }
   }
 
   function stopSetupAutoPoll() {
@@ -394,16 +564,20 @@
     if (setupPollTimer) return;
     setupPollTimer = global.setInterval(async () => {
       const st = await fetchFeqStatus();
+      const dlActive = !!(embeddedStatus && embeddedStatus.download && embeddedStatus.download.active);
       if (st && st.ok) {
         closeFeqSetupSheet();
         discoverAll();
+      } else if (!dlActive && !document.getElementById('cu-feq-setup-modal')) {
+        stopSetupAutoPoll();
       }
-    }, 3000);
+    }, 1000);
   }
 
   function openFeqSetupSheet() {
     closeFeqSetupSheet();
 
+    const embedded = isEmbeddedRuntime();
     const mobile = isMobileDevice();
     const isWin = /Windows/i.test(navigator.userAgent || '');
     const desktopCmd = isWin
@@ -412,8 +586,6 @@
     const desktopMuseCmd = isWin
       ? '$env:FEQ_MODEL="muse-glimmer"; irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex'
       : 'FEQ_MODEL=muse-glimmer curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
-    const termuxCmd = 'pkg install git python clang && curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
-    const termuxMuseCmd = 'pkg install git python clang && FEQ_MODEL=muse-glimmer curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash';
 
     const modal = document.createElement('div');
     modal.id = 'cu-feq-setup-modal';
@@ -421,31 +593,30 @@
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.innerHTML = `
-      <div class="cu-legal-card" style="max-width:520px;">
+      <div class="cu-legal-card" style="max-width:540px;">
         <div class="cu-legal-head">
           <div class="cu-legal-brand">
             <img class="cu-legal-crest" src="construct-u-collective-signature-1024.png" alt="Construct U" />
             <div>
-              <h2>Setup Local FEQ v4.6 · Qwen4-35B &amp; Muse-Glimmer-30B</h2>
-              <div class="cu-legal-sub">100% Local on Your Own Hardware · Zero Cloud Tracking</div>
+              <h2>${embedded ? 'Local AI Models · Built-In FEQ v4.6' : 'Setup Local FEQ v4.6 · Qwen4-35B &amp; Muse-Glimmer-30B'}</h2>
+              <div class="cu-legal-sub">${embedded ? 'Zero Termux · Zero Terminal · 100% Native On-Device' : '100% Local on Your Own Hardware · Zero Cloud Tracking'}</div>
             </div>
           </div>
           <button type="button" class="icon-btn" id="cu-feq-setup-close" aria-label="Close">&times;</button>
         </div>
         <div class="cu-legal-body">
-          ${mobile ? `
-            <h3>Option 1 · Run Locally on Android (Termux)</h3>
-            <p>Install <strong>Termux</strong>, then paste either 1-line command to run <strong>Qwen4-35B-A3B</strong> or <strong>Muse-Glimmer-1.5-30B-Anywhere</strong> right on your phone:</p>
-            <div class="cu-setup-cmd-row">
-              <code id="cu-setup-cmd-text">${esc(termuxCmd)}</code>
-              <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
-            </div>
-            <div class="cu-setup-cmd-row">
-              <code id="cu-setup-muse-cmd-text">${esc(termuxMuseCmd)}</code>
-              <button type="button" class="pill-btn small primary" id="cu-setup-muse-copy-btn">Copy</button>
-            </div>
-            <h3>Option 2 · Connect Your Own Home PC / Mac on Wi-Fi</h3>
-            <p>If FEQ is running on your own computer at home, enter its local Wi-Fi address:</p>
+          ${embedded ? `
+            <div id="cu-native-models-wrap">${NATIVE_MODELS.map(renderNativeModelCardHtml).join('')}</div>
+            <details style="margin-top:12px;">
+              <summary class="or-muted small" style="cursor:pointer;">Connect Home PC / Mac on Wi-Fi instead</summary>
+              <div class="cu-setup-cmd-row" style="margin-top:8px;">
+                <input type="text" id="cu-setup-lan-input" class="panel-input" placeholder="http://192.168.1.50:8080" />
+                <button type="button" class="pill-btn small primary" id="cu-setup-lan-btn">Connect</button>
+              </div>
+            </details>
+          ` : mobile ? `
+            <h3>Connect Your Own Home PC / Mac on Wi-Fi</h3>
+            <p>Enter your computer's local Wi-Fi FEQ address (or install the native Construct U APK for built-in zero-Termux download &amp; inference):</p>
             <div class="cu-setup-cmd-row">
               <input type="text" id="cu-setup-lan-input" class="panel-input" placeholder="http://192.168.1.50:8080" />
               <button type="button" class="pill-btn small primary" id="cu-setup-lan-btn">Connect</button>
@@ -469,11 +640,12 @@
           <div style="margin-top:8px;">
             <button type="button" class="pill-btn small" id="cu-setup-picker-btn">Open Model Picker</button>
           </div>
-          <div id="cu-setup-status" class="or-muted small" style="margin-top:10px;">Waiting for local FEQ on :8080…</div>
+          <div id="cu-setup-status" class="or-muted small" style="margin-top:10px;">${embedded ? '100% Built-In Native C11 Engine — zero Termux or terminal commands needed.' : 'Waiting for local FEQ on :8080…'}</div>
         </div>
       </div>
     `;
     document.body.appendChild(modal);
+    if (embedded) bindNativeCardButtons(modal);
 
     setupEscHandler = (e) => { if (e.key === 'Escape') closeFeqSetupSheet(); };
     document.addEventListener('keydown', setupEscHandler);
@@ -542,22 +714,7 @@
     startSetupAutoPoll();
   }
 
-  async function triggerDefaultFeqSetup(btnEl) {
-    if (hasDesktopTauriInvoke()) {
-      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Launching installer…'; }
-      try {
-        const res = await global.__TAURI__.core.invoke('setup_default_feq');
-        if (res === 'mobile') {
-          openFeqSetupSheet();
-          return;
-        }
-        if (btnEl) btnEl.textContent = 'Downloading Qwen4-35B… (auto-connects)';
-        startSetupAutoPoll();
-        return;
-      } catch (_e) {
-        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '⬇ Download Qwen4-35B'; }
-      }
-    }
+  async function triggerDefaultFeqSetup(_btnEl) {
     openFeqSetupSheet();
   }
 
@@ -573,20 +730,32 @@
     const online = !!(feqStatus && feqStatus.ok);
     const thinkOn = s.feqThink !== false;
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
-    const badgeText = online ? 'FEQ v4.5' : 'FEQ Offline';
+    const dl = (embeddedStatus && embeddedStatus.download) ? embeddedStatus.download : null;
+    const installedCount = (embeddedStatus && Array.isArray(embeddedStatus.installed_models)) ? embeddedStatus.installed_models.length : 0;
+    const badgeText = online ? 'FEQ v4.6' : (embeddedStatus && embeddedStatus.embedded ? 'FEQ v4.6 Ready' : 'FEQ Offline');
     const badgeTitle = online
-      ? 'FEQ v4.5.1 engine connected — automatic hardware & routing optimization active'
-      : 'Click to download & start the default Qwen4-35B-A3B model locally';
+      ? 'FEQ v4.6 native engine connected — automatic hardware & routing optimization active'
+      : 'Click to download & start Muse-Glimmer-1.5-30B or Qwen4-35B natively';
     const telemetryText = online ? formatTelemetry(ls) : '';
+    let rightHtml = '';
+    if (online) {
+      rightHtml = `<span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>`;
+      if (embeddedStatus && embeddedStatus.embedded) {
+        rightHtml += `<button type="button" class="feq-pill" id="feq-setup-btn" title="Manage built-in local models">Models</button>`;
+      }
+    } else if (dl && dl.active) {
+      rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="Click to view download progress">⬇ ${esc(dl.model || 'model')} ${esc(Number(dl.pct || 0).toFixed(1))}% · ${esc(Number(dl.speed_mbps || 0).toFixed(1))} MB/s</button>`;
+    } else if (embeddedStatus && embeddedStatus.embedded) {
+      rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="1-tap built-in native model manager">${installedCount > 0 ? '▶ Load Local AI' : '⬇ Get Local AI (1-Tap)'}</button>`;
+    } else {
+      rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="Setup local FEQ v4.6">⬇ Setup Local AI</button>`;
+    }
     feqBar.innerHTML = `
       <span class="feq-badge ${online ? 'on' : 'off'}" title="${esc(badgeTitle)}">
         <span class="mp-dot ${online ? 'on' : ''}"></span>${esc(badgeText)}
       </span>
-      <button type="button" class="feq-pill ${thinkOn ? 'on' : ''}" id="feq-think-btn" aria-pressed="${thinkOn}" title="Toggle Qwen4 <think> reasoning">Think ${thinkOn ? 'ON' : 'OFF'}</button>
-      ${online
-        ? `<span class="feq-telemetry" title="${esc(telemetryText)}">${esc(telemetryText)}</span>`
-        : `<button type="button" class="feq-pill active" id="feq-setup-btn" title="1-click download & start Qwen4-35B-A3B (FEQ v4.5.1)">⬇ ${hasDesktopTauriInvoke() ? 'Download & Start Qwen4-35B' : 'Setup Qwen4-35B'}</button>`
-      }
+      <button type="button" class="feq-pill ${thinkOn ? 'on' : ''}" id="feq-think-btn" aria-pressed="${thinkOn}" title="Toggle reasoning">Think ${thinkOn ? 'ON' : 'OFF'}</button>
+      ${rightHtml}
     `;
     const thinkBtn = feqBar.querySelector('#feq-think-btn');
     if (thinkBtn) thinkBtn.addEventListener('click', () => setFeqThink(!thinkOn));
@@ -789,7 +958,7 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.26.3',
+    VERSION: '1.28.0',
     PRESETS,
     bindHost,
     openPopover,

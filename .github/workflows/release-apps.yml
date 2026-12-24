@@ -57,6 +57,10 @@ jobs:
         with:
           tool: tauri-cli@2
 
+      - name: Run Native Embedded FEQ Unit Tests
+        if: matrix.os == 'ubuntu-22.04'
+        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml -- --nocapture
+
       - name: Stage Construct U Web UI into desktop/dist
         shell: bash
         run: |
@@ -123,6 +127,10 @@ jobs:
           echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
+      - name: Run Native Embedded FEQ Unit Tests
+        if: matrix.os == 'ubuntu-22.04'
+        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml -- --nocapture
+
       - name: Stage Construct U Web UI into desktop/dist
         run: |
           mkdir -p desktop/dist
@@ -134,6 +142,20 @@ jobs:
         run: |
           cargo tauri android init --ci
           cargo tauri icon ../construct-u-collective-signature-1024.png
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          mp = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          txt = mp.read_text(encoding="utf-8")
+          if 'android:usesCleartextTraffic=' not in txt:
+              txt = txt.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          if 'android:largeHeap=' not in txt:
+              txt = txt.replace('<application', '<application android:largeHeap="true"', 1)
+          mp.write_text(txt, encoding="utf-8")
+          print("Patched AndroidManifest.xml:\n", mp.read_text(encoding="utf-8"))
+          PY
+          grep -q 'android:usesCleartextTraffic="true"' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android:largeHeap="true"' src-tauri/gen/android/app/src/main/AndroidManifest.xml
 
       - name: Build Signed Android APK
         working-directory: desktop
@@ -189,6 +211,11 @@ jobs:
             ## Construct U ${{ steps.tag.outputs.name }} by [TheAiCollective.art](https://TheAiCollective.art)
 
             **100% Local & Privacy-First · Apache-2.0 License** (Credit: TheAiCollective.art)
+
+            ### What's New in ${{ steps.tag.outputs.name }} — True Zero-Termux Native FEQ v4.6
+            - **Embedded Pure-C11 Inference Engine:** Both **`Muse-Glimmer-1.5-30B-Anywhere`** (`NVQ2F-68` + `RVQ92_sym10`) and **`Qwen4-35B-A3B-Anywhere`** are compiled directly into the native Android ARM64 library (`libconstruct_u_app_lib.so`) and all Desktop apps.
+            - **Zero Termux / Zero Terminal Commands:** Open the app, tap **⬇ Download & Start** on **Muse-Glimmer-1.5-30B-Anywhere** (9.15 GiB, ~520 MiB RAM), and chat immediately with resumable Hugging Face downloads and real-time token streaming built right in.
+            - **Built-In Pure-Rust BPE Tokenizer & Local `:8080` SSE Server:** Full OpenAI-compatible API auto-starts inside the app and auto-loads your installed model on launch.
 
             ### Direct Downloads
             - **Android Phones & Tablets:** Download `Construct-U-android-arm64.apk` and tap to install.
