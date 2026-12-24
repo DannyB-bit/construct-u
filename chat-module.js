@@ -326,6 +326,12 @@
 
     const TOOL_NAMES_PAT = 'web_search|fetch_url|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening';
 
+    function compactUrlForPrompt(url) {
+      const u = String(url || '').trim();
+      if (!u || u.length > 90 || /news\.google\.com\/rss\/articles\//i.test(u)) return '';
+      return ` (${u})`;
+    }
+
     function sanitizeSearchQuery(raw) {
       let s = String(raw || '').trim();
       s = s.replace(/^["'`]+|["'`]+$/g, '').trim();
@@ -789,7 +795,7 @@
             if (!hits.length) {
               return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
             }
-            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Web'}] ${r.title} (${r.url})\n${r.snippet || ''}`).join('\n\n');
+            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n');
             return { title: `Web Search: "${cleanQ}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
           }
         } catch (err) {
@@ -1445,7 +1451,7 @@
         }
         hydrateLiveWebCard(liveWebCard, resolvedWebQuery, webHits);
         if (webHits.length) {
-          const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title} (${r.url}): ${r.snippet}`).join('\n');
+          const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title}${compactUrlForPrompt(r.url)}: ${r.snippet}`).join('\n');
           state.contextItems.push({ kind: 'web', label: 'Live Search Facts — answer the user directly in 1-3 concise natural sentences using these facts; never print boot logs, status headers, or tool lists', content: summary });
         }
       }
