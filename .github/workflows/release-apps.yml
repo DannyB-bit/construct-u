@@ -57,10 +57,6 @@ jobs:
         with:
           tool: tauri-cli@2
 
-      - name: Run Native Embedded FEQ Unit Tests
-        if: matrix.os == 'ubuntu-22.04'
-        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml -- --nocapture
-
       - name: Stage Construct U Web UI into desktop/dist
         shell: bash
         run: |
@@ -72,6 +68,10 @@ jobs:
         shell: bash
         working-directory: desktop
         run: cargo tauri icon ../construct-u-collective-signature-1024.png
+
+      - name: Run Native Embedded FEQ Unit Tests
+        if: matrix.os == 'ubuntu-22.04'
+        run: cargo test --manifest-path desktop/src-tauri/Cargo.toml -- --nocapture
 
       - name: Build Native App Bundle
         shell: bash
@@ -143,11 +143,13 @@ jobs:
           cargo tauri android init --ci
           cargo tauri icon ../construct-u-collective-signature-1024.png
           python3 - <<'PY'
+          import re
           from pathlib import Path
-          import sys
           mp = Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
           txt = mp.read_text(encoding="utf-8")
-          if 'android:usesCleartextTraffic=' not in txt:
+          if 'android:usesCleartextTraffic=' in txt:
+              txt = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', txt, count=1)
+          else:
               txt = txt.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
           if 'android:largeHeap=' not in txt:
               txt = txt.replace('<application', '<application android:largeHeap="true"', 1)

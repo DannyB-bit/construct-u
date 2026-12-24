@@ -323,7 +323,7 @@ impl EmbeddedEngine {
         let mode = self.get_meta().mode;
         let moe_top_k = if mode == "exact" { 8 } else { 6 };
 
-        let mut inner = self.inner.lock().map_err(|_| "engine lock poisoned")?;
+        let inner = self.inner.lock().map_err(|_| "engine lock poisoned")?;
         if inner.handle.is_null() {
             return Err("No local model loaded yet — tap Download & Start first.".to_string());
         }

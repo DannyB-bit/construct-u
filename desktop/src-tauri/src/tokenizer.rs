@@ -11,6 +11,7 @@ use std::path::Path;
 
 pub const MG_EOS_0: i32 = 200001;
 pub const MG_EOS_1: i32 = 200008;
+#[allow(dead_code)]
 pub const MG_EOM: i32 = 200007;
 
 pub const Q4_EOS: i32 = 248044;
@@ -248,6 +249,7 @@ impl SimpleBPE {
         ids
     }
 
+    #[allow(dead_code)]
     pub fn decode(&self, ids: &[i32]) -> String {
         let mut bytes: Vec<u8> = Vec::new();
         let mut out = String::new();
