@@ -287,7 +287,19 @@
     });
     updatePill();
     renderFeqBar();
-    if (isFeqActive()) fetchFeqStatus();
+    if (isFeqActive()) {
+      const targetModel = String(entry.model || '');
+      if (isEmbeddedRuntime() && /^(qwen4-35b-a3b|muse-glimmer-1\.5-30b)$/i.test(targetModel)) {
+        const es = embeddedStatus || {};
+        const installed = Array.isArray(es.installed_models) && es.installed_models.includes(targetModel);
+        if (installed && es.active_model !== targetModel && es.loading_model !== targetModel) {
+          loadNativeModel(targetModel, 'nvq2f68');
+        } else if (!installed && !es.ok) {
+          openFeqSetupSheet();
+        }
+      }
+      fetchFeqStatus();
+    }
     emit();
   }
 
@@ -431,10 +443,25 @@
     } catch (_e) { }
   }
 
+  async function deleteNativeModel(modelId) {
+    const ok = typeof global.confirm === 'function'
+      ? global.confirm(`Delete ${modelId} from this device to free storage? You can re-download anytime.`)
+      : true;
+    if (!ok) return;
+    try {
+      await callEmbeddedAction('/v1/feq/delete', 'feq_delete_model', { model: modelId });
+      await fetchFeqStatus();
+    } catch (err) {
+      const st = document.getElementById('cu-setup-status');
+      if (st) st.textContent = `Could not delete model: ${err.message || err}`;
+    }
+  }
+
   function renderNativeModelCardHtml(spec) {
     const es = embeddedStatus || {};
     const installed = Array.isArray(es.installed_models) && es.installed_models.includes(spec.id);
     const active = es.ok && es.active_model === spec.id;
+    const loadingThis = es.loading_model === spec.id;
     const dl = es.download || {};
     const dlThis = !!(dl.active && dl.model === spec.id);
     const dlOther = !!(dl.active && dl.model !== spec.id);
@@ -442,8 +469,10 @@
     const errText = (!dl.active && dl.model === spec.id && dl.error) ? dl.error : '';
 
     let actionHtml = '';
-    if (active) {
-      actionHtml = `<span class="cu-native-badge ready">● Running Live</span>`;
+    if (loadingThis) {
+      actionHtml = `<span class="cu-native-badge">⏳ Loading into engine…</span>`;
+    } else if (active) {
+      actionHtml = `<span class="cu-native-badge ready">● Running Live</span> <button type="button" class="pill-btn small" data-cu-del-model="${esc(spec.id)}">Delete</button>`;
     } else if (dlThis) {
       actionHtml = `
         <div class="cu-dl-bar"><div class="cu-dl-fill" style="width:${Math.max(1, Number(dl.pct || 0))}%"></div></div>
@@ -454,7 +483,7 @@
         <div class="cu-dl-file">${esc(dl.files_done || 0)}/${esc(dl.files_total || 0)} · ${esc(dl.file || '')}</div>
       `;
     } else if (installed) {
-      actionHtml = `<button type="button" class="pill-btn small primary" data-cu-load-model="${esc(spec.id)}">▶ Load &amp; Start</button>`;
+      actionHtml = `<button type="button" class="pill-btn small primary" data-cu-load-model="${esc(spec.id)}">▶ Load &amp; Start</button> <button type="button" class="pill-btn small" data-cu-del-model="${esc(spec.id)}">Delete</button>`;
     } else {
       actionHtml = `<button type="button" class="pill-btn small primary" data-cu-dl-model="${esc(spec.id)}" ${dlOther ? 'disabled' : ''}>⬇ Download &amp; Start (${esc(spec.sizeLabel)})</button>`;
     }
@@ -499,6 +528,9 @@
     container.querySelectorAll('[data-cu-dl-cancel]').forEach((b) => {
       b.addEventListener('click', () => cancelNativeDownload());
     });
+    container.querySelectorAll('[data-cu-del-model]').forEach((b) => {
+      b.addEventListener('click', () => deleteNativeModel(b.dataset.cuDelModel));
+    });
   }
 
   function renderNativeModalProgress() {
@@ -508,14 +540,19 @@
     bindNativeCardButtons(wrap);
     const st = document.getElementById('cu-setup-status');
     if (st && embeddedStatus) {
-      if (embeddedStatus.ok) {
-        st.textContent = `Ready — ${embeddedStatus.active_model || 'local model'} is live inside Construct U!`;
+      const diskNote = (typeof embeddedStatus.free_disk_gib === 'number' && embeddedStatus.free_disk_gib >= 0)
+        ? ` · Free storage: ${embeddedStatus.free_disk_gib.toFixed(1)} GiB`
+        : '';
+      if (embeddedStatus.loading_model) {
+        st.textContent = `Loading ${embeddedStatus.loading_model} into native C11 engine…${diskNote}`;
+      } else if (embeddedStatus.ok) {
+        st.textContent = `Ready — ${embeddedStatus.active_model || 'local model'} is live inside Construct U!${diskNote}`;
       } else if (embeddedStatus.download && embeddedStatus.download.active) {
-        st.textContent = `Downloading directly inside Construct U (resumable if paused)…`;
+        st.textContent = `Downloading directly inside Construct U (resumable if paused)…${diskNote}`;
       } else if (embeddedStatus.error) {
-        st.textContent = embeddedStatus.error;
+        st.textContent = `${embeddedStatus.error}${diskNote}`;
       } else {
-        st.textContent = '100% Built-In Native C11 Engine — zero Termux or terminal commands needed.';
+        st.textContent = `100% Built-In Native C11 Engine — zero Termux or terminal commands needed.${diskNote}`;
       }
     }
   }
@@ -743,6 +780,8 @@
       if (embeddedStatus && embeddedStatus.embedded) {
         rightHtml += `<button type="button" class="feq-pill" id="feq-setup-btn" title="Manage built-in local models">Models</button>`;
       }
+    } else if (embeddedStatus && embeddedStatus.loading_model) {
+      rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="Loading model into native C11 engine">⏳ Loading ${esc(embeddedStatus.loading_model)}…</button>`;
     } else if (dl && dl.active) {
       rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="Click to view download progress">⬇ ${esc(dl.model || 'model')} ${esc(Number(dl.pct || 0).toFixed(1))}% · ${esc(Number(dl.speed_mbps || 0).toFixed(1))} MB/s</button>`;
     } else if (embeddedStatus && embeddedStatus.embedded) {
@@ -958,10 +997,11 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.28.1',
+    VERSION: '1.28.2',
     PRESETS,
     bindHost,
     openPopover,
+    openFeqSetupSheet,
     openForPreset: (id) => openPopover(id),
     list: getSummary,
     getActive: () => (hostApi ? hostApi.getSettings() : null),

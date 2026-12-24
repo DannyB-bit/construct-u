@@ -654,7 +654,7 @@
             max_tokens: 384,
             stream: false,
           };
-          if (/:8080\b/.test(url) || /^qwen4-35b-a3b/i.test(subModel)) {
+          if (/:8080\b/.test(url) || /^(qwen4-35b-a3b|muse-glimmer)/i.test(subModel)) {
             subBody.think = false;
           }
           const r = await fetch(url, {
@@ -1047,7 +1047,7 @@
       const headers = { 'Content-Type': 'application/json' };
       if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
       const body = { model: state.settings.model, messages, stream: true };
-      if (/:8080\b/.test(state.settings.endpoint || '') || /^qwen4-35b-a3b/i.test(state.settings.model || '')) {
+      if (/:8080\b/.test(state.settings.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(state.settings.model || '')) {
         const thinkOn = state.settings.feqThink !== false;
         body.think = thinkOn;
         body.mode = state.settings.feqMode || 'auto';
@@ -1696,7 +1696,33 @@
         if (err.name === 'AbortError') {
           state.messages.push({ role: 'assistant', content: fullReply || '[Stopped]' });
         } else {
-          aiBubble.textContent = `Could not reach ${state.settings.model || state.settings.provider} (${err.message}). Tap the Model Picker pill below to switch models, connect Google Gemini, or set up local Qwen4-35B.`;
+          const msg = String(err.message || err);
+          const isLocalNotReady = /No local model loaded|still loading|HTTP 503/i.test(msg)
+            && (/:8080\b/.test(state.settings.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(state.settings.model || ''));
+          if (isLocalNotReady) {
+            aiBubble.innerHTML = '';
+            const info = document.createElement('div');
+            info.textContent = /still loading/i.test(msg)
+              ? 'Your local AI model is still loading into memory — please wait a few seconds and send your message again.'
+              : 'No local AI model is downloaded/loaded yet. Tap the button below to download & start Muse-Glimmer-1.5-30B or Qwen4-35B in 1 tap (zero Termux needed).';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pill-btn small primary';
+            btn.style.marginTop = '8px';
+            btn.textContent = '⬇ Setup / Download Local AI (1-Tap)';
+            btn.addEventListener('click', () => {
+              if (global.ConstructUModelHub && typeof global.ConstructUModelHub.openFeqSetupSheet === 'function') {
+                global.ConstructUModelHub.openFeqSetupSheet();
+              }
+            });
+            aiBubble.appendChild(info);
+            aiBubble.appendChild(btn);
+            if (/No local model loaded/i.test(msg) && global.ConstructUModelHub && typeof global.ConstructUModelHub.openFeqSetupSheet === 'function') {
+              global.ConstructUModelHub.openFeqSetupSheet();
+            }
+          } else {
+            aiBubble.textContent = `Could not reach ${state.settings.model || state.settings.provider} (${msg}). Tap the Model Picker pill below to switch models, connect Google Gemini, or set up local FEQ v4.6.`;
+          }
         }
       } finally {
         if (global.ConstructUModelHub && typeof global.ConstructUModelHub.stopTelemetryPolling === 'function') {

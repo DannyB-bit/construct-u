@@ -5236,6 +5236,26 @@ int feq_q4_run_turn(void *handle, const int *prompt, int n_prompt, int gen_max,
                                       &l_tok, &l_val, NULL,
                                       0, lmsp_i - prefill_start, n_prompt - prefill_start, tp0, h0, ms0, br0);
         if (rc != 0) break;
+        if (sv_sys > 0 && (!ctx->pfx_sys.valid || ctx->pfx_sys.len != sys_split ||
+            ctx->pfx_sys.saved_moe_top_k != e->moe_top_k || ctx->pfx_sys.saved_cache_tail_min != e->cache_tail_min ||
+            memcmp(ctx->pfx_sys.tok_ids, prompt, (size_t)sys_split * sizeof(int)) != 0)) {
+            ctx->pfx_sys.len = sys_split;
+            ctx->pfx_sys.saved_moe_top_k = e->moe_top_k;
+            ctx->pfx_sys.saved_cache_tail_min = e->cache_tail_min;
+            ctx->pfx_sys.saved_kv_mode = e->kv_i8;
+            memcpy(ctx->pfx_sys.tok_ids, prompt, (size_t)sys_split * sizeof(int));
+            ctx->pfx_sys.mtp_has_prev_h = 0;
+            ctx->pfx_sys.valid = 1;
+        }
+        if (sv_hist > 0) {
+            ctx->pfx_hist.len = hist_split;
+            ctx->pfx_hist.saved_moe_top_k = e->moe_top_k;
+            ctx->pfx_hist.saved_cache_tail_min = e->cache_tail_min;
+            ctx->pfx_hist.saved_kv_mode = e->kv_i8;
+            memcpy(ctx->pfx_hist.tok_ids, prompt, (size_t)hist_split * sizeof(int));
+            ctx->pfx_hist.mtp_has_prev_h = 0;
+            ctx->pfx_hist.valid = 1;
+        }
         if (wl) { next_tok = l_tok; l1_val = l_val; }
         lmsp_i += seg_t;
         if (stats_cb) {
@@ -5252,6 +5272,10 @@ int feq_q4_run_turn(void *handle, const int *prompt, int n_prompt, int gen_max,
     for (int i = lmsp_i; i < n_prompt; ) {
         int rem = n_prompt - i;
         int ch = rem >= pch_max ? pch_max : rem;
+        if (ctx->pfx_enabled) {
+            if (sys_split > i && i + ch > sys_split) ch = sys_split - i;
+            if (hist_split > i && i + ch > hist_split) ch = hist_split - i;
+        }
         int wl = (i + ch == n_prompt);
         int preds[MAX_K] = {0}; float lvs[MAX_K] = {0};
         e->cur_pt = mrope_t + i; e->cur_ph = mrope_h + i; e->cur_pw = mrope_w + i;
@@ -5259,6 +5283,16 @@ int feq_q4_run_turn(void *handle, const int *prompt, int n_prompt, int gen_max,
         e->cur_pt = e->cur_ph = e->cur_pw = NULL;
         if (wl) { next_tok = preds[ch - 1]; l1_val = lvs[ch - 1]; }
         i += ch;
+        if (ctx->pfx_enabled) {
+            if (i == sys_split && (!ctx->pfx_sys.valid || ctx->pfx_sys.len != sys_split ||
+                ctx->pfx_sys.saved_moe_top_k != e->moe_top_k || ctx->pfx_sys.saved_cache_tail_min != e->cache_tail_min ||
+                memcmp(ctx->pfx_sys.tok_ids, prompt, (size_t)sys_split * sizeof(int)) != 0)) {
+                prefix_ckpt_save(&ctx->pfx_sys, e, prompt, sys_split);
+            }
+            if (hist_split > sys_split && i == hist_split) {
+                prefix_ckpt_save(&ctx->pfx_hist, e, prompt, hist_split);
+            }
+        }
         if (stats_cb) {
             uint64_t h=0, ms=0, br=0; size_t rb=0; qmxy_lru_stats(e->lru, &h, &ms, &br, &rb);
             double dt = now_s() - tp0;

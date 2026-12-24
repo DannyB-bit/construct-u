@@ -4,9 +4,10 @@
 //! Copyright (c) 2026 TheAiCollective.art — Apache-2.0 License
 
 use crate::downloader::{
-    download_model, find_installed_model, find_spec, list_installed_models, DownloaderState,
+    delete_installed_model, download_model, find_installed_model, find_spec, list_installed_models,
+    DownloaderState,
 };
-use crate::engine::EmbeddedEngine;
+use crate::engine::{free_disk_gib, EmbeddedEngine};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -14,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -34,9 +35,11 @@ impl AppState {
             "embedded": true,
             "engine": "feq-v4.6-native",
             "active_model": meta.active_model,
+            "loading_model": meta.loading_model,
             "arch": meta.arch,
             "mode": meta.mode,
             "error": meta.last_error,
+            "free_disk_gib": free_disk_gib(&self.models_root),
             "installed_models": installed,
             "download": dl,
             "last_stats": {
@@ -99,6 +102,19 @@ impl AppState {
             let _ = state.engine.load_model(&mid, &root, &t);
         });
         Ok(json!({ "ok": true, "loading": true, "model": spec.id }))
+    }
+
+    pub fn delete_model(&self, model_id: &str) -> Result<Value, String> {
+        let spec = find_spec(model_id).ok_or_else(|| format!("Unknown model: {}", model_id))?;
+        let dl = self.downloader.snapshot();
+        if dl.active && dl.model == spec.id {
+            self.downloader.cancel_active();
+        }
+        self.engine.unload_model(spec.id);
+        let removed = delete_installed_model(&self.models_root, spec.id)?;
+        let mut st = self.status_json();
+        st["deleted"] = json!(removed);
+        Ok(st)
     }
 }
 
@@ -195,6 +211,7 @@ fn parse_messages(req: &Value) -> Vec<(String, String)> {
 }
 
 fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
     if reader.read_line(&mut request_line)? == 0 {
@@ -323,7 +340,27 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 Err(e) => write_json(&mut writer, 400, "Bad Request", &json!({ "ok": false, "error": { "message": e } })),
             }
         }
+        ("POST", "/v1/feq/delete") => {
+            let req: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
+            let model_id = req
+                .get("model")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            match state.delete_model(model_id) {
+                Ok(val) => write_json(&mut writer, 200, "OK", &val),
+                Err(e) => write_json(&mut writer, 400, "Bad Request", &json!({ "ok": false, "error": { "message": e } })),
+            }
+        }
         ("POST", "/v1/chat/completions") => {
+            let meta_now = state.engine.get_meta();
+            if meta_now.loading_model.is_some() {
+                return write_json(
+                    &mut writer,
+                    503,
+                    "Service Unavailable",
+                    &json!({ "error": { "message": "Model is still loading — please wait a few seconds." } }),
+                );
+            }
             let req: Value = match serde_json::from_slice(&body_bytes) {
                 Ok(v) => v,
                 Err(e) => {

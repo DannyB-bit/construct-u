@@ -177,6 +177,19 @@ pub fn list_installed_models(models_root: &Path) -> Vec<String> {
     out
 }
 
+pub fn delete_installed_model(models_root: &Path, model_id: &str) -> Result<bool, String> {
+    let spec = find_spec(model_id).ok_or_else(|| format!("Unknown model: {}", model_id))?;
+    let mut removed = false;
+    for root in candidate_roots(models_root, spec) {
+        if root.is_dir() && root.to_string_lossy().contains(spec.slug) {
+            fs::remove_dir_all(&root)
+                .map_err(|e| format!("Failed deleting {}: {}", root.display(), e))?;
+            removed = true;
+        }
+    }
+    Ok(removed)
+}
+
 pub fn resolve_weights_dir(root: &Path, spec: &ModelSpec) -> PathBuf {
     if spec.id == "muse-glimmer-1.5-30b" {
         let sub = root.join("weights");
@@ -505,6 +518,38 @@ pub fn download_model(
         .map_err(|e| format!("Failed creating {}: {}", dest_root.display(), e))?;
 
     let total_bytes: u64 = files.iter().map(|(_, s)| *s).sum();
+    let already_bytes: u64 = files
+        .iter()
+        .map(|(rel_path, expected_size)| {
+            let dp = dest_root.join(rel_path);
+            if dp.is_file() {
+                if let Ok(m) = fs::metadata(&dp) {
+                    if *expected_size == 0 || m.len() == *expected_size {
+                        return *expected_size;
+                    }
+                }
+            }
+            0
+        })
+        .sum();
+    let remaining_bytes = total_bytes.saturating_sub(already_bytes);
+    if remaining_bytes > 0 {
+        if let Some(avail_gib) = crate::engine::free_disk_gib(&dest_root) {
+            let need_gib = (remaining_bytes as f64) / 1_073_741_824.0;
+            if avail_gib > 0.0 && avail_gib < need_gib + 0.5 {
+                let err = format!(
+                    "Not enough free storage: need {:.2} GiB free (only {:.2} GiB available). Free up space or connect to a computer over Wi-Fi.",
+                    need_gib + 0.5,
+                    avail_gib
+                );
+                if let Ok(mut p) = dl.progress.lock() {
+                    p.active = false;
+                    p.error = Some(err.clone());
+                }
+                return Err(err);
+            }
+        }
+    }
     let files_total = files.len();
     let mut completed_bytes: u64 = 0;
     let start_instant = Instant::now();

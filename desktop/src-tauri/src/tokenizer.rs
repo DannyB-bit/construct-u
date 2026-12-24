@@ -467,6 +467,230 @@ pub fn split_qwen4_output(raw: &str) -> (String, String) {
     }
 }
 
+/// Stateful streaming channel translator for Muse-Glimmer-1.5-30B-Anywhere.
+/// Converts `to=self<|message|>...<|eom|>` / `to=user<|message|>...<|eot|>` into
+/// Construct U's `<think>...</think>` + clean answer stream without leaking raw markers.
+pub struct MuseStreamFilter {
+    buf: String,
+    in_think: bool,
+    seen_channel: bool,
+}
+
+impl MuseStreamFilter {
+    const TOKENS: &'static [&'static str] = &[
+        "<|start|>assistant to=self<|message|>",
+        "<|start|>assistant to=user<|message|>",
+        "<|start|>assistant",
+        "to=self<|message|>",
+        "to=user<|message|>",
+        "<|eom|>",
+        "<|eot|>",
+        "<|end_of_text|>",
+        "<|begin_of_text|>",
+        "<|message|>",
+    ];
+
+    pub fn new() -> Self {
+        Self {
+            buf: String::new(),
+            in_think: false,
+            seen_channel: false,
+        }
+    }
+
+    fn is_prefix_of_token(s: &str) -> bool {
+        if s.is_empty() {
+            return false;
+        }
+        Self::TOKENS.iter().any(|t| t.starts_with(s))
+    }
+
+    fn drain(&mut self, flush_all: bool) -> String {
+        let mut out = String::new();
+        while !self.buf.is_empty() {
+            // 1. Check exact match at start of buffer (longest first).
+            let mut matched: Option<&'static str> = None;
+            for &tok in Self::TOKENS {
+                if self.buf.starts_with(tok) {
+                    matched = Some(tok);
+                    break;
+                }
+            }
+            if let Some(tok) = matched {
+                self.buf.drain(..tok.len());
+                if tok.contains("to=self") {
+                    self.seen_channel = true;
+                    if !self.in_think {
+                        out.push_str("<think>");
+                        self.in_think = true;
+                    }
+                } else if tok.contains("to=user") || tok == "<|message|>" {
+                    self.seen_channel = true;
+                    if self.in_think {
+                        out.push_str("</think>\n");
+                        self.in_think = false;
+                    }
+                } else if tok == "<|eom|>" {
+                    if self.in_think {
+                        out.push_str("</think>\n");
+                        self.in_think = false;
+                    }
+                }
+                // Strip leading whitespace immediately after channel markers
+                if tok.contains("to=user") || tok == "<|eom|>" || tok == "<|start|>assistant" {
+                    let trim_n = self.buf.len() - self.buf.trim_start_matches([' ', '\r', '\n']).len();
+                    if trim_n > 0 && flush_all {
+                        self.buf.drain(..trim_n);
+                    }
+                }
+                continue;
+            }
+
+            // 2. If we're not flushing, hold back any trailing prefix that could start a marker.
+            if !flush_all {
+                if Self::is_prefix_of_token(&self.buf) {
+                    break;
+                }
+                // Also avoid emitting leading whitespace before a possible `to=self` / `to=user`
+                if !self.seen_channel && self.buf.chars().all(|c| c.is_whitespace()) {
+                    break;
+                }
+                // Find earliest '<' or 't' where a control token could begin.
+                let mut hold_at: Option<usize> = None;
+                for (idx, ch) in self.buf.char_indices() {
+                    if ch == '<' || ch == 't' {
+                        let tail = &self.buf[idx..];
+                        if Self::TOKENS.iter().any(|t| t.starts_with(tail) || tail.starts_with(t)) {
+                            hold_at = Some(idx);
+                            break;
+                        }
+                    }
+                }
+                if let Some(idx) = hold_at {
+                    if idx > 0 {
+                        out.push_str(&self.buf[..idx]);
+                        self.buf.drain(..idx);
+                        continue;
+                    }
+                    break;
+                }
+            }
+
+            // 3. Emit safe chunk up to next potential marker start (or all remaining).
+            let emit_len = if flush_all {
+                self.buf.len()
+            } else {
+                self.buf
+                    .char_indices()
+                    .skip(1)
+                    .find(|(idx, ch)| {
+                        if *ch == '<' || *ch == 't' {
+                            let tail = &self.buf[*idx..];
+                            Self::TOKENS.iter().any(|t| t.starts_with(tail) || tail.starts_with(t))
+                        } else {
+                            false
+                        }
+                    })
+                    .map(|(idx, _)| idx)
+                    .unwrap_or(self.buf.len())
+            };
+            if emit_len == 0 {
+                break;
+            }
+            out.push_str(&self.buf[..emit_len]);
+            self.buf.drain(..emit_len);
+        }
+        if flush_all && self.in_think {
+            out.push_str("</think>");
+            self.in_think = false;
+        }
+        out
+    }
+
+    pub fn push(&mut self, delta: &str) -> String {
+        if delta.is_empty() {
+            return String::new();
+        }
+        self.buf.push_str(delta);
+        self.drain(false)
+    }
+
+    pub fn finish(&mut self) -> String {
+        self.drain(true)
+    }
+}
+
+/// Trim oldest middle conversation turns so tokenized prompt always fits within `budget`,
+/// preserving system prompt(s) and the latest user message.
+pub fn trim_messages_to_budget(
+    tok: &SimpleBPE,
+    is_muse: bool,
+    messages: &[(String, String)],
+    think: bool,
+    budget: usize,
+) -> Vec<i32> {
+    let encode = |msgs: &[(String, String)]| -> Vec<i32> {
+        if is_muse {
+            build_muse_glimmer_prompt_ids(tok, msgs, think)
+        } else {
+            build_qwen4_prompt_ids(tok, msgs, think)
+        }
+    };
+
+    let full = encode(messages);
+    if full.len() <= budget {
+        return full;
+    }
+
+    let mut sys: Vec<(String, String)> = Vec::new();
+    let mut non_sys: Vec<(String, String)> = Vec::new();
+    for m in messages {
+        if m.0.trim().eq_ignore_ascii_case("system") {
+            sys.push(m.clone());
+        } else {
+            non_sys.push(m.clone());
+        }
+    }
+
+    // Drop oldest non-system turns until the prompt fits.
+    let mut start = 0usize;
+    while start + 1 < non_sys.len() {
+        start += 1;
+        let mut cand = sys.clone();
+        cand.extend(non_sys[start..].iter().cloned());
+        let ids = encode(&cand);
+        if ids.len() <= budget {
+            return ids;
+        }
+    }
+
+    // If even system + latest user turn exceeds budget, truncate the latest user message safely.
+    if let Some(last) = non_sys.last_mut() {
+        let mut max_chars = last.1.len() / 2;
+        for _ in 0..8 {
+            let trimmed: String = last.1.chars().rev().take(max_chars.max(64)).collect::<Vec<_>>().into_iter().rev().collect();
+            let mut cand = sys.clone();
+            cand.push((last.0.clone(), trimmed));
+            let ids = encode(&cand);
+            if ids.len() <= budget {
+                return ids;
+            }
+            max_chars /= 2;
+        }
+    }
+
+    // Ultimate fallback: hard-truncate trailing tokens while preserving generation suffix.
+    let mut ids = encode(&non_sys[non_sys.len().saturating_sub(1)..]);
+    if ids.len() > budget {
+        let keep_tail = 8.min(budget);
+        let head = budget.saturating_sub(keep_tail);
+        let mut out = ids[..head].to_vec();
+        out.extend_from_slice(&ids[ids.len() - keep_tail..]);
+        ids = out;
+    }
+    ids
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -552,5 +776,45 @@ mod tests {
         let (qc, qr) = split_qwen4_output("<think>2+2=4</think>\n4<|im_end|>");
         assert_eq!(qc, "4");
         assert_eq!(qr, "2+2=4");
+    }
+
+    #[test]
+    fn muse_stream_filter_translates_channels_byte_by_byte() {
+        let sample = " to=self<|message|>Let me think.<|eom|><|start|>assistant to=user<|message|>Hello world!<|eot|>";
+        let mut f = MuseStreamFilter::new();
+        let mut out = String::new();
+        for ch in sample.chars() {
+            let s = ch.to_string();
+            out.push_str(&f.push(&s));
+        }
+        out.push_str(&f.finish());
+        assert_eq!(out, "<think>Let me think.</think>\nHello world!");
+        assert!(!out.contains("to=self"));
+        assert!(!out.contains("to=user"));
+        assert!(!out.contains("<|eom|>"));
+        assert!(!out.contains("<|eot|>"));
+    }
+
+    #[test]
+    fn muse_stream_filter_handles_direct_answer_without_think() {
+        let mut f = MuseStreamFilter::new();
+        let mut out = f.push("to=user<|message|>Hi there");
+        out.push_str(&f.push("!<|eot|>"));
+        out.push_str(&f.finish());
+        assert_eq!(out, "Hi there!");
+    }
+
+    #[test]
+    fn trim_messages_respects_budget_and_keeps_system_and_latest() {
+        let tok = mini_tokenizer();
+        let mut msgs = vec![("system".to_string(), "Hello".to_string())];
+        for _ in 0..20 {
+            msgs.push(("user".to_string(), "Hello Hello Hello".to_string()));
+            msgs.push(("assistant".to_string(), "Hello Hello".to_string()));
+        }
+        msgs.push(("user".to_string(), "Hello".to_string()));
+        let trimmed = trim_messages_to_budget(&tok, false, &msgs, true, 40);
+        assert!(trimmed.len() <= 40);
+        assert!(trimmed.contains(&248045)); // <|im_start|>
     }
 }

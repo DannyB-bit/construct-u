@@ -48,6 +48,14 @@ fn feq_load_model(
     state.load_installed(&model, tier.as_deref().unwrap_or("nvq2f68"))
 }
 
+#[tauri::command]
+fn feq_delete_model(
+    model: String,
+    state: tauri::State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    state.delete_model(&model)
+}
+
 fn resolve_models_root(app: &tauri::App) -> PathBuf {
     #[cfg(target_os = "android")]
     {
@@ -93,7 +101,8 @@ pub fn run() {
             feq_embedded_status,
             feq_start_download,
             feq_cancel_download,
-            feq_load_model
+            feq_load_model,
+            feq_delete_model
         ])
         .run(tauri::generate_context!())
         .expect("error while running Construct U");

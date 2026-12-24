@@ -30,6 +30,12 @@
 #ifdef _WIN32
   #include <fcntl.h>
   #include <io.h>
+#else
+  #include <sys/statvfs.h>
+#endif
+
+#ifdef QMXY_EMBEDDED_LIB
+  #include "feq_embedded.h"
 #endif
 
 /* =========================================================================
@@ -213,6 +219,14 @@ typedef struct {
     float    *xsc_i8;     /* [MG_I_BLKS * 8] */
     int32_t  *xsum_i8;    /* [MG_I_BLKS * 8] */
     float    *attn_scores;/* [MG_SLIDING_WIN or max_ctx] */
+#ifdef QMXY_EMBEDDED_LIB
+    feq_stats_cb pf_cb;
+    void        *pf_ctx;
+    double       pf_t0;
+    uint64_t     pf_br0;
+    uint64_t     pf_h0;
+    uint64_t     pf_m0;
+#endif
 } mg_engine_t;
 
 static void *pf_worker(void *arg) {
@@ -841,6 +855,16 @@ static int forward_prompt_layer_major(mg_engine_t *e, const int *prompt, int sta
                 rms_norm_vec(md, ln_post_ffn, MG_HIDDEN, MG_POST_EPS, md);
                 for (int i = 0; i < MG_HIDDEN; i++) xt[i] += md[i];
             }
+#ifdef QMXY_EMBEDDED_LIB
+            if (e->pf_cb) {
+                double dt = qmxy_now_s() - e->pf_t0;
+                uint64_t tot = (e->layer_hits - e->pf_h0) + (e->layer_misses - e->pf_m0);
+                double hit_pct = tot ? 100.0 * (double)(e->layer_hits - e->pf_h0) / (double)tot : 0.0;
+                double gib = (double)(e->bytes_read - e->pf_br0) / 1073741824.0;
+                double tps = (double)(c0 + T - start_pos) / (dt > 1e-6 ? dt : 1e-6);
+                e->pf_cb("prefill", l + 1, MG_N_LAYERS, tps, hit_pct, gib, e->pf_ctx);
+            }
+#endif
         }
 
         if (rc == 0 && need_logits && c0 + T == n_prompt) {
@@ -1469,6 +1493,19 @@ int feq_host_nproc(void) {
     return qmxy_nproc();
 }
 
+double feq_free_disk_gib(const char *path) {
+    if (!path || !path[0]) return -1.0;
+#ifdef _WIN32
+    ULARGE_INTEGER avail;
+    if (!GetDiskFreeSpaceExA(path, &avail, NULL, NULL)) return -1.0;
+    return (double)avail.QuadPart / 1073741824.0;
+#else
+    struct statvfs st;
+    if (statvfs(path, &st) != 0) return -1.0;
+    return ((double)st.f_bavail * (double)st.f_frsize) / 1073741824.0;
+#endif
+}
+
 void *feq_mg_init(const char *weights_dir, int use_rvq92, int lru_mb, int threads, int max_ctx) {
     if (!weights_dir || !weights_dir[0]) return NULL;
     mg_engine_t *e = (mg_engine_t *)calloc(1, sizeof(mg_engine_t));
@@ -1496,7 +1533,16 @@ int feq_mg_run_turn(void *handle, const int *prompt, int n_prompt, int gen_max,
 
     uint64_t br0 = e->bytes_read, h0 = e->layer_hits, m0 = e->layer_misses;
     double tp0 = qmxy_now_s();
-    if (forward_prompt_layer_major(e, prompt, reuse, n_prompt, 1) != 0) {
+    e->pf_cb = stats_cb;
+    e->pf_ctx = cb_ctx;
+    e->pf_t0 = tp0;
+    e->pf_br0 = br0;
+    e->pf_h0 = h0;
+    e->pf_m0 = m0;
+    int pf_rc = forward_prompt_layer_major(e, prompt, reuse, n_prompt, 1);
+    e->pf_cb = NULL;
+    e->pf_ctx = NULL;
+    if (pf_rc != 0) {
         return -3;
     }
     for (int i = reuse; i < n_prompt; i++) e->kv_tok_ids[i] = prompt[i];

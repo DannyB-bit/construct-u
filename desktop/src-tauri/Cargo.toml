@@ -1,6 +1,6 @@
 [package]
 name = "construct-u-app"
-version = "1.28.1"
+version = "1.28.2"
 description = "Construct U — Universal AI Operating Room Harness by TheAiCollective.art"
 authors = ["TheAiCollective.art"]
 license = "Apache-2.0"

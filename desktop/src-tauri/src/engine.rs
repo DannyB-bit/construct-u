@@ -5,8 +5,8 @@
 
 use crate::downloader::{find_spec, resolve_tokenizer_path, resolve_weights_dir};
 use crate::tokenizer::{
-    build_muse_glimmer_prompt_ids, build_qwen4_prompt_ids, split_muse_glimmer_output,
-    split_qwen4_output, SimpleBPE, MG_EOS_0, MG_EOS_1, Q4_EOS, Q4_IM_END,
+    split_muse_glimmer_output, split_qwen4_output, trim_messages_to_budget, MuseStreamFilter,
+    SimpleBPE, MG_EOS_0, MG_EOS_1, Q4_EOS, Q4_IM_END,
 };
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString};
@@ -29,6 +29,7 @@ type FeqStatsCb = extern "C" fn(
 extern "C" {
     fn feq_host_avail_ram_mib() -> c_double;
     fn feq_host_nproc() -> c_int;
+    fn feq_free_disk_gib(path: *const c_char) -> c_double;
 
     fn feq_mg_init(
         weights_dir: *const c_char,
@@ -80,6 +81,16 @@ extern "C" {
     fn feq_q4_free(handle: *mut c_void);
 }
 
+pub fn free_disk_gib(path: &Path) -> Option<f64> {
+    let cpath = CString::new(path.to_string_lossy().as_bytes()).ok()?;
+    let val = unsafe { feq_free_disk_gib(cpath.as_ptr()) };
+    if val >= 0.0 && val.is_finite() {
+        Some((val * 100.0).round() / 100.0)
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LiveStats {
     pub phase: String,
@@ -94,6 +105,7 @@ pub struct LiveStats {
 pub struct EngineMeta {
     pub ready: bool,
     pub active_model: Option<String>,
+    pub loading_model: Option<String>,
     pub arch: Option<String>,
     pub mode: String,
     pub last_error: Option<String>,
@@ -104,6 +116,7 @@ impl Default for EngineMeta {
         Self {
             ready: false,
             active_model: None,
+            loading_model: None,
             arch: None,
             mode: "auto".to_string(),
             last_error: None,
@@ -116,6 +129,7 @@ struct EngineInner {
     model_id: Option<String>,
     arch: Option<String>,
     tokenizer: Option<SimpleBPE>,
+    max_ctx: usize,
 }
 
 unsafe impl Send for EngineInner {}
@@ -156,6 +170,7 @@ struct CallbackCtx<'a> {
     is_muse: bool,
     raw_bytes: Vec<u8>,
     full_raw: String,
+    muse_filter: MuseStreamFilter,
     tx: Option<Sender<String>>,
     stats: Arc<Mutex<LiveStats>>,
 }
@@ -175,7 +190,12 @@ extern "C" fn on_token_trampoline(token_id: c_int, ctx: *mut c_void) -> c_int {
     if !delta.is_empty() {
         cb.full_raw.push_str(&delta);
         if let Some(tx) = &cb.tx {
-            if tx.send(delta).is_err() {
+            let emit_chunk = if cb.is_muse {
+                cb.muse_filter.push(&delta)
+            } else {
+                delta
+            };
+            if !emit_chunk.is_empty() && tx.send(emit_chunk).is_err() {
                 return 1; // Client disconnected — abort generation immediately
             }
         }
@@ -219,6 +239,7 @@ impl EmbeddedEngine {
                 model_id: None,
                 arch: None,
                 tokenizer: None,
+                max_ctx: 2048,
             })),
             meta: Arc::new(Mutex::new(EngineMeta::default())),
             stats: Arc::new(Mutex::new(LiveStats::default())),
@@ -244,15 +265,55 @@ impl EmbeddedEngine {
         Ok(())
     }
 
+    pub fn unload_model(&self, model_id: &str) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if inner.model_id.as_deref() == Some(model_id) {
+                inner.free_handle();
+                if let Ok(mut m) = self.meta.lock() {
+                    m.ready = false;
+                    m.active_model = None;
+                    m.loading_model = None;
+                    m.arch = None;
+                }
+            }
+        }
+    }
+
     pub fn load_model(&self, model_id: &str, model_root: &Path, tier: &str) -> Result<(), String> {
         let spec = find_spec(model_id).ok_or_else(|| format!("Unknown model: {}", model_id))?;
-        let tok_path = resolve_tokenizer_path(model_root, spec)
-            .ok_or_else(|| format!("Missing tokenizer.json in {}", model_root.display()))?;
-        let weights_dir = resolve_weights_dir(model_root, spec);
-        let tok = SimpleBPE::from_file(&tok_path)?;
+        if let Ok(mut m) = self.meta.lock() {
+            m.loading_model = Some(spec.id.to_string());
+            m.last_error = None;
+        }
+        let clear_loading = |meta: &Arc<Mutex<EngineMeta>>| {
+            if let Ok(mut m) = meta.lock() {
+                m.loading_model = None;
+            }
+        };
 
-        let w_cstr = CString::new(weights_dir.to_string_lossy().as_bytes())
-            .map_err(|_| "weights_dir contains NUL byte".to_string())?;
+        let tok_path = match resolve_tokenizer_path(model_root, spec) {
+            Some(p) => p,
+            None => {
+                clear_loading(&self.meta);
+                return Err(format!("Missing tokenizer.json in {}", model_root.display()));
+            }
+        };
+        let weights_dir = resolve_weights_dir(model_root, spec);
+        let tok = match SimpleBPE::from_file(&tok_path) {
+            Ok(t) => t,
+            Err(e) => {
+                clear_loading(&self.meta);
+                return Err(e);
+            }
+        };
+
+        let w_cstr = match CString::new(weights_dir.to_string_lossy().as_bytes()) {
+            Ok(s) => s,
+            Err(_) => {
+                clear_loading(&self.meta);
+                return Err("weights_dir contains NUL byte".to_string());
+            }
+        };
         let avail_mib = unsafe { feq_host_avail_ram_mib() }.max(512.0);
         let nproc = unsafe { feq_host_nproc() }.max(1);
 
@@ -266,7 +327,13 @@ impl EmbeddedEngine {
             (lru, nproc.clamp(1, 8), 4, 4096, 6)
         };
 
-        let mut inner = self.inner.lock().map_err(|_| "engine lock poisoned")?;
+        let mut inner = match self.inner.lock() {
+            Ok(g) => g,
+            Err(_) => {
+                clear_loading(&self.meta);
+                return Err("engine lock poisoned".to_string());
+            }
+        };
         inner.free_handle();
 
         let handle = if spec.id == "muse-glimmer-1.5-30b" {
@@ -288,6 +355,7 @@ impl EmbeddedEngine {
             if let Ok(mut m) = self.meta.lock() {
                 m.ready = false;
                 m.active_model = None;
+                m.loading_model = None;
                 m.arch = None;
                 m.last_error = Some(msg.clone());
             }
@@ -298,10 +366,12 @@ impl EmbeddedEngine {
         inner.model_id = Some(spec.id.to_string());
         inner.arch = Some(spec.arch.to_string());
         inner.tokenizer = Some(tok);
+        inner.max_ctx = max_ctx as usize;
 
         if let Ok(mut m) = self.meta.lock() {
             m.ready = true;
             m.active_model = Some(spec.id.to_string());
+            m.loading_model = None;
             m.arch = Some(spec.arch.to_string());
             m.last_error = None;
         }
@@ -332,11 +402,12 @@ impl EmbeddedEngine {
             .tokenizer
             .as_ref()
             .ok_or_else(|| "Tokenizer not loaded".to_string())?;
-        let prompt_ids = if is_muse {
-            build_muse_glimmer_prompt_ids(tok, messages, think)
-        } else {
-            build_qwen4_prompt_ids(tok, messages, think)
-        };
+        let reserve = max_tokens.clamp(64, 512) as usize;
+        let mut prompt_budget = inner.max_ctx.saturating_sub(reserve).max(256);
+        if !is_muse {
+            prompt_budget = prompt_budget.min(2040);
+        }
+        let prompt_ids = trim_messages_to_budget(tok, is_muse, messages, think, prompt_budget);
         if prompt_ids.is_empty() {
             return Err("Empty prompt".to_string());
         }
@@ -346,6 +417,7 @@ impl EmbeddedEngine {
             is_muse,
             raw_bytes: Vec::new(),
             full_raw: String::new(),
+            muse_filter: MuseStreamFilter::new(),
             tx: stream_tx,
             stats: self.stats.clone(),
         };
@@ -384,6 +456,14 @@ impl EmbeddedEngine {
                 )
             }
         };
+        if cb_ctx.is_muse {
+            if let Some(tx) = &cb_ctx.tx {
+                let tail = cb_ctx.muse_filter.finish();
+                if !tail.is_empty() {
+                    let _ = tx.send(tail);
+                }
+            }
+        }
         if rc < 0 {
             return Err(format!("Native engine turn failed (code {})", rc));
         }

@@ -14,6 +14,7 @@ typedef void (*feq_stats_cb)(const char *phase, int done, int total,
 
 double feq_host_avail_ram_mib(void);
 int    feq_host_nproc(void);
+double feq_free_disk_gib(const char *path);
 
 /* Muse-Glimmer-1.5-30B-Anywhere embedded C11 API */
 void *feq_mg_init(const char *weights_dir, int use_rvq92, int lru_mb, int threads, int max_ctx);
