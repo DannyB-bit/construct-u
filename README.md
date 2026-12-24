@@ -24,7 +24,7 @@
 Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook Pro** using local **`Qwen4-35B-A3B` (`FEQ v4.6.1 · Turbo`)**:
 
 <div align="center">
-  <img src="https://cdn.jsdelivr.net/gh/DannyB-bit/construct-u@main/docs/construct-u-demo.gif" alt="Construct U Live Demo — Qwen4-35B-A3B answering a live NFL schedule question, Left Panel live web search &amp; media studio, and Right Panel Code IDE with live preview" width="900" />
+  <img src="https://cdn.jsdelivr.net/gh/DannyB-bit/construct-u@main/docs/construct-u-demo.png" alt="Construct U Live Demo — Qwen4-35B-A3B answering a live NFL schedule question, Left Panel live web search &amp; media studio, and Right Panel Code IDE with live preview" width="900" />
 </div>
 
 - **Center Chat — Ask Anything:** Type a normal question (like *"what time does the eagles play"*). Construct U fetches verified real-time sources automatically and streams a direct, accurate answer from local **`Qwen4-35B-A3B`** — with zero cloud tracking.
