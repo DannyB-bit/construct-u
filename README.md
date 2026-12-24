@@ -1,5 +1,5 @@
 <div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
-  <img src="construct-u-collective-signature-1024.png" alt="Construct U by TheAiCollective.art" width="185" style="border-radius:32px;" />
+  <img src="https://raw.githubusercontent.com/DannyB-bit/construct-u/main/construct-u-collective-signature-1024.png?v=1.28.9" alt="Construct U by TheAiCollective.art" width="200" />
   <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.28.9)</h1>
   <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
     <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
@@ -16,6 +16,24 @@
     <img src="https://img.shields.io/badge/License-Apache--2.0-64748b?style=flat-square" alt="Apache-2.0" />
   </p>
 </div>
+
+<br/>
+
+## 🎬 See Construct U in Action (Real Local `Qwen4-35B-A3B` Demo)
+
+Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook Pro** using local **`Qwen4-35B-A3B` (`FEQ v4.6.1 · Turbo`)**:
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/DannyB-bit/construct-u/main/docs/construct-u-demo.gif?v=1.28.9" alt="Construct U Live Demo — Qwen4-35B-A3B answering a live NFL schedule question, Left Panel live web search &amp; media studio, and Right Panel Code IDE with live preview" width="900" />
+</div>
+
+- **Center Chat — Ask Anything:** Type a normal question (like *"what time does the eagles play"*). Construct U fetches verified real-time sources automatically and streams a direct, accurate answer from local **`Qwen4-35B-A3B`** — with zero cloud tracking.
+- **Left Panel — Live API Data Highway, Computer-Use Web Reader &amp; Living Body:**
+  - **API Data Highway:** Watch real glowing data packets stream in real time from **ESPN Live**, **Live News**, **Live Weather**, **Markets**, **Wikipedia**, **GitHub** &amp; **OpenAlex** straight into the pulsing **`RRF k=60`** fusion core with live HTTP latencies (`ms`).
+  - **Computer-Use Web Reader:** Click **`Read Page`** on any result (or let the AI call `fetch_url`) to render live extracted webpage text right inside the Left Panel — protected by a strict SSRF guard.
+  - **Media &amp; Body:** View generated **photorealistic AI images, animated GIFs &amp; 27L Vision**, and switch **`FEQ v4.6` speed modes (`Turbo · Auto · CANP · Exact`)**.
+- **Right Panel — Code IDE &amp; Live Preview:** Write, edit, syntax-highlight, debug, and **Run** live interactive previews across **81 languages** right beside your chat — without cluttering the conversation.
+- **4 One-Tap Themes:** Switch cleanly between **`White`**, **`Grey`**, **`Dark`**, and **`Color`** (TheAiCollective.art edition) on both desktop and mobile.
 
 <br/>
 
@@ -65,22 +83,6 @@ feq --help
 </details>
 
 <br/>
-
-## 🎬 See Construct U in Action (Real Local `Qwen4-35B-A3B` Demo)
-
-Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook Pro** using local **`Qwen4-35B-A3B` (`FEQ v4.6.1 · Turbo`)**:
-
-<div align="center">
-  <img src="docs/construct-u-demo.gif" alt="Construct U Live Demo — Qwen4-35B-A3B answering a live NFL schedule question, Left Panel live web search &amp; media studio, and Right Panel Code IDE with live preview" width="900" style="border-radius:14px; border:1px solid #27272a;" />
-</div>
-
-- **Center Chat — Ask Anything:** Type a normal question (like *"what time does the eagles play"*). Construct U fetches verified real-time sources automatically and streams a direct, accurate answer from local **`Qwen4-35B-A3B`** — with zero cloud tracking.
-- **Left Panel — Live API Data Highway, Computer-Use Web Reader &amp; Living Body:**
-  - **API Data Highway:** Watch real glowing data packets stream in real time from **ESPN Live**, **Live News**, **Live Weather**, **Markets**, **Wikipedia**, **GitHub** &amp; **OpenAlex** straight into the pulsing **`RRF k=60`** fusion core with live HTTP latencies (`ms`).
-  - **Computer-Use Web Reader:** Click **`Read Page`** on any result (or let the AI call `fetch_url`) to render live extracted webpage text right inside the Left Panel — protected by a strict SSRF guard.
-  - **Media &amp; Body:** View generated **photorealistic AI images, animated GIFs &amp; 27L Vision**, and switch **`FEQ v4.6` speed modes (`Turbo · Auto · CANP · Exact`)**.
-- **Right Panel — Code IDE &amp; Live Preview:** Write, edit, syntax-highlight, debug, and **Run** live interactive previews across **81 languages** right beside your chat — without cluttering the conversation.
-- **4 One-Tap Themes:** Switch cleanly between **`White`**, **`Grey`**, **`Dark`**, and **`Color`** (TheAiCollective.art edition) on both desktop and mobile.
 
 ---
 
