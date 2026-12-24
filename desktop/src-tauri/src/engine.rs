@@ -118,7 +118,7 @@ impl Default for EngineMeta {
             active_model: None,
             loading_model: None,
             arch: None,
-            mode: "auto".to_string(),
+            mode: "turbo".to_string(),
             last_error: None,
         }
     }

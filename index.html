@@ -23,7 +23,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=59" />
+  <link rel="stylesheet" href="styles.css?v=60" />
 </head>
 
 <body>
@@ -75,6 +75,20 @@
           </div>
           <div class="or-muted small" id="body-status-line">Construct U is the body; FEQ v4.6 is the light.</div>
           <div class="body-organs-grid" id="body-organs-grid"></div>
+        </div>
+
+        <div class="or-card" id="body-feq-mode-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">FEQ v4.6 · Speed &amp; Routing</span>
+            <span class="or-pill" id="body-feq-mode-pill">Turbo</span>
+          </div>
+          <div class="or-muted small" id="body-feq-mode-desc">Turbo (Eq. 4 K=6) · Fastest daily driver, 8/8 accuracy.</div>
+          <div class="theme-switcher feq-mode-switcher" role="group" aria-label="FEQ Engine Mode">
+            <button type="button" class="theme-btn active" data-feq-mode="turbo" aria-pressed="true" title="Turbo (Eq. 4 K=6) — fastest daily driver">Turbo</button>
+            <button type="button" class="theme-btn" data-feq-mode="auto" aria-pressed="false" title="Auto — hardware-adaptive routing">Auto</button>
+            <button type="button" class="theme-btn" data-feq-mode="canp" aria-pressed="false" title="CANP — cache-aware tail routing">CANP</button>
+            <button type="button" class="theme-btn" data-feq-mode="exact" aria-pressed="false" title="Exact — full top-8 experts per token">Exact</button>
+          </div>
         </div>
 
         <div class="or-card">
@@ -794,6 +808,15 @@
           <span>Image Generator API Key (optional · stays local on your device) <a class="mp-key-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Free Gemini Key ↗</a> · <a class="mp-key-link" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Free HF FLUX Token ↗</a></span>
           <input type="password" id="image-apikey-input" placeholder="AIza... (Gemini), hf_... (FLUX.1), or sk-... (OpenAI)" autocomplete="off" />
         </label>
+        <label class="field">
+          <span>FEQ Engine Mode (Local Qwen4 Routing)</span>
+          <select id="feq-mode-select">
+            <option value="turbo">Turbo · Fastest Default (Eq. 4 K=6)</option>
+            <option value="auto">Auto · Hardware Adaptive</option>
+            <option value="canp">CANP · Cache-Aware Tail Routing</option>
+            <option value="exact">Exact · Full Top-8 Experts</option>
+          </select>
+        </label>
         <div class="field">
           <span>Theme</span>
           <div class="theme-switcher settings-theme-switcher" role="group" aria-label="Theme">
@@ -940,7 +963,7 @@
   <script src="ecosystem-blueprints.js?v=4"></script>
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
-  <script src="model-hub.js?v=14"></script>
+  <script src="model-hub.js?v=15"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
   <script src="media-studio.js?v=6"></script>
@@ -950,10 +973,10 @@
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=34"></script>
+  <script src="chat-module.js?v=35"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=41"></script>
+  <script src="app.js?v=42"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });

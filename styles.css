@@ -3618,3 +3618,17 @@ html[data-theme="color"] .model-picker-btn {
     padding: 0 6px;
   }
 }
+
+/* === v1.28.6 FEQ ENGINE MODE SWITCHER (LEFT PANEL -> BODY) === */
+.feq-mode-switcher {
+  display: flex;
+  width: 100%;
+  margin-top: 8px;
+}
+.feq-mode-switcher .theme-btn {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 5px 6px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}

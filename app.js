@@ -52,7 +52,7 @@
     endpoint: 'http://127.0.0.1:8080/v1/chat/completions',
     model: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ? 'muse-glimmer-1.5-30b' : 'qwen4-35b-a3b',
     apiKey: '',
-    feqMode: 'auto',
+    feqMode: 'turbo',
     feqThink: false
   };
 
@@ -802,6 +802,8 @@
     if (imgSel) imgSel.value = state.settings.imageEngine || 'auto';
     const imgKey = $('image-apikey-input');
     if (imgKey) imgKey.value = state.settings.imageApiKey || '';
+    const fmSel = $('feq-mode-select');
+    if (fmSel) fmSel.value = state.settings.feqMode || 'turbo';
     dom.settingsStatus.textContent = '';
     syncSettingsFields();
     dom.settingsModal.classList.remove('hidden');
@@ -827,6 +829,22 @@
   function bindEvents() {
     document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
       btn.addEventListener('click', () => setTheme(btn.dataset.themeChoice));
+    });
+    document.querySelectorAll('[data-feq-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.feqMode;
+        if (window.ConstructUModelHub && typeof window.ConstructUModelHub.setFeqMode === 'function') {
+          window.ConstructUModelHub.setFeqMode(mode, { userInitiated: true });
+        } else {
+          state.settings.feqMode = mode;
+          localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
+          document.querySelectorAll('[data-feq-mode]').forEach((b) => {
+            const on = b.dataset.feqMode === mode;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
+        }
+      });
     });
     const mobThemeBtn = document.getElementById('mobile-theme-btn');
     if (mobThemeBtn) {
@@ -2585,6 +2603,7 @@
     dom.saveSettingsBtn.addEventListener('click', () => {
       const imgSel = $('image-engine-select');
       const imgKey = $('image-apikey-input');
+      const fmSel = $('feq-mode-select');
       state.settings = {
         ...state.settings,
         provider: dom.providerSelect.value,
@@ -2593,11 +2612,14 @@
         apiKey: dom.apikeyInput.value.trim(),
         imageEngine: imgSel ? imgSel.value : (state.settings.imageEngine || 'auto'),
         imageApiKey: imgKey ? imgKey.value.trim() : (state.settings.imageApiKey || ''),
-        feqMode: state.settings.feqMode || 'auto',
-        feqThink: state.settings.feqThink !== false
+        feqMode: fmSel ? fmSel.value : (state.settings.feqMode || 'turbo'),
+        feqThink: state.settings.feqThink === true
       };
       localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       if (window.ConstructUModelHub) {
+        if (typeof window.ConstructUModelHub.setFeqMode === 'function') {
+          window.ConstructUModelHub.setFeqMode(state.settings.feqMode, { silent: true });
+        }
         if (typeof window.ConstructUModelHub.select === 'function') {
           window.ConstructUModelHub.select({
             provider: state.settings.provider,
@@ -2638,8 +2660,8 @@
           endpoint: next.endpoint !== undefined ? next.endpoint : state.settings.endpoint,
           model: next.model || state.settings.model,
           apiKey: next.apiKey !== undefined ? next.apiKey : state.settings.apiKey,
-          feqMode: next.feqMode !== undefined ? next.feqMode : (state.settings.feqMode || 'auto'),
-          feqThink: next.feqThink !== undefined ? next.feqThink : (state.settings.feqThink !== false),
+          feqMode: next.feqMode !== undefined ? next.feqMode : (state.settings.feqMode || 'turbo'),
+          feqThink: next.feqThink !== undefined ? next.feqThink : (state.settings.feqThink === true),
         };
         localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       },
@@ -2654,7 +2676,7 @@
         .then((r) => (r.ok ? r.json() : null))
         .then((st) => {
           if (st && st.ok) {
-            state.settings = { ...DEFAULT_SETTINGS, feqMode: st.mode || 'auto' };
+            state.settings = { ...DEFAULT_SETTINGS, feqMode: st.mode || 'turbo' };
             localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
             window.ConstructUModelHub.updatePill();
             window.ConstructUModelHub.renderFeqBar?.();

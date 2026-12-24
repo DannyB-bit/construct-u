@@ -300,7 +300,7 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
         }
         ("POST", "/v1/feq/mode") => {
             let req: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
-            let mode = req.get("mode").and_then(|v| v.as_str()).unwrap_or("auto");
+            let mode = req.get("mode").and_then(|v| v.as_str()).unwrap_or("turbo");
             match state.engine.set_mode(mode) {
                 Ok(()) => write_json(&mut writer, 200, "OK", &state.status_json()),
                 Err(e) => write_json(&mut writer, 400, "Bad Request", &json!({ "ok": false, "error": { "message": e } })),
@@ -380,6 +380,11 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                     );
                 }
             };
+            if let Some(m) = req.get("mode").and_then(|v| v.as_str()) {
+                if matches!(m, "auto" | "exact" | "turbo" | "canp") {
+                    let _ = state.engine.set_mode(m);
+                }
+            }
             let messages = parse_messages(&req);
             let max_tokens = req.get("max_tokens").and_then(|v| v.as_i64()).unwrap_or(512) as i32;
             let stream = req.get("stream").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -388,7 +393,7 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 .and_then(|v| v.as_bool())
                 .or_else(|| req.pointer("/extra_body/think").and_then(|v| v.as_bool()))
                 .or_else(|| req.get("think").and_then(|v| v.as_bool()))
-                .unwrap_or(true);
+                .unwrap_or(false);
             let temp = req.get("temperature").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
             let top_p = req.get("top_p").and_then(|v| v.as_f64()).unwrap_or(0.9) as f32;
             let top_k = req.get("top_k").and_then(|v| v.as_i64()).unwrap_or(20) as i32;

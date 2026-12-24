@@ -1049,9 +1049,9 @@
       if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
       const body = { model: state.settings.model, messages, stream: true };
       if (/:8080\b/.test(state.settings.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(state.settings.model || '')) {
-        const thinkOn = state.settings.feqThink !== false;
+        const thinkOn = state.settings.feqThink === true;
         body.think = thinkOn;
-        body.mode = state.settings.feqMode || 'auto';
+        body.mode = state.settings.feqMode || 'turbo';
         body.max_tokens = thinkOn ? 1536 : 512;
       }
       const res = await fetch(state.settings.endpoint, {
@@ -1443,7 +1443,7 @@
 
       const aiBubble = createMessageRow('assistant');
       aiBubble.classList.add('streaming-cursor');
-      aiBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink !== false ? 'Thinking…' : 'Working…'}</span>`;
+      aiBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink === true ? 'Thinking…' : 'Working…'}</span>`;
       let fullReply = '';
       state.abortController = new AbortController();
       setStreaming(true);
@@ -1673,7 +1673,7 @@
           workingMsgs.push({ role: 'user', content: results.join('\n\n') + '\n\nNow answer the user using these verified tool results.' });
           activeBubble = document.createElement('div');
           activeBubble.className = 'cu-followup-reply';
-          activeBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink !== false ? 'Thinking…' : 'Working…'}</span>`;
+          activeBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink === true ? 'Thinking…' : 'Working…'}</span>`;
           aiBubble.appendChild(activeBubble);
         }
         fullReply = finalReply;

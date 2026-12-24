@@ -26,6 +26,7 @@
   let feqStatus = null;
   let embeddedStatus = null;
   let userPinnedModel = false;
+  let userPinnedMode = false;
   let lastPillModel = '';
   let telemetryTimer = null;
   let cachedLastStats = loadCachedStats();
@@ -179,8 +180,12 @@
         if (hostApi) {
           const cur = hostApi.getSettings();
           const patch = {};
-          if (data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode) && cur.feqMode !== data.mode) {
-            patch.feqMode = data.mode;
+          if (data.mode && ['auto', 'exact', 'turbo', 'canp'].includes(data.mode)) {
+            if (cur.feqMode === data.mode) {
+              userPinnedMode = false;
+            } else if (!userPinnedMode) {
+              patch.feqMode = data.mode;
+            }
           }
           if (data.active_model && /:8080\b/.test(cur.endpoint || '')) {
             if (cur.model === data.active_model) {
@@ -214,11 +219,44 @@
     return feqStatus;
   }
 
-  async function setFeqMode(mode) {
+  const FEQ_MODE_META = {
+    turbo: { label: 'Turbo', desc: 'Turbo (Eq. 4 K=6) · Fastest daily driver, 8/8 accuracy.' },
+    auto:  { label: 'Auto',  desc: 'Auto · Hardware-adaptive routing based on live RAM.' },
+    canp:  { label: 'CANP',  desc: 'CANP · Cache-aware tail routing for high LRU hit rates.' },
+    exact: { label: 'Exact', desc: 'Exact · Full top-8 MoE experts per token (highest compute).' },
+  };
+
+  function syncFeqModeUi(mode) {
+    const clean = ['auto', 'exact', 'turbo', 'canp'].includes(mode)
+      ? mode
+      : ((hostApi && hostApi.getSettings().feqMode) || 'turbo');
+    const info = FEQ_MODE_META[clean] || FEQ_MODE_META.turbo;
+    document.querySelectorAll('[data-feq-mode]').forEach((btn) => {
+      const active = btn.dataset.feqMode === clean;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    const pill = document.getElementById('body-feq-mode-pill');
+    if (pill) pill.textContent = info.label;
+    const desc = document.getElementById('body-feq-mode-desc');
+    if (desc) desc.textContent = info.desc;
+    const sel = document.getElementById('feq-mode-select');
+    const modal = document.getElementById('settings-modal');
+    if (sel && (!modal || modal.classList.contains('hidden'))) {
+      sel.value = clean;
+    }
+  }
+
+  async function setFeqMode(mode, opts) {
     const clean = String(mode || '').trim().toLowerCase();
     if (!['auto', 'exact', 'turbo', 'canp'].includes(clean)) return null;
+    userPinnedMode = true;
     if (hostApi) hostApi.applySettings({ feqMode: clean });
+    syncFeqModeUi(clean);
     renderFeqBar();
+    if (!(opts && opts.silent)) {
+      notifyToast(`FEQ Mode: ${(FEQ_MODE_META[clean] || FEQ_MODE_META.turbo).label}`, 'ok');
+    }
     const base = getFeqBaseUrl();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2500);
@@ -231,13 +269,17 @@
       });
       if (r.ok) {
         const data = await r.json();
-        if (data && data.ok) feqStatus = data;
+        if (data && data.ok) {
+          feqStatus = data;
+          if (data.mode === clean) userPinnedMode = false;
+        }
       }
     } catch (_e) {
       // Keep desired mode locally so the next request applies it once FEQ is online.
     } finally {
       clearTimeout(timer);
     }
+    syncFeqModeUi(clean);
     renderFeqBar();
     emit();
     return feqStatus;
@@ -281,7 +323,7 @@
   function getSummary() {
     return {
       scanning,
-      active: hostApi ? hostApi.getSettings() : { provider: 'openai', model: 'qwen4-35b-a3b', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', feqMode: 'auto', feqThink: true },
+      active: hostApi ? hostApi.getSettings() : { provider: 'openai', model: 'qwen4-35b-a3b', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', feqMode: 'turbo', feqThink: false },
       discovered,
       customPlugins,
       probeStatus,
@@ -393,7 +435,7 @@
 
   function updateLiveTelemetry(stats) {
     if (!stats || typeof stats !== 'object') return;
-    if (!feqStatus) feqStatus = { ok: true, mode: 'auto', last_stats: {} };
+    if (!feqStatus) feqStatus = { ok: true, mode: 'turbo', last_stats: {} };
     feqStatus.last_stats = mergeAndPersistStats(stats);
     if (!feqBar) return;
     const el = feqBar.querySelector('.feq-telemetry');
@@ -812,7 +854,8 @@
     feqBar.classList.remove('hidden');
     const s = hostApi.getSettings();
     const online = !!(feqStatus && feqStatus.ok);
-    const thinkOn = s.feqThink !== false;
+    const thinkOn = s.feqThink === true;
+    syncFeqModeUi(s.feqMode || 'turbo');
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
     const dl = (embeddedStatus && embeddedStatus.download) ? embeddedStatus.download : null;
     const installedCount = (embeddedStatus && Array.isArray(embeddedStatus.installed_models)) ? embeddedStatus.installed_models.length : 0;
@@ -1074,6 +1117,7 @@
     feqBar = document.getElementById('feq-bar');
     if (!pickerBtn || !popover) return;
     updatePill();
+    syncFeqModeUi();
     renderFeqBar();
     pickerBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1090,7 +1134,7 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.28.5',
+    VERSION: '1.28.6',
     PRESETS,
     bindHost,
     openPopover,
