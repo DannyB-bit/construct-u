@@ -153,11 +153,19 @@ jobs:
               txt = txt.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
           if 'android:largeHeap=' not in txt:
               txt = txt.replace('<application', '<application android:largeHeap="true"', 1)
+          for perm in (
+              'android.permission.RECORD_AUDIO',
+              'android.permission.MODIFY_AUDIO_SETTINGS',
+          ):
+              if perm not in txt:
+                  txt = txt.replace('<application', f'    <uses-permission android:name="{perm}" />\n    <application', 1)
           mp.write_text(txt, encoding="utf-8")
           print("Patched AndroidManifest.xml:\n", mp.read_text(encoding="utf-8"))
           PY
           grep -q 'android:usesCleartextTraffic="true"' src-tauri/gen/android/app/src/main/AndroidManifest.xml
           grep -q 'android:largeHeap="true"' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.RECORD_AUDIO' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.MODIFY_AUDIO_SETTINGS' src-tauri/gen/android/app/src/main/AndroidManifest.xml
 
       - name: Build Signed Android APK
         working-directory: desktop

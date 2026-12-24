@@ -33,6 +33,9 @@
       "icons/icon.ico"
     ],
     "copyright": "Copyright 2026 TheAiCollective.art — Apache-2.0 License",
+    "macOS": {
+      "infoPlist": "Info.plist"
+    },
     "shortDescription": "Universal AI Operating Room Harness with Embedded FEQ v4.6",
     "longDescription": "Zero-bloat, privacy-first local AI studio with embedded pure-C11 FEQ v4.6 (Muse-Glimmer-1.5-30B-Anywhere & Qwen4-35B-A3B-Anywhere) — zero Termux or terminal commands required."
   }

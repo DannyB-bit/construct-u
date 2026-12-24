@@ -23,7 +23,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=61" />
+  <link rel="stylesheet" href="styles.css?v=62" />
 </head>
 
 <body>
@@ -163,15 +163,24 @@
         <div class="or-card api-highway-card" id="api-highway-card">
           <div class="or-card-head">
             <span class="or-accent-cyan">API Data Highway</span>
-            <span class="or-pill" id="api-highway-pill">LIVE</span>
+            <span class="api-highway-badges">
+              <span class="api-gl-badge" id="api-highway-engine-badge">WebGL</span>
+              <span class="or-pill" id="api-highway-pill">LIVE</span>
+            </span>
           </div>
-          <canvas id="api-highway-canvas" width="320" height="176" aria-label="Live API data highway visualization"></canvas>
+          <div class="api-highway-stage" id="api-highway-stage">
+            <canvas id="api-highway-gl" aria-hidden="true"></canvas>
+            <canvas id="api-highway-canvas" width="320" height="196" aria-label="Live API data highway visualization"></canvas>
+          </div>
           <div class="or-muted small api-highway-ticker" id="api-highway-ticker">Ready — ask or search to watch live data packets fuse.</div>
         </div>
         <div class="or-card web-live-inspector hidden" id="web-live-inspector">
           <div class="or-card-head">
             <span class="or-accent-cyan">Computer-Use Web Reader</span>
-            <button type="button" class="icon-btn tiny" id="web-inspector-close" title="Close webpage preview">&times;</button>
+            <span class="api-highway-badges">
+              <span class="ssrf-pill">SSRF-SAFE</span>
+              <button type="button" class="icon-btn tiny" id="web-inspector-close" title="Close webpage preview">&times;</button>
+            </span>
           </div>
           <div class="web-inspector-url" id="web-inspector-url"></div>
           <div class="web-inspector-title" id="web-inspector-title"></div>
@@ -312,10 +321,13 @@
 
       <div class="composer-area">
         <div class="context-chips" id="context-chips"></div>
-        <div class="voice-indicator hidden" id="voice-indicator">
+        <div class="voice-indicator hidden" id="voice-indicator" role="status" aria-live="polite">
           <span class="voice-dot"></span>
+          <span class="voice-wave" id="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
           <span id="voice-status-text">Listening...</span>
-          <button class="text-btn" id="voice-stop-btn">Stop</button>
+          <button type="button" class="voice-chip" id="voice-autosend-btn" title="Auto-send after pause (Hands-Free Live Talk)" aria-pressed="false">Auto-Send</button>
+          <button type="button" class="voice-chip primary hidden" id="voice-send-btn" title="Send spoken prompt now">Send ↗</button>
+          <button type="button" class="text-btn" id="voice-stop-btn">Stop</button>
         </div>
         <div class="model-popover hidden" id="model-popover" role="dialog" aria-label="Model Picker and Auto-Connector">
         </div>
@@ -362,7 +374,7 @@
                 </svg>
               </button>
               <button type="button" class="icon-btn toggle-pill" id="mic-btn" title="Live Talk (Speech-to-Text)"
-                aria-label="Live Talk microphone">
+                aria-label="Live Talk microphone" aria-pressed="false">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
                   <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
@@ -983,7 +995,7 @@
   <script src="lang-rsi.js?v=1"></script>
   <script src="surgeon.js?v=1"></script>
   <script src="knowledge-engine.js?v=5"></script>
-  <script src="api-highway.js?v=1"></script>
+  <script src="api-highway.js?v=2"></script>
   <script src="editor-pro.js?v=1"></script>
   <script src="agent-port.js?v=3"></script>
   <script src="rea-engine.js?v=2"></script>
@@ -1004,7 +1016,7 @@
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=39"></script>
+  <script src="chat-module.js?v=40"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
   <script src="app.js?v=43"></script>
