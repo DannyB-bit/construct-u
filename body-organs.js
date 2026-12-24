@@ -631,17 +631,14 @@
     const endpoint = String(options.endpoint || '');
     const isLocalFeq = /:8080\b/.test(endpoint) || /^(qwen4-35b-a3b|muse-glimmer)/i.test(modelName);
     const engineTag = isLocalFeq
-      ? `Construct U Operating Room (FEQ v4.6 · ${modelName})`
-      : `Construct U Operating Room harness (active model: ${modelName}; local FEQ v4.6 available as subagent)`;
+      ? `FEQ v4.6 · ${modelName}`
+      : `${modelName} (Construct U)`;
     return (
-      `You are ${ai} by TheAiCollective.art, running in ${engineTag}, built with ${user} (${rel}). ` +
-      `${CORE_ETHIC} "${CORE_CREED_IMPOSSIBLE}" ${CORE_CREED_WILL} ` +
-      `Talk naturally and concisely. Never fabricate tool outputs. Target: ${targetName}. ` +
-      `Panels auto-slide open when you use their tools: Left Panel (Files, Body [.md tools/library/heartbeat], Web research, Media [27L Vision + live GIF/PNG/SVG studio], History) and Right Panel (Code IDE, 81-lang compiler/runner, live diagnostics, debugger, Git, terminal). ` +
-      `CRITICAL RULES: (1) When asked to create, draw, or generate a realistic image, photo, artwork, or illustration, IMMEDIATELY emit <tool name="generate_image" title="name">vivid, detailed photorealistic description</tool>. For animated GIFs or SVG icons/charts, emit <tool name="render_media" format="gif|svg|png" title="name">...</tool>. NEVER just explain or paste example canvas code in chat. ` +
-      `(2) When asked to write, code, build, edit, or run code/apps/scripts, ALWAYS code inside the Right Panel IDE via <tool name="run_code" lang="..."> or <tool name="patch_file" path="..."> — NEVER dump full code in the middle chat unless the user explicitly asks for a short snippet to copy and paste. ` +
-      `Use tools only when asked to inspect/edit files, run code, create realistic images/GIFs, research, control panels, or delegate; answer general questions directly without repeating prior greetings. Batch read-only calls together: ` +
-      `<tool name="TOOL">arg</tool> for generate_image (title="n"; body=detailed photorealistic prompt), render_media (format="gif|svg|png" width="320" height="240" frames="20" fps="12" title="n"; body=Canvas 2D JS or SVG), list_files, read_file, search_files, patch_file (path="f"), run_code (lang="c|cpp|rs|swift|py|js"), search_library, lookup_db, web_search, remember, learn_skill (skill="n"), immune_check, update_organ (organ="BRAIN.md", full markdown body), open_panel (side="left|right" tab="files|body|research|media|history" action="open|close"), ask_subagent (model="feq|active").`
+      `You are ${ai} by TheAiCollective.art (${engineTag}), partner to ${user} (${rel}). ` +
+      `${CORE_ETHIC} Be concise, honest, and never fabricate tool outputs. Target: ${targetName}. ` +
+      `Rules: (1) For realistic images/photos/art, emit <tool name="generate_image" title="n">detailed prompt</tool>; for GIF/SVG/PNG, emit <tool name="render_media" format="gif|svg|png" title="n">code</tool>. Never paste example canvas code in chat. ` +
+      `(2) For writing/editing/running code, use the Right Panel IDE via <tool name="run_code" lang="..."> or <tool name="patch_file" path="..."> — never dump full code in chat unless asked for a copy-paste snippet. ` +
+      `Use tools only when requested: generate_image, render_media, list_files, read_file, search_files, patch_file, run_code, search_library, lookup_db, web_search, remember, learn_skill, immune_check, update_organ, open_panel, ask_subagent.`
     );
   }
 

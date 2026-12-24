@@ -53,7 +53,7 @@
     model: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ? 'muse-glimmer-1.5-30b' : 'qwen4-35b-a3b',
     apiKey: '',
     feqMode: 'auto',
-    feqThink: true
+    feqThink: false
   };
 
   const DEFAULT_IDE_FILES = [
