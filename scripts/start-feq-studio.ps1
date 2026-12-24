@@ -1,5 +1,7 @@
-﻿# Construct U + FEQ v3.0 (Qwen4-35B-A3B + 27L Vision) — 1-Click Launcher (Windows PowerShell)
+# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) — 1-Click Launcher (Windows PowerShell)
 param(
+  [ValidateSet("qwen4-35b-a3b", "qwen4", "muse-glimmer-1.5-30b", "muse-glimmer", "muse")]
+  [string]$Model = $(if ($env:FEQ_MODEL) { $env:FEQ_MODEL } else { "qwen4-35b-a3b" }),
   [ValidateSet("auto", "exact", "turbo", "canp")]
   [string]$Mode = "auto",
   [string]$WeightsDir = $env:QWEN4_ANYWHERE_DIR,
@@ -81,17 +83,24 @@ if (-not $FeqExe) {
   }
 }
 
+$IsMuse = $Model -like "muse*"
+$ModelSlug = if ($IsMuse) { "TheAiCollectiveART--Muse-Glimmer-1.5-30B-Anywhere" } else { "TheAiCollectiveART--Qwen4-35b-a3b-Anywhere" }
+$ModelLabel = if ($IsMuse) { "TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere · NVQ2F-68" } else { "TheAiCollectiveART/Qwen4-35b-a3b-Anywhere · NVQ2F-68 + 27L Vision" }
+
 function Test-HasWeights([string]$Dir) {
   if ([string]::IsNullOrWhiteSpace($Dir)) { return $false }
+  if ($IsMuse) {
+    return (Test-Path (Join-Path $Dir "exact_norms.bin")) -or (Test-Path (Join-Path $Dir "weights\exact_norms.bin"))
+  }
   return (Test-Path (Join-Path $Dir "q4_256\dense_q4_256.bin")) -or (Test-Path (Join-Path $Dir "dense_q4_256.bin")) -or (Test-Path (Join-Path $Dir "manifest.json")) -or (Test-Path (Join-Path $Dir "q4_256\manifest.json"))
 }
 
-# 3. Auto-detect local weights or download FEQ-NVQ2F-68 + 27L Vision
+# 3. Auto-detect local weights or download selected FEQ model
 if (-not (Test-HasWeights $WeightsDir)) {
   $Candidates = @(
     (Join-Path $StudioDir "weights"),
-    (Join-Path $env:USERPROFILE ".cache\feq\weights\TheAiCollectiveART--Qwen4-35b-a3b-Anywhere\weights"),
-    (Join-Path $env:USERPROFILE ".cache\feq\weights\TheAiCollectiveART--Qwen4-35b-a3b-Anywhere")
+    (Join-Path $env:USERPROFILE ".cache\feq\weights\$ModelSlug\weights"),
+    (Join-Path $env:USERPROFILE ".cache\feq\weights\$ModelSlug")
   )
   foreach ($c in $Candidates) {
     if (Test-HasWeights $c) { $WeightsDir = $c; break }
@@ -99,9 +108,9 @@ if (-not (Test-HasWeights $WeightsDir)) {
 }
 
 if (-not (Test-HasWeights $WeightsDir)) {
-  $WeightsDir = Join-Path $env:USERPROFILE ".cache\feq\weights\TheAiCollectiveART--Qwen4-35b-a3b-Anywhere\weights"
-  Write-Host "[Construct U] Downloading default model (TheAiCollectiveART/Qwen4-35b-a3b-Anywhere · NVQ2F-68 + 27L Vision)..."
-  & $FeqExe @($FeqArgsPrefix + @("download", "--nvq2f68", "--weights-dir", $WeightsDir))
+  $WeightsDir = Join-Path $env:USERPROFILE ".cache\feq\weights\$ModelSlug\weights"
+  Write-Host "[Construct U] Downloading $Model ($ModelLabel)..."
+  & $FeqExe @($FeqArgsPrefix + @("download", "--model", $Model, "--nvq2f68", "--weights-dir", $WeightsDir))
 }
 
 # 4. Ensure native FEQ binary is compiled (skip if server already running)

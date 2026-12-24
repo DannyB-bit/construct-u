@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Construct U + FEQ v4.5 + Qwen4-35B-A3B One-Shot Installer (macOS / Linux / Pi / SteamOS)
+# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) One-Shot Installer (macOS / Linux / Pi / SteamOS)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash
 # Optional env vars:
+#   FEQ_MODEL="qwen4-35b-a3b"  (or "muse-glimmer-1.5-30b" / "muse-glimmer")
 #   CONSTRUCT_U_DIR="$HOME/.construct-u/studio"
 #   FEQ_WEIGHTS_DIR="/path/to/existing/weights"
 #   CONSTRUCT_U_NO_LAUNCH=1   (install only, don't auto-launch)
@@ -10,10 +11,11 @@ set -euo pipefail
 
 REPO_URL="${CONSTRUCT_U_REPO:-https://github.com/DannyB-bit/construct-u.git}"
 INSTALL_DIR="${CONSTRUCT_U_DIR:-$HOME/.construct-u/studio}"
+FEQ_MODEL="${FEQ_MODEL:-qwen4-35b-a3b}"
 
 echo ""
 echo "================================================================"
-echo "  Construct U (v1.26) + FEQ v4.5 (Qwen4-35B-A3B + 27L Vision)"
+echo "  Construct U (v1.27) + FEQ v4.6 (Qwen4-35B / Muse-Glimmer-30B)"
 echo "  by TheAiCollective.art — One-Shot Installer"
 echo "================================================================"
 echo ""
@@ -38,7 +40,7 @@ fi
 
 chmod +x "$INSTALL_DIR/scripts/"*.sh 2>/dev/null || true
 
-EXTRA_ARGS=()
+EXTRA_ARGS=(--model "$FEQ_MODEL")
 if [ -n "${FEQ_WEIGHTS_DIR:-}" ]; then
   EXTRA_ARGS+=(--weights-dir "$FEQ_WEIGHTS_DIR")
 fi
@@ -52,5 +54,5 @@ if [ "${CONSTRUCT_U_NO_LAUNCH:-0}" = "1" ]; then
   exit 0
 fi
 
-echo "[3/3] Installing FEQ v4.5, downloading Qwen4-35B-A3B + 27L Vision (if needed), and launching Construct U..."
+echo "[3/3] Installing FEQ v4.6, downloading ${FEQ_MODEL} (if needed), and launching Construct U..."
 exec "$INSTALL_DIR/scripts/start-feq-studio.sh" "${EXTRA_ARGS[@]}"

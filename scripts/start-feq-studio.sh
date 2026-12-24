@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Construct U + FEQ v3.0 (Qwen4-35B-A3B + 27L Vision) — 1-Click Launcher (macOS / Linux)
+# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) — 1-Click Launcher (macOS / Linux)
 set -euo pipefail
 
+FEQ_MODEL="${FEQ_MODEL:-qwen4-35b-a3b}"
 MODE="auto"
 WEIGHTS_DIR="${QWEN4_ANYWHERE_DIR:-}"
 FEQ_PORT="8080"
@@ -18,6 +19,7 @@ PID_FILE="${STATE_DIR}/pids"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --model) FEQ_MODEL="${2:-qwen4-35b-a3b}"; shift 2 ;;
     --mode) MODE="${2:-auto}"; shift 2 ;;
     --weights-dir) WEIGHTS_DIR="${2:-}"; shift 2 ;;
     --port) FEQ_PORT="${2:-8080}"; shift 2 ;;
@@ -26,7 +28,7 @@ while [[ $# -gt 0 ]]; do
     --daemon) DAEMON_MODE="1"; shift ;;
     --stop) STOP_MODE="1"; shift ;;
     -h|--help)
-      echo "Usage: ./scripts/start-feq-studio.sh [--mode auto|exact|turbo|canp] [--weights-dir DIR] [--port 8080] [--ui-port 8765] [--daemon] [--stop] [--no-browser]"
+      echo "Usage: ./scripts/start-feq-studio.sh [--model qwen4-35b-a3b|muse-glimmer-1.5-30b] [--mode auto|exact|turbo|canp] [--weights-dir DIR] [--port 8080] [--ui-port 8765] [--daemon] [--stop] [--no-browser]"
       exit 0
       ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
@@ -93,17 +95,28 @@ run_feq() {
   fi
 }
 
-# 2. Auto-detect local Qwen4-35B-A3B weights, or auto-download FEQ-NVQ2F-68 + 27L Vision
+# 2. Auto-detect local FEQ weights, or auto-download the selected model
+MODEL_SLUG="TheAiCollectiveART--Qwen4-35b-a3b-Anywhere"
+MODEL_LABEL="TheAiCollectiveART/Qwen4-35b-a3b-Anywhere · NVQ2F-68 + 27L Vision"
+if [[ "${FEQ_MODEL}" == muse* ]]; then
+  MODEL_SLUG="TheAiCollectiveART--Muse-Glimmer-1.5-30B-Anywhere"
+  MODEL_LABEL="TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere · NVQ2F-68"
+fi
+
 has_weights() {
   local d="$1"
-  [[ -n "${d}" && ( -f "${d}/q4_256/dense_q4_256.bin" || -f "${d}/dense_q4_256.bin" || -f "${d}/manifest.json" || -f "${d}/q4_256/manifest.json" ) ]]
+  if [[ "${FEQ_MODEL}" == muse* ]]; then
+    [[ -n "${d}" && ( -f "${d}/exact_norms.bin" || -f "${d}/weights/exact_norms.bin" ) ]]
+  else
+    [[ -n "${d}" && ( -f "${d}/q4_256/dense_q4_256.bin" || -f "${d}/dense_q4_256.bin" || -f "${d}/manifest.json" || -f "${d}/q4_256/manifest.json" ) ]]
+  fi
 }
 
 if ! has_weights "${WEIGHTS_DIR}"; then
   for candidate in \
     "${STUDIO_DIR}/weights" \
-    "${HOME}/.cache/feq/weights/TheAiCollectiveART--Qwen4-35b-a3b-Anywhere/weights" \
-    "${HOME}/.cache/feq/weights/TheAiCollectiveART--Qwen4-35b-a3b-Anywhere"; do
+    "${HOME}/.cache/feq/weights/${MODEL_SLUG}/weights" \
+    "${HOME}/.cache/feq/weights/${MODEL_SLUG}"; do
     if has_weights "${candidate}"; then
       WEIGHTS_DIR="${candidate}"
       break
@@ -112,9 +125,9 @@ if ! has_weights "${WEIGHTS_DIR}"; then
 fi
 
 if ! has_weights "${WEIGHTS_DIR}"; then
-  WEIGHTS_DIR="${HOME}/.cache/feq/weights/TheAiCollectiveART--Qwen4-35b-a3b-Anywhere/weights"
-  echo "[Construct U] Downloading default model (TheAiCollectiveART/Qwen4-35b-a3b-Anywhere · NVQ2F-68 + 27L Vision)..."
-  run_feq download --nvq2f68 --weights-dir "${WEIGHTS_DIR}"
+  WEIGHTS_DIR="${HOME}/.cache/feq/weights/${MODEL_SLUG}/weights"
+  echo "[Construct U] Downloading ${FEQ_MODEL} (${MODEL_LABEL})..."
+  run_feq download --model "${FEQ_MODEL}" --nvq2f68 --weights-dir "${WEIGHTS_DIR}"
 fi
 
 # 3. Ensure native C11 FEQ engine binary is built (skip if FEQ server is already running)

@@ -5,7 +5,8 @@
   const PLUGINS_KEY = 'construct_u_model_plugins_v1';
   const LAST_STATS_KEY = 'construct_u_feq_last_stats_v1';
   const PRESETS = [
-    { id: 'feq', name: 'FEQ v4.5 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'Local Default' },
+    { id: 'feq', name: 'FEQ v4.6 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'Local Default' },
+    { id: 'feq-muse', name: 'FEQ v4.6 (Muse-Glimmer-1.5-30B)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'muse-glimmer-1.5-30b', badge: 'Local · 30B Dense' },
     { id: 'gemini', name: 'Google Gemini', provider: 'openai', modelsUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/models', chatUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', needsKey: true, defaultModel: 'gemini-2.5-flash', badge: 'Free Key · Cloud', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'Get free Gemini API key ↗' },
     { id: 'ollama', name: 'Ollama (Local)', provider: 'ollama', modelsUrl: 'http://localhost:11434/api/tags', chatUrl: 'http://localhost:11434/api/chat', needsKey: false, defaultModel: 'qwen2.5-coder:1.5b', badge: 'Local Free' },
     { id: 'lmstudio', name: 'LM Studio (Local)', provider: 'openai', modelsUrl: 'http://localhost:1234/v1/models', chatUrl: 'http://localhost:1234/v1/chat/completions', needsKey: false, defaultModel: 'local-model', badge: 'Local Free' },
@@ -60,7 +61,7 @@
       delete toStore.prefill_done;
       delete toStore.prefill_total;
       cachedLastStats = toStore;
-      try { if (global.localStorage) global.localStorage.setItem(LAST_STATS_KEY, JSON.stringify(cachedLastStats)); } catch (_e) {}
+      try { if (global.localStorage) global.localStorage.setItem(LAST_STATS_KEY, JSON.stringify(cachedLastStats)); } catch (_e) { }
     }
     return merged;
   }
@@ -74,9 +75,9 @@
   }
   function savePlugins() {
     try { if (global.localStorage) global.localStorage.setItem(PLUGINS_KEY, JSON.stringify(customPlugins)); }
-    catch (_e) {}
+    catch (_e) { }
   }
-  function emit() { listeners.forEach((fn) => { try { fn(getSummary()); } catch (_e) {} }); }
+  function emit() { listeners.forEach((fn) => { try { fn(getSummary()); } catch (_e) { } }); }
 
   function extractApiError(rawText, status) {
     try {
@@ -84,7 +85,7 @@
       const item = Array.isArray(parsed) ? parsed[0] : parsed;
       const msg = item?.error?.message || item?.message || item?.detail;
       if (msg) return String(msg).slice(0, 140);
-    } catch (_e) {}
+    } catch (_e) { }
     return `HTTP ${status}`;
   }
 
@@ -150,16 +151,16 @@
     try {
       if (ep) {
         const u = new URL(ep);
-        if (u.port === '8080' || /^qwen4-35b-a3b/i.test(cur.model || '')) return `${u.protocol}//${u.host}`;
+        if (u.port === '8080' || /^(qwen4-35b-a3b|muse-glimmer)/i.test(cur.model || '')) return `${u.protocol}//${u.host}`;
       }
-    } catch (_e) {}
+    } catch (_e) { }
     return 'http://127.0.0.1:8080';
   }
 
   function isFeqActive() {
     const cur = hostApi ? hostApi.getSettings() : {};
     if ((cur.provider || 'openai') !== 'openai') return false;
-    return /:8080\b/.test(cur.endpoint || '') || /^qwen4-35b-a3b/i.test(cur.model || '');
+    return /:8080\b/.test(cur.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(cur.model || '');
   }
 
   async function fetchFeqStatus() {
@@ -325,7 +326,7 @@
   function startTelemetryPolling() {
     stopTelemetryPolling();
     if (!isFeqActive()) return;
-    const fn = () => { fetchFeqStatus().catch(() => {}); };
+    const fn = () => { fetchFeqStatus().catch(() => { }); };
     if (typeof global.setInterval === 'function') {
       telemetryTimer = global.setInterval(fn, 1000);
     }
@@ -372,7 +373,7 @@
         await navigator.clipboard.writeText(text);
         return true;
       }
-    } catch (_e) {}
+    } catch (_e) { }
     try {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -421,7 +422,7 @@
           <div class="cu-legal-brand">
             <img class="cu-legal-crest" src="construct-u-collective-signature-1024.png" alt="Construct U" />
             <div>
-              <h2>Setup Default Model · Qwen4-35B-A3B (FEQ v4.5.1)</h2>
+              <h2>Setup Local FEQ v4.6 · Qwen4-35B &amp; Muse-Glimmer-30B</h2>
               <div class="cu-legal-sub">100% Local on Your Own Hardware · Zero Cloud Tracking</div>
             </div>
           </div>
@@ -430,7 +431,7 @@
         <div class="cu-legal-body">
           ${mobile ? `
             <h3>Option 1 · Run Locally on Android (Termux)</h3>
-            <p>Install <strong>Termux</strong>, paste this 1-line command to download <code>Qwen4-35B-A3B</code> + FEQ v4.5.1 right on your phone:</p>
+            <p>Install <strong>Termux</strong>, paste this 1-line command to download <code>Qwen4-35B-A3B</code> + FEQ v4.6 right on your phone (or add <code>FEQ_MODEL=muse-glimmer</code> for Muse-Glimmer-1.5-30B):</p>
             <div class="cu-setup-cmd-row">
               <code id="cu-setup-cmd-text">${esc(termuxCmd)}</code>
               <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
@@ -442,8 +443,8 @@
               <button type="button" class="pill-btn small primary" id="cu-setup-lan-btn">Connect</button>
             </div>
           ` : `
-            <h3>1-Click Local Model Download (FEQ v4.5.1 + Qwen4-35B-A3B)</h3>
-            <p>Downloads <code>TheAiCollectiveART/Qwen4-35b-a3b-Anywhere</code> (27L Vision included) and starts your local <code>:8080</code> engine automatically:</p>
+            <h3>1-Click Local Model Download (FEQ v4.6 · Qwen4-35B or Muse-Glimmer-30B)</h3>
+            <p>Downloads <code>TheAiCollectiveART/Qwen4-35b-a3b-Anywhere</code> (27L Vision included) and starts <code>:8080</code> automatically. For Meta's 30B dense model, run with <code>FEQ_MODEL=muse-glimmer</code> (<code>TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere</code>):</p>
             <div class="cu-setup-cmd-row">
               <code id="cu-setup-cmd-text">${esc(desktopCmd)}</code>
               <button type="button" class="pill-btn small primary" id="cu-setup-copy-btn">Copy</button>
@@ -498,7 +499,7 @@
             discoverAll();
             return;
           }
-        } catch (_e) {}
+        } catch (_e) { }
         lanBtn.disabled = false;
         if (statusEl) {
           statusEl.textContent = `Could not reach ${base} yet — make sure FEQ is running on your computer's Wi-Fi.`;
@@ -599,9 +600,9 @@
         <div class="mp-sec">Auto-Connect Providers</div>
         <div class="mp-presets">
           ${PRESETS.map((p) => {
-            const st = probeStatus[p.id];
-            return `<button type="button" class="mp-preset ${activePresetId === p.id ? 'active' : ''} ${st && st.online ? 'online' : ''}" data-preset="${p.id}"><span>${esc(p.name)}</span><small>${st && st.online ? `${st.count} live` : esc(p.badge)}</small></button>`;
-          }).join('')}
+      const st = probeStatus[p.id];
+      return `<button type="button" class="mp-preset ${activePresetId === p.id ? 'active' : ''} ${st && st.online ? 'online' : ''}" data-preset="${p.id}"><span>${esc(p.name)}</span><small>${st && st.online ? `${st.count} live` : esc(p.badge)}</small></button>`;
+    }).join('')}
         </div>
         ${selPreset ? `
           <form class="mp-quick-form" id="mp-preset-form">
@@ -634,7 +635,7 @@
       const nextSi = popover.querySelector('#mp-search');
       if (nextSi) {
         nextSi.focus();
-        try { if (posStart !== null) nextSi.setSelectionRange(posStart, posEnd); } catch (_e) {}
+        try { if (posStart !== null) nextSi.setSelectionRange(posStart, posEnd); } catch (_e) { }
       }
     });
     popover.querySelector('#mp-refresh-btn').addEventListener('click', () => discoverAll().then(renderPopover));

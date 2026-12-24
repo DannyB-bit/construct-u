@@ -189,6 +189,6 @@ jobs:
             - **Linux:** Download `.AppImage` (portable) or `.deb`.
             - **iOS / iPadOS:** Open Construct U in Safari → **Share → Add to Home Screen** (zero-install PWA).
 
-            > All AI models (including optional local `Qwen4-35B-A3B` via FEQ v4.5.1) run strictly on your own device at your sole responsibility — zero telemetry, zero cloud tracking. See `TERMS.md` and `PRIVACY.md`.
+            > All AI models (including optional local `Qwen4-35B-A3B` and `Muse-Glimmer-1.5-30B-Anywhere` via FEQ v4.6.0) run strictly on your own device at your sole responsibility — zero telemetry, zero cloud tracking. See `TERMS.md` and `PRIVACY.md`.
           files: release-assets/**/*
           make_latest: true

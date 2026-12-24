@@ -1,15 +1,15 @@
 <div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
   <img src="construct-u-collective-signature-1024.png" alt="Construct U by TheAiCollective.art" width="185" style="border-radius:32px;" />
-  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.26.10)</h1>
+  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.27.0)</h1>
   <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
     <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
   </p>
   <p style="color:#9ca3af; font-size:1.0em; margin:0 0 18px 0;">
-    A zero-build, privacy-first 3-column AI studio &amp; plugin harness for <strong>any local or cloud LLM</strong> — shipping with <strong>FEQ v4.5 (<code>Qwen4-35B-A3B</code> + 27L Vision)</strong> running anywhere in 8 GiB RAM by default.
+    A zero-build, privacy-first 3-column AI studio &amp; plugin harness for <strong>any local or cloud LLM</strong> — shipping with <strong>FEQ v4.6 (<code>Qwen4-35B-A3B</code> + 27L Vision &amp; <code>Muse-Glimmer-1.5-30B-Anywhere</code>)</strong> running anywhere in 8 GiB RAM.
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.26.10-a855f7?style=flat-square" alt="v1.26.10" />
-    <img src="https://img.shields.io/badge/Default%20Engine-FEQ%20v4.5%20%7C%20Qwen4--35B--A3B-0ea5e9?style=flat-square" alt="FEQ v4.5" />
+    <img src="https://img.shields.io/badge/Version-v1.27.0-a855f7?style=flat-square" alt="v1.27.0" />
+    <img src="https://img.shields.io/badge/Default%20Engine-FEQ%20v4.6%20%7C%20Qwen4%20%2B%20Muse--Glimmer-0ea5e9?style=flat-square" alt="FEQ v4.6" />
     <img src="https://img.shields.io/badge/Vision-27L%20Multimodal%20Live-10b981?style=flat-square" alt="27L Vision" />
     <img src="https://img.shields.io/badge/Media%20Studio-Photorealistic%20AI%20%7C%20GIF%20%7C%20SVG-ec4899?style=flat-square" alt="Media Studio" />
     <img src="https://img.shields.io/badge/Code%20IDE-81%20Languages%20%2B%20Debugger-f97316?style=flat-square" alt="81 Languages" />
@@ -19,7 +19,9 @@
 
 <br/>
 
-## Highlights (v1.26.10 — Universal Harness, Photorealistic AI Art &amp; Native Apps)
+## Highlights (v1.27.0 — Muse-Glimmer-1.5-30B-Anywhere, Photorealistic AI Art &amp; Native Apps)
+
+- **Dual Frontier Local Models (FEQ v4.6):** Run **`Qwen4-35B-A3B` + 27L Vision** (`TheAiCollectiveART/Qwen4-35b-a3b-Anywhere`, default) OR Meta's 52-layer dense **`Muse-Glimmer-1.5-30B-Anywhere`** (`TheAiCollectiveART/Muse-Glimmer-1.5-30B-Anywhere`, `--model muse-glimmer`) in both `NVQ2F-68` and `RVQ92_sym10` tiers.
 
 - **Native Apps (Android `.apk`, macOS `.dmg`, Windows `.msi`/`.exe`, Linux `.AppImage`/`.deb`, iOS PWA):** Download directly from [GitHub Releases](https://github.com/DannyB-bit/construct-u/releases/latest) with 1-click local **`Qwen4-35B-A3B` (FEQ v4.5.1)** setup, 4 synced themes (`White / Grey / Dark / Color`), and 1-tap mobile theme switching.
 - **Universal Model Harness (Any Local or Cloud LLM):** Switch seamlessly between local **FEQ v4.5 (`Qwen4-35B-A3B` + 27L Vision)**, **Google Gemini** (1-click onboarding), Ollama, LM Studio, vLLM, OpenAI, OpenRouter, Groq, DeepSeek, or WebLLM. Every model automatically learns all Construct U tools, codes inside the **Right Panel Code IDE** automatically, shows **live cited Web Search cards** inline in chat, and can delegate private offline work to local `Qwen4-35B-A3B` via `ask_subagent`.

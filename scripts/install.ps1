@@ -1,14 +1,15 @@
-# Construct U + FEQ v4.5 + Qwen4-35B-A3B One-Shot Installer (Windows PowerShell)
+# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) One-Shot Installer (Windows PowerShell)
 # Usage:
 #   irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex
 $ErrorActionPreference = "Stop"
 
 $RepoUrl = if ($env:CONSTRUCT_U_REPO) { $env:CONSTRUCT_U_REPO } else { "https://github.com/DannyB-bit/construct-u.git" }
 $InstallDir = if ($env:CONSTRUCT_U_DIR) { $env:CONSTRUCT_U_DIR } else { Join-Path $HOME ".construct-u\studio" }
+$FeqModel = if ($env:FEQ_MODEL) { $env:FEQ_MODEL } else { "qwen4-35b-a3b" }
 
 Write-Host ""
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "  Construct U (v1.26) + FEQ v4.5 (Qwen4-35B-A3B + 27L Vision)" -ForegroundColor White
+Write-Host "  Construct U (v1.27) + FEQ v4.6 (Qwen4-35B / Muse-Glimmer-30B)" -ForegroundColor White
 Write-Host "  by TheAiCollective.art — One-Shot Installer" -ForegroundColor Gray
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host ""
@@ -31,7 +32,7 @@ if (Test-Path (Join-Path $InstallDir ".git")) {
     git clone --depth 1 $RepoUrl $InstallDir
 }
 
-$ExtraArgs = @()
+$ExtraArgs = @("-Model", $FeqModel)
 if ($env:FEQ_WEIGHTS_DIR) {
     $ExtraArgs += @("-WeightsDir", $env:FEQ_WEIGHTS_DIR)
 }
@@ -49,5 +50,5 @@ if ($env:CONSTRUCT_U_NO_LAUNCH -eq "1") {
     exit 0
 }
 
-Write-Host "[3/3] Installing FEQ v4.5, downloading Qwen4-35B-A3B + 27L Vision (if needed), and launching Construct U..." -ForegroundColor Green
+Write-Host "[3/3] Installing FEQ v4.6, downloading $FeqModel (if needed), and launching Construct U..." -ForegroundColor Green
 & (Join-Path $InstallDir "scripts\start-feq-studio.ps1") @ExtraArgs
