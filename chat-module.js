@@ -790,7 +790,14 @@
         const cleanQ = resolveWebQuery(call.payload, state.messages) || call.payload;
         try {
           if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
+            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.startSearch === 'function') {
+              global.ConstructUApiHighway.startSearch(cleanQ, 'web');
+            }
             const res = await global.ConstructUKnowledge.search(cleanQ, 'web');
+            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.updateFromSearch === 'function') {
+              global.ConstructUApiHighway.updateFromSearch(res);
+            }
+            if (res && Array.isArray(res.results) && res.results.length) hook('renderResearchResults', res);
             const hits = (res && res.results ? res.results : []).slice(0, 6);
             if (!hits.length) {
               return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
@@ -810,6 +817,9 @@
             const d = await global.ConstructUKnowledge.fetchPage(targetUrl);
             if (!d || !d.ok) {
               return { title: `Read Webpage failed`, text: (d && d.error) || 'Could not fetch URL.', error: true, needsFollowup: true };
+            }
+            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.showFetch === 'function') {
+              global.ConstructUApiHighway.showFetch(d.url || targetUrl, d.title || targetUrl, d.text || '');
             }
             return {
               title: `Read Webpage: ${String(d.title || targetUrl).slice(0, 56)}`,
@@ -1441,11 +1451,19 @@
         dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
         let webHits = [];
         try {
-          webHits = state.webOnSend
-            ? await runWebResearch(resolvedWebQuery)
-            : ((global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function')
-              ? ((await global.ConstructUKnowledge.search(resolvedWebQuery, 'web')).results || [])
-              : []);
+          if (state.webOnSend) {
+            webHits = await runWebResearch(resolvedWebQuery);
+          } else if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
+            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.startSearch === 'function') {
+              global.ConstructUApiHighway.startSearch(resolvedWebQuery, 'web');
+            }
+            const wRes = await global.ConstructUKnowledge.search(resolvedWebQuery, 'web');
+            if (global.ConstructUApiHighway && typeof global.ConstructUApiHighway.updateFromSearch === 'function') {
+              global.ConstructUApiHighway.updateFromSearch(wRes);
+            }
+            if (wRes && Array.isArray(wRes.results) && wRes.results.length) hook('renderResearchResults', wRes);
+            webHits = wRes.results || [];
+          }
         } catch (_e) {
           webHits = [];
         }

@@ -23,7 +23,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=60" />
+  <link rel="stylesheet" href="styles.css?v=61" />
 </head>
 
 <body>
@@ -157,9 +157,26 @@
         </div>
         <form class="research-form" id="research-form">
           <input type="text" id="research-query" class="panel-input"
-            placeholder="Deep search 9 live sources with citations..." />
+            placeholder="Deep search live ESPN, News, Weather, Markets &amp; Web..." />
           <button type="submit" class="pill-btn small primary">Search</button>
         </form>
+        <div class="or-card api-highway-card" id="api-highway-card">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">API Data Highway</span>
+            <span class="or-pill" id="api-highway-pill">LIVE</span>
+          </div>
+          <canvas id="api-highway-canvas" width="320" height="176" aria-label="Live API data highway visualization"></canvas>
+          <div class="or-muted small api-highway-ticker" id="api-highway-ticker">Ready — ask or search to watch live data packets fuse.</div>
+        </div>
+        <div class="or-card web-live-inspector hidden" id="web-live-inspector">
+          <div class="or-card-head">
+            <span class="or-accent-cyan">Computer-Use Web Reader</span>
+            <button type="button" class="icon-btn tiny" id="web-inspector-close" title="Close webpage preview">&times;</button>
+          </div>
+          <div class="web-inspector-url" id="web-inspector-url"></div>
+          <div class="web-inspector-title" id="web-inspector-title"></div>
+          <pre class="web-inspector-body" id="web-inspector-body"></pre>
+        </div>
         <div class="research-channels" id="research-channels"></div>
         <div class="research-status" id="research-status">Ready · Wikipedia, DuckDuckGo, HackerNews, StackOverflow,
           GitHub, OpenAlex, MDN, crates.io, npm (RRF k=60).</div>
@@ -966,6 +983,7 @@
   <script src="lang-rsi.js?v=1"></script>
   <script src="surgeon.js?v=1"></script>
   <script src="knowledge-engine.js?v=5"></script>
+  <script src="api-highway.js?v=1"></script>
   <script src="editor-pro.js?v=1"></script>
   <script src="agent-port.js?v=3"></script>
   <script src="rea-engine.js?v=2"></script>
@@ -976,7 +994,7 @@
   <script src="ecosystem-blueprints.js?v=4"></script>
   <script src="voicestudio-client.js?v=1"></script>
   <script src="frontend-ui.js?v=7"></script>
-  <script src="model-hub.js?v=17"></script>
+  <script src="model-hub.js?v=18"></script>
   <script src="legal-gate.js?v=1"></script>
   <script src="image-store.js?v=1"></script>
   <script src="media-studio.js?v=6"></script>
@@ -986,10 +1004,10 @@
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
   <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=38"></script>
+  <script src="chat-module.js?v=39"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
-  <script src="app.js?v=42"></script>
+  <script src="app.js?v=43"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { }); });

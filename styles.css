@@ -3632,3 +3632,69 @@ html[data-theme="color"] .model-picker-btn {
   font-size: 0.72rem;
   white-space: nowrap;
 }
+
+/* === v1.28.9 LIVE API DATA HIGHWAY & COMPUTER-USE WEB INSPECTOR === */
+.api-highway-card {
+  padding: 8px 10px;
+  gap: 6px;
+}
+#api-highway-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0b0d12;
+}
+html[data-theme="white"] #api-highway-canvas {
+  background: #f8fafc;
+}
+html[data-theme="color"] #api-highway-canvas {
+  border-color: rgba(12, 199, 230, 0.42);
+  box-shadow: 0 0 18px rgba(12, 199, 230, 0.14);
+}
+.api-highway-ticker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-live-inspector {
+  border-color: rgba(16, 185, 129, 0.45);
+  padding: 8px 10px;
+  gap: 5px;
+}
+.web-inspector-url {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.64rem;
+  color: #0ea5e9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-inspector-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.web-inspector-body {
+  margin: 0;
+  max-height: 150px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.research-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

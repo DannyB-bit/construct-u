@@ -688,6 +688,7 @@
   } = chatMod;
   hooks.addContextItem = addContextItem;
   hooks.sendMessage = sendMessage;
+  hooks.renderResearchResults = renderResearchResults;
 
   /* LEFT PANEL: DEEP 9-SOURCE RRF WEB RESEARCH (PERPLEXITY-STYLE CITATIONS) */
   function renderResearchHistory() {
@@ -714,6 +715,9 @@
     dom.researchResults.innerHTML = '';
     dom.researchChannels.innerHTML = '';
     dom.researchDigestCard.classList.add('hidden');
+    if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.startSearch === 'function') {
+      window.ConstructUApiHighway.startSearch(q, mode);
+    }
 
     if (!state.researchHistory.includes(q)) {
       state.researchHistory.unshift(q);
@@ -724,6 +728,9 @@
     const res = await KNOW.search(q, mode);
     state.lastResearch = res;
     renderResearchResults(res);
+    if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.updateFromSearch === 'function') {
+      window.ConstructUApiHighway.updateFromSearch(res);
+    }
     OR.log.add('web-trinity', 'deep-search', `"${q}" (${mode}) → ${res.results.length} fused${res.cached ? ' [cache]' : ''}`);
     return res.results;
   }
@@ -770,13 +777,36 @@
       foot.className = 'research-card-foot';
       const src = document.createElement('span');
       src.textContent = `${r.sources.join(' + ')} · RRF ${r.rrf} · ${Math.round(r.confidence * 100)}%`;
+      const actionsWrap = document.createElement('span');
+      actionsWrap.className = 'research-card-actions';
+      const readBtn = document.createElement('button');
+      readBtn.type = 'button';
+      readBtn.className = 'text-btn';
+      readBtn.textContent = 'Read Page';
+      readBtn.addEventListener('click', async () => {
+        readBtn.textContent = 'Reading…';
+        try {
+          const d = await KNOW.fetchPage(r.url);
+          if (d && d.ok && window.ConstructUApiHighway && typeof window.ConstructUApiHighway.showFetch === 'function') {
+            window.ConstructUApiHighway.showFetch(d.url || r.url, d.title || r.title, d.text || '');
+          } else {
+            showToast((d && d.error) || 'Could not read page', 'warn');
+          }
+        } catch (_e) {
+          showToast('Could not read page', 'warn');
+        } finally {
+          readBtn.textContent = 'Read Page';
+        }
+      });
       const addBtn = document.createElement('button');
+      addBtn.type = 'button';
       addBtn.className = 'text-btn';
       addBtn.textContent = '+ Use in chat';
       addBtn.addEventListener('click', () => {
         addContextItem({ kind: 'web', label: `[${r.cite}] ${r.title.slice(0, 24)}`, content: `[${r.cite}] ${r.title} (${r.url})\n${r.snippet}` });
       });
-      foot.append(src, addBtn);
+      actionsWrap.append(readBtn, addBtn);
+      foot.append(src, actionsWrap);
       card.append(head, body, foot);
       dom.researchResults.appendChild(card);
     });
@@ -2687,6 +2717,9 @@
   }
 
   if (GPU_BG) GPU_BG.init(document.getElementById('gpu-backdrop'));
+  if (window.ConstructUApiHighway && typeof window.ConstructUApiHighway.init === 'function') {
+    window.ConstructUApiHighway.init();
+  }
   if (window.ConstructUBodyOrgans) window.ConstructUBodyOrgans.init();
   if (window.ConstructUTrinityMemory) window.ConstructUTrinityMemory.hydrateLibraryFromDb().then(() => renderBodyPanel()).catch(() => {});
   applyIdePrefs();
