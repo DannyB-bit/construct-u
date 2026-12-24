@@ -361,6 +361,14 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                     &json!({ "error": { "message": "Model is still loading — please wait a few seconds." } }),
                 );
             }
+            if !meta_now.ready {
+                return write_json(
+                    &mut writer,
+                    503,
+                    "Service Unavailable",
+                    &json!({ "error": { "message": "No local model loaded. Tap Download & Start to install Muse-Glimmer-1.5-30B or Qwen4-35B." } }),
+                );
+            }
             let req: Value = match serde_json::from_slice(&body_bytes) {
                 Ok(v) => v,
                 Err(e) => {

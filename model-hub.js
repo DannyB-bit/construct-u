@@ -332,7 +332,7 @@
           userPinnedModel = false;
           notifyToast(`Loading ${targetModel}…`, 'info');
           loadNativeModel(targetModel, 'nvq2f68');
-        } else if (!installed && !es.ok) {
+        } else if (!installed) {
           notifyToast(`Selected ${targetModel} — tap Download & Start`, 'info');
           openFeqSetupSheet();
         } else {
@@ -898,8 +898,21 @@
       </div>
       <div class="mp-body">
         <div class="mp-sec">Local FEQ v4.6 Models (1-Click)</div>
-        <button type="button" class="mp-item ${s.model === 'qwen4-35b-a3b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="qwen4-35b-a3b"><span class="mp-dot ${feqStatus && feqStatus.ok && (!feqStatus.active_model || feqStatus.active_model === 'qwen4-35b-a3b') ? 'on' : ''}"></span><span class="mp-item-main"><strong>qwen4-35b-a3b</strong><small>FEQ v4.6 · 35B MoE + 27L Vision (Default)</small></span></button>
-        <button type="button" class="mp-item ${s.model === 'muse-glimmer-1.5-30b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="muse-glimmer-1.5-30b"><span class="mp-dot ${feqStatus && feqStatus.ok && feqStatus.active_model === 'muse-glimmer-1.5-30b' ? 'on' : (embeddedStatus && embeddedStatus.loading_model === 'muse-glimmer-1.5-30b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>muse-glimmer-1.5-30b</strong><small>FEQ v4.6 · Meta 30B Dense (NVQ2F-68)</small></span></button>
+        ${(() => {
+          const emb = isEmbeddedRuntime();
+          const es = embeddedStatus || {};
+          const inst = Array.isArray(es.installed_models) ? es.installed_models : [];
+          const tagFor = (id) => {
+            if (!emb) return '';
+            if (feqStatus && feqStatus.ok && feqStatus.active_model === id) return ' · Running';
+            if (es.loading_model === id) return ' · Loading…';
+            if (inst.includes(id)) return ' · Installed';
+            return ' · Tap to Download';
+          };
+          return `
+        <button type="button" class="mp-item ${s.model === 'qwen4-35b-a3b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="qwen4-35b-a3b"><span class="mp-dot ${feqStatus && feqStatus.ok && (!feqStatus.active_model || feqStatus.active_model === 'qwen4-35b-a3b') ? 'on' : (es.loading_model === 'qwen4-35b-a3b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>qwen4-35b-a3b</strong><small>FEQ v4.6 · 35B MoE + 27L Vision (Default)${tagFor('qwen4-35b-a3b')}</small></span></button>
+        <button type="button" class="mp-item ${s.model === 'muse-glimmer-1.5-30b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="muse-glimmer-1.5-30b"><span class="mp-dot ${feqStatus && feqStatus.ok && feqStatus.active_model === 'muse-glimmer-1.5-30b' ? 'on' : (es.loading_model === 'muse-glimmer-1.5-30b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>muse-glimmer-1.5-30b</strong><small>FEQ v4.6 · Meta 30B Dense (NVQ2F-68)${tagFor('muse-glimmer-1.5-30b')}</small></span></button>`;
+        })()}
         ${liveMatches.length ? `<div class="mp-sec">Auto-Detected (${liveMatches.length})</div>
           ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning FEQ v4.6, Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
         ${plugMatches.length ? `<div class="mp-sec">Saved Model Plugins</div>
@@ -1077,7 +1090,7 @@
   }
 
   global.ConstructUModelHub = {
-    VERSION: '1.28.4',
+    VERSION: '1.28.5',
     PRESETS,
     bindHost,
     openPopover,

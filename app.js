@@ -50,7 +50,7 @@
   const DEFAULT_SETTINGS = {
     provider: 'openai',
     endpoint: 'http://127.0.0.1:8080/v1/chat/completions',
-    model: 'qwen4-35b-a3b',
+    model: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ? 'muse-glimmer-1.5-30b' : 'qwen4-35b-a3b',
     apiKey: '',
     feqMode: 'auto',
     feqThink: true
@@ -442,6 +442,31 @@
   }
 
   function setPanelOpen(side, open) {
+    if (open && window.innerWidth <= 960) {
+      const other = side === 'left' ? 'right' : 'left';
+      const otherPanel = other === 'left' ? dom.panelLeft : dom.panelRight;
+      const otherResizer = other === 'left' ? dom.resizerLeft : dom.resizerRight;
+      if (otherPanel) otherPanel.classList.remove('open');
+      if (otherResizer) otherResizer.classList.remove('active');
+      if (other === 'left' && dom.toggleLeft) {
+        dom.toggleLeft.classList.remove('active');
+        dom.toggleLeft.setAttribute('aria-pressed', 'false');
+      }
+      if (other === 'right') {
+        if (dom.codeToggle) {
+          dom.codeToggle.classList.remove('active');
+          dom.codeToggle.setAttribute('aria-pressed', 'false');
+        }
+        if (dom.toggleRight) {
+          dom.toggleRight.classList.remove('active');
+          dom.toggleRight.setAttribute('aria-pressed', 'false');
+        }
+      }
+      const mp = document.getElementById('model-popover');
+      const mpb = document.getElementById('model-picker-btn');
+      if (mp) mp.classList.add('hidden');
+      if (mpb) mpb.setAttribute('aria-expanded', 'false');
+    }
     const panel = side === 'left' ? dom.panelLeft : dom.panelRight;
     const resizer = side === 'left' ? dom.resizerLeft : dom.resizerRight;
     panel.classList.toggle('open', open);
@@ -810,6 +835,20 @@
         const next = order[(order.indexOf(state.theme) + 1) % order.length];
         setTheme(next);
       });
+    }
+    if (window.visualViewport) {
+      const syncViewportHeight = () => {
+        if (window.innerWidth > 960) {
+          document.documentElement.style.removeProperty('--cu-vvh');
+          return;
+        }
+        const h = Math.round(window.visualViewport.height || 0);
+        if (h > 200) {
+          document.documentElement.style.setProperty('--cu-vvh', `${h}px`);
+        }
+      };
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      syncViewportHeight();
     }
     dom.toggleLeft.addEventListener('click', () => togglePanel('left'));
     dom.closeLeft.addEventListener('click', () => setPanelOpen('left', false));
@@ -2605,7 +2644,7 @@
         localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       },
     });
-    // Auto-migrate untouched legacy Ollama default to FEQ v3.0 when FEQ server responds live.
+    // Auto-migrate untouched legacy Ollama default to FEQ v4.6 when FEQ server responds live.
     if (
       state.settings.provider === 'ollama' &&
       state.settings.model === 'smollm2:135m' &&
