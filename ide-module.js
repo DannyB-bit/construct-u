@@ -35,6 +35,10 @@
         dom.ideEditor.clientHeight || 500, TOOLS.highlightCode
       );
       dom.ideHighlight.innerHTML = res.html;
+      if (dom.ideEditor.clientWidth > 0) {
+        dom.ideHighlight.style.width = `${dom.ideEditor.clientWidth}px`;
+      }
+      dom.ideLines.scrollTop = dom.ideEditor.scrollTop;
       dom.ideHighlight.scrollTop = dom.ideEditor.scrollTop;
       dom.ideHighlight.scrollLeft = dom.ideEditor.scrollLeft;
     }
@@ -474,7 +478,23 @@
       const bg = isDark ? '#090c14' : '#ffffff';
       const fg = isDark ? '#f7f7f7' : '#0a0a0a';
       const looksHtml = meta.runner === 'html' || /<\s*(html|body|div|script|style)/i.test(active.content);
+      const isSvg = /\.svg$/i.test(active.name) || /^\s*<svg[\s>]/i.test(active.content);
+      const isCss = meta.id === 'css' || /\.css$/i.test(active.name);
 
+      if (isSvg) {
+        const checkerBg = isDark
+          ? 'background-color:#0f172a;background-image:linear-gradient(45deg,#1e293b 25%,transparent 25%),linear-gradient(-45deg,#1e293b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1e293b 75%),linear-gradient(-45deg,transparent 75%,#1e293b 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;'
+          : 'background-color:#ffffff;background-image:linear-gradient(45deg,#e2e8f0 25%,transparent 25%),linear-gradient(-45deg,#e2e8f0 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e2e8f0 75%),linear-gradient(-45deg,transparent 75%,#e2e8f0 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;';
+        showFrame('SVG Live Preview', `<!DOCTYPE html><html><head><style>html,body{margin:0;height:100%;display:flex;align-items:center;justify-content:center;${checkerBg}}svg{max-width:92vw;max-height:88vh;height:auto;}</style></head><body>${active.content}</body></html>`);
+        dom.ideStatus.textContent = 'Previewing SVG';
+        return;
+      }
+      if (isCss) {
+        const safeCss = String(active.content || '').replace(/<\/(style)/gi, '<\\/$1');
+        showFrame('CSS Live Preview', `<!DOCTYPE html><html><head><style>body{margin:0;padding:18px;font-family:Inter,system-ui,sans-serif;background:${bg};color:${fg};}.preview-card{max-width:420px;border:1px solid ${isDark ? '#2e3445' : '#cbd5e1'};border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;}.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#0ea5e922;color:#0ea5e9;width:fit-content;}.btn{padding:8px 14px;border-radius:8px;border:1px solid ${isDark ? '#3b4254' : '#cbd5e1'};background:#0ea5e9;color:#fff;font-weight:600;cursor:pointer;width:fit-content;}input{padding:7px 10px;border-radius:8px;border:1px solid ${isDark ? '#3b4254' : '#cbd5e1'};background:transparent;color:inherit;}</style><style>${safeCss}</style></head><body><div class="preview-card card"><span class="badge">Live CSS</span><h2 style="margin:0;">Styled Heading</h2><p style="margin:0;opacity:.85;">Your stylesheet is applied live to this preview card, button, badge, and input.</p><input type="text" value="Interactive input preview" /><button type="button" class="btn button">Primary Action</button></div></body></html>`);
+        dom.ideStatus.textContent = 'Previewing CSS';
+        return;
+      }
       if (looksHtml) {
         showFrame('Live Sandboxed Preview', active.content);
         dom.ideStatus.textContent = `Previewing ${meta.name}`;
@@ -609,8 +629,15 @@
           state.dirtyIds.add(active.id);
           saveIdeFiles();
           dom.ideStatus.textContent = 'Edited';
-          const tabDirty = dom.ideTabs.querySelector('.ide-tab.active .dirty-dot');
-          if (!tabDirty) renderIde();
+          const activeTabEl = dom.ideTabs.querySelector('.ide-tab.active');
+          if (activeTabEl && !activeTabEl.querySelector('.dirty-dot')) {
+            const dot = document.createElement('i');
+            dot.className = 'dirty-dot';
+            dot.title = 'Modified';
+            const closeBtn = activeTabEl.querySelector('.tab-close');
+            if (closeBtn) activeTabEl.insertBefore(dot, closeBtn);
+            else activeTabEl.appendChild(dot);
+          }
         }
         syncHighlight();
         updateLineNumbers();
@@ -623,17 +650,41 @@
         }, 220);
       });
       ['click', 'keyup'].forEach((ev) => dom.ideEditor.addEventListener(ev, updateIdeStats));
+      let scrollHlRaf = null;
       dom.ideEditor.addEventListener('scroll', () => {
         dom.ideLines.scrollTop = dom.ideEditor.scrollTop;
         dom.ideHighlight.scrollTop = dom.ideEditor.scrollTop;
         dom.ideHighlight.scrollLeft = dom.ideEditor.scrollLeft;
+        if (dom.ideEditor.value.length > 10000 && !scrollHlRaf) {
+          scrollHlRaf = global.requestAnimationFrame(() => {
+            scrollHlRaf = null;
+            syncHighlight();
+          });
+        }
       });
+      if (typeof global.ResizeObserver === 'function') {
+        try {
+          const ideRo = new global.ResizeObserver(() => {
+            syncHighlight();
+            updateLineNumbers();
+          });
+          ideRo.observe(dom.ideEditor);
+        } catch (_e) { }
+      }
 
       const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+      const CLOSERS = new Set(Object.values(PAIRS));
       dom.ideEditor.addEventListener('keydown', (e) => {
         const ed = dom.ideEditor;
         const s = ed.selectionStart, end = ed.selectionEnd;
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        const mod = e.ctrlKey || e.metaKey;
+        const keyLower = String(e.key || '').toLowerCase();
+        if (mod && e.key === 'Enter') {
+          e.preventDefault();
+          runIdePreview();
+          return;
+        }
+        if (mod && keyLower === 'd') {
           e.preventDefault();
           const sel = ed.value.slice(s, end);
           if (sel) {
@@ -664,7 +715,11 @@
             ed.setRangeText('  ', s, end, 'end');
           }
           ed.dispatchEvent(new Event('input'));
-        } else if (e.key === 'Enter' && !e.ctrlKey && !e.altKey) {
+        } else if (e.key === 'Backspace' && s === end && s > 0 && !mod && !e.altKey && PAIRS[ed.value[s - 1]] === ed.value[s]) {
+          e.preventDefault();
+          ed.setRangeText('', s - 1, s + 1, 'end');
+          ed.dispatchEvent(new Event('input'));
+        } else if (e.key === 'Enter' && !mod && !e.altKey) {
           e.preventDefault();
           const ls = ed.value.lastIndexOf('\n', Math.max(0, s - 1)) + 1;
           const line = ed.value.slice(ls, s);
@@ -672,28 +727,34 @@
           const extra = /[{\[(:]\s*$/.test(line) ? '  ' : '';
           ed.setRangeText(`\n${indent}${extra}`, s, end, 'end');
           ed.dispatchEvent(new Event('input'));
-        } else if (PAIRS[e.key] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        } else if (CLOSERS.has(e.key) && s === end && !mod && !e.altKey && ed.value[s] === e.key) {
+          e.preventDefault();
+          ed.setSelectionRange(s + 1, s + 1);
+        } else if (PAIRS[e.key] && !mod && !e.altKey) {
           e.preventDefault();
           const sel = ed.value.slice(s, end);
           ed.setRangeText(`${e.key}${sel}${PAIRS[e.key]}`, s, end, 'end');
           ed.setSelectionRange(s + 1, s + 1 + sel.length);
           ed.dispatchEvent(new Event('input'));
-        } else if (e.ctrlKey && e.key === '/') {
+        } else if (mod && e.key === '/') {
           e.preventDefault(); toggleComment();
-        } else if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        } else if (mod && keyLower === 's') {
           e.preventDefault(); saveActiveFile();
-        } else if (e.ctrlKey && e.key.toLowerCase() === 'f') {
+        } else if (mod && keyLower === 'f') {
           e.preventDefault();
           dom.ideFindBar.classList.remove('hidden');
+          const sel = ed.value.slice(s, end);
+          if (sel && !sel.includes('\n')) dom.ideFindInput.value = sel;
           dom.ideFindInput.focus();
+          dom.ideFindInput.select();
           updateFindMatches();
-        } else if (e.ctrlKey && e.key.toLowerCase() === 'g') {
+        } else if (mod && keyLower === 'g') {
           e.preventDefault(); gotoLine();
-        } else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        } else if (mod && !e.shiftKey && keyLower === 'z') {
           e.preventDefault(); undoIde();
-        } else if ((e.ctrlKey && e.key.toLowerCase() === 'y') || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'z')) {
+        } else if ((mod && keyLower === 'y') || (mod && e.shiftKey && keyLower === 'z')) {
           e.preventDefault(); redoIde();
-        } else if (e.altKey && e.key.toLowerCase() === 'z') {
+        } else if (e.altKey && keyLower === 'z') {
           e.preventDefault();
           state.idePrefs.wrap = !state.idePrefs.wrap;
           applyIdePrefs();
@@ -790,17 +851,44 @@
 
       dom.ideBridgeBtn.addEventListener('click', () => checkBridge(true));
 
-      // Preview/Console vertical resizer
+      // Preview/Console vertical resizer (Pointer Events: mouse + touch + stylus)
       {
         let dragging = false;
-        dom.idePreviewResizer.addEventListener('mousedown', (e) => { dragging = true; document.body.style.userSelect = 'none'; e.preventDefault(); });
-        global.addEventListener('mousemove', (e) => {
-          if (!dragging) return;
+        let activePointerId = null;
+        const applyResize = (clientY) => {
           const rect = dom.panelRight.getBoundingClientRect();
-          const pct = Math.max(15, Math.min(72, ((rect.bottom - e.clientY - 26) / rect.height) * 100));
+          const pct = Math.max(15, Math.min(72, ((rect.bottom - clientY - 26) / rect.height) * 100));
           dom.panelRight.style.setProperty('--ide-preview-h', `${pct.toFixed(1)}%`);
+        };
+        const endDrag = () => {
+          if (!dragging) return;
+          dragging = false;
+          if (activePointerId !== null && dom.idePreviewResizer.releasePointerCapture) {
+            try { dom.idePreviewResizer.releasePointerCapture(activePointerId); } catch (_e) { }
+          }
+          activePointerId = null;
+          document.body.style.userSelect = '';
+          updateLineNumbers();
+          syncHighlight();
+        };
+        dom.idePreviewResizer.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          activePointerId = e.pointerId;
+          document.body.style.userSelect = 'none';
+          if (dom.idePreviewResizer.setPointerCapture) {
+            try { dom.idePreviewResizer.setPointerCapture(e.pointerId); } catch (_e) { }
+          }
+          e.preventDefault();
         });
-        global.addEventListener('mouseup', () => { if (dragging) { dragging = false; document.body.style.userSelect = ''; updateLineNumbers(); } });
+        dom.idePreviewResizer.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          applyResize(e.clientY);
+        });
+        dom.idePreviewResizer.addEventListener('pointerup', endDrag);
+        dom.idePreviewResizer.addEventListener('pointercancel', endDrag);
+        global.addEventListener('pointermove', (e) => { if (dragging) applyResize(e.clientY); });
+        global.addEventListener('pointerup', endDrag);
+        global.addEventListener('pointercancel', endDrag);
       }
 
       // Diff Modal buttons
@@ -865,6 +953,8 @@
           const span = activeTab.querySelector('span:not(.tab-close)');
           if (span) span.textContent = active.name;
         }
+        syncHighlight();
+        renderTree();
       });
       dom.ideDup.addEventListener('click', () => {
         const active = getActiveIdeFile();

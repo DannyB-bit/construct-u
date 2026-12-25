@@ -169,9 +169,12 @@
             </span>
           </div>
           <div class="browser-chrome-bar">
-            <button type="button" class="browser-nav-btn" id="browser-back-btn" title="Back" aria-label="Browser Back" disabled>&#9664;</button>
-            <button type="button" class="browser-nav-btn" id="browser-fwd-btn" title="Forward" aria-label="Browser Forward" disabled>&#9654;</button>
-            <button type="button" class="browser-nav-btn" id="browser-reload-btn" title="Reload" aria-label="Browser Reload" disabled>&#8635;</button>
+            <button type="button" class="browser-nav-btn" id="browser-back-btn" title="Back" aria-label="Browser Back"
+              disabled>&#9664;</button>
+            <button type="button" class="browser-nav-btn" id="browser-fwd-btn" title="Forward"
+              aria-label="Browser Forward" disabled>&#9654;</button>
+            <button type="button" class="browser-nav-btn" id="browser-reload-btn" title="Reload"
+              aria-label="Browser Reload" disabled>&#8635;</button>
             <form class="browser-omnibar-form" id="browser-omnibar-form">
               <input type="text" id="browser-omnibar-input" class="browser-omnibar-input"
                 placeholder="https://… or search query" aria-label="Browser address bar" />
@@ -180,8 +183,7 @@
           </div>
           <div class="api-highway-stage" id="api-highway-stage">
             <canvas id="api-highway-gl" aria-hidden="true"></canvas>
-            <canvas id="api-highway-canvas" width="320" height="192"
-              aria-label="Live WebGL2 browser overview"></canvas>
+            <canvas id="api-highway-canvas" width="320" height="192" aria-label="Live WebGL2 browser overview"></canvas>
           </div>
           <div class="browser-apt-terminal" id="browser-apt-stream" aria-label="Live web telemetry stream">
             <div class="browser-apt-lines" id="browser-apt-lines"></div>
@@ -196,7 +198,8 @@
             <span class="or-accent-cyan">Live Page</span>
             <span class="api-highway-badges">
               <span class="ssrf-pill">SSRF-SAFE</span>
-              <button type="button" class="text-btn" id="browser-send-chat-btn" title="Attach page to chat">↗ Chat</button>
+              <button type="button" class="text-btn" id="browser-send-chat-btn" title="Attach page to chat">↗
+                Chat</button>
               <button type="button" class="icon-btn tiny" id="web-inspector-close"
                 title="Close webpage preview">&times;</button>
             </span>
@@ -205,7 +208,8 @@
             <button type="button" class="browser-mini-btn" id="browser-scroll-up-btn" title="Scroll Up">↑</button>
             <button type="button" class="browser-mini-btn" id="browser-scroll-down-btn" title="Scroll Down">↓</button>
             <span class="browser-scroll-pct" id="browser-scroll-pct">0%</span>
-            <input type="text" id="browser-find-input" class="browser-find-input" placeholder="Find on page…" aria-label="Find text on page" />
+            <input type="text" id="browser-find-input" class="browser-find-input" placeholder="Find on page…"
+              aria-label="Find text on page" />
           </div>
           <div class="web-inspector-url" id="web-inspector-url"></div>
           <div class="web-inspector-title" id="web-inspector-title"></div>
@@ -214,7 +218,8 @@
           <div class="web-inspector-links hidden" id="web-inspector-links"></div>
         </div>
         <div class="research-channels" id="research-channels"></div>
-        <div class="research-status" id="research-status">Ready · Multi-channel live web search &amp; autonomous browser navigator (RRF k=60).</div>
+        <div class="research-status" id="research-status">Ready · Multi-channel live web search &amp; autonomous browser
+          navigator (RRF k=60).</div>
         <div class="research-history" id="research-history"></div>
         <div class="research-digest hidden" id="research-digest-card">
           <div class="or-card-head">
@@ -542,7 +547,8 @@
             <div class="line-numbers" id="ide-lines" aria-hidden="true">1</div>
             <div class="ide-code-stack">
               <pre class="ide-highlight" id="ide-highlight" aria-hidden="true"></pre>
-              <textarea id="ide-editor" class="ide-editor" spellcheck="false"
+              <textarea id="ide-editor" class="ide-editor" spellcheck="false" autocomplete="off" autocorrect="off"
+                autocapitalize="off"
                 placeholder="// Write or edit code manually here, or click 'Edit in IDE ->' from any chat code block."></textarea>
             </div>
           </div>
@@ -1017,7 +1023,7 @@
 
   <script src="languages.js?v=2"></script>
   <script src="targets.js?v=1"></script>
-  <script src="ide-tools.js?v=1"></script>
+  <script src="ide-tools.js?v=1.30.0"></script>
   <script src="or-suite.js?v=2"></script>
   <script src="lang-rag.js?v=1"></script>
   <script src="lang-rsi.js?v=1"></script>
@@ -1044,8 +1050,8 @@
   <script src="body-organs.js?v=24"></script>
   <script src="chat-memory.js?v=4"></script>
   <script src="rsi-engine.js?v=2"></script>
-  <script src="ide-module.js?v=2"></script>
-  <script src="chat-module.js?v=42"></script>
+  <script src="ide-module.js?v=1.30.0"></script>
+  <script src="chat-module.js?v=1.30.0"></script>
   <script src="toolchain-ui.js?v=1"></script>
   <script src="updater-ui.js?v=1"></script>
   <script src="app.js?v=44"></script>

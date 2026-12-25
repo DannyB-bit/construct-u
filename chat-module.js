@@ -1114,6 +1114,9 @@
     let voiceSilenceTimer = null;
     let voiceActiveAudio = null;
     let voiceSpeakWatchdog = null;
+    let voiceResumeTimer = null;
+    let voiceNativeUtterId = null;
+    let voiceNativeListenActive = false;
     let voicePrimed = false;
     let voiceQueue = [];
     let voiceSpeaking = false;
@@ -1121,6 +1124,11 @@
     let voiceSpokenOffset = 0;
     let voiceGenerationId = 0;
     let voiceLastTurnSpoke = false;
+
+    function getNativeVoice() {
+      const nv = global.ConstructUNativeVoice;
+      return (nv && typeof nv.speak === 'function') ? nv : null;
+    }
 
     try {
       const savedTts = localStorage.getItem(VOICE_TTS_KEY);
@@ -1226,6 +1234,10 @@
         clearTimeout(voiceSpeakWatchdog);
         voiceSpeakWatchdog = null;
       }
+      if (voiceResumeTimer) {
+        clearInterval(voiceResumeTimer);
+        voiceResumeTimer = null;
+      }
     }
 
     function onConversationTurnSpoken() {
@@ -1251,10 +1263,15 @@
         voiceStreamFinished = false;
         voiceSpokenOffset = 0;
         voiceLastTurnSpoke = false;
+        voiceNativeUtterId = null;
         clearSpeakWatchdog();
         if (voiceActiveAudio) {
           try { voiceActiveAudio.pause(); } catch (_e) { }
           voiceActiveAudio = null;
+        }
+        const nv = getNativeVoice();
+        if (nv && typeof nv.stopSpeak === 'function') {
+          try { nv.stopSpeak(); } catch (_e) { }
         }
         if ('speechSynthesis' in global) {
           try { global.speechSynthesis.cancel(); } catch (_e) { }
@@ -1262,7 +1279,12 @@
         syncVoiceButtons();
       },
       prime() {
-        if (voicePrimed || !('speechSynthesis' in global) || voiceSpeaking) return;
+        if (voicePrimed || voiceSpeaking) return;
+        if (getNativeVoice()) {
+          voicePrimed = true;
+          return;
+        }
+        if (!('speechSynthesis' in global)) return;
         try {
           const u = new SpeechSynthesisUtterance(' ');
           u.volume = 0;
@@ -1292,6 +1314,7 @@
 
         const advance = () => {
           if (myGen !== voiceGenerationId) return;
+          voiceNativeUtterId = null;
           clearSpeakWatchdog();
           voiceSpeaking = false;
           syncVoiceButtons();
@@ -1302,8 +1325,25 @@
           }
         };
 
-        const speakBrowser = () => {
+        const speakNativeOrBrowser = () => {
           if (myGen !== voiceGenerationId) return;
+          const nv = getNativeVoice();
+          if (nv && (!nv.canSpeak || nv.canSpeak())) {
+            const utterId = `cu_${myGen}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            voiceNativeUtterId = utterId;
+            global.__cuNativeTtsDone = (doneId) => {
+              if (doneId === utterId && myGen === voiceGenerationId) advance();
+            };
+            clearSpeakWatchdog();
+            voiceSpeakWatchdog = setTimeout(advance, Math.max(14000, chunk.length * 160));
+            try {
+              const lang = (global.navigator && global.navigator.language) || 'en-US';
+              nv.speak(chunk, lang, utterId);
+            } catch (_e) {
+              advance();
+            }
+            return;
+          }
           if (!('speechSynthesis' in global)) {
             advance();
             return;
@@ -1319,6 +1359,19 @@
             utter.onerror = advance;
             clearSpeakWatchdog();
             voiceSpeakWatchdog = setTimeout(advance, Math.max(12000, chunk.length * 140));
+            // Chrome Android/Desktop 15-second silent pause workaround
+            voiceResumeTimer = setInterval(() => {
+              if (myGen !== voiceGenerationId || !voiceSpeaking) {
+                clearInterval(voiceResumeTimer);
+                voiceResumeTimer = null;
+                return;
+              }
+              try {
+                if (global.speechSynthesis && global.speechSynthesis.paused) {
+                  global.speechSynthesis.resume();
+                }
+              } catch (_e) { }
+            }, 8000);
             global.speechSynthesis.speak(utter);
           } catch (_e) {
             advance();
@@ -1353,21 +1406,21 @@
               audio.onerror = () => {
                 URL.revokeObjectURL(objUrl);
                 if (voiceActiveAudio === audio) voiceActiveAudio = null;
-                speakBrowser();
+                speakNativeOrBrowser();
               };
               clearSpeakWatchdog();
               voiceSpeakWatchdog = setTimeout(advance, Math.max(15000, chunk.length * 160));
               audio.play().catch(() => {
                 URL.revokeObjectURL(objUrl);
                 if (voiceActiveAudio === audio) voiceActiveAudio = null;
-                speakBrowser();
+                speakNativeOrBrowser();
               });
             })
-            .catch(() => speakBrowser())
+            .catch(() => speakNativeOrBrowser())
             .finally(() => { if (timer) clearTimeout(timer); });
           return;
         }
-        speakBrowser();
+        speakNativeOrBrowser();
       },
       pushFullText(rawRoundText) {
         if (!state.ttsEnabled) return 0;
@@ -1522,13 +1575,6 @@
 
     function startVoiceInput() {
       talkStreamer.prime();
-      const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
-      if (!SR) {
-        if (global.ConstructUToast) global.ConstructUToast('Voice input requires Chrome, Edge, or Safari', 'warn');
-        const b = createMessageRow('assistant');
-        b.textContent = 'Live Talk speech recognition is not supported in this browser (try Chrome, Edge, or Safari).';
-        return;
-      }
       if (state.isListening) {
         state.handsFreeArmed = false;
         stopVoiceInput(true);
@@ -1537,6 +1583,82 @@
       // Barge-in: silence AI speech immediately when user speaks
       talkStreamer.reset();
       state.handsFreeArmed = Boolean(state.voiceAutoSend && state.ttsEnabled);
+
+      const nv = getNativeVoice();
+      if (nv && typeof nv.startListen === 'function' && (!nv.canListen || nv.canListen())) {
+        const baseText = dom.chatInput.value.trim();
+        voiceNativeListenActive = true;
+        state.isListening = true;
+        dom.voiceIndicator.classList.remove('hidden');
+        dom.voiceStatus.textContent = 'Listening...';
+        syncVoiceButtons();
+        global.__cuNativeSttReady = () => {
+          if (!voiceNativeListenActive) return;
+          if (voiceWaveEl) voiceWaveEl.classList.add('live');
+          dom.voiceStatus.textContent = 'Listening...';
+        };
+        global.__cuNativeSttLevel = (level) => {
+          if (!voiceNativeListenActive || !voiceWaveEl) return;
+          const lvl = Math.max(0, Math.min(1, Number(level) || 0));
+          const bars = Array.from(voiceWaveEl.querySelectorAll('i'));
+          const weights = [0.55, 0.85, 1.0, 0.8, 0.5];
+          bars.forEach((bar, idx) => {
+            bar.style.height = `${Math.round(4 + lvl * 11 * weights[idx % weights.length])}px`;
+          });
+        };
+        global.__cuNativeSttInterim = (interim) => {
+          if (!voiceNativeListenActive) return;
+          const txt = String(interim || '').trim();
+          dom.chatInput.value = baseText ? `${baseText} ${txt}`.trim() : txt;
+          autoResizeInput();
+          dom.voiceStatus.textContent = txt ? `Hearing: "${txt.slice(0, 38)}"` : 'Listening...';
+        };
+        global.__cuNativeSttFinal = (finalChunk) => {
+          if (!voiceNativeListenActive) return;
+          const txt = String(finalChunk || '').trim();
+          if (txt) {
+            dom.chatInput.value = baseText ? `${baseText} ${txt}`.trim() : txt;
+            autoResizeInput();
+          }
+          const spoken = dom.chatInput.value.trim();
+          const keepHandsFree = Boolean(state.voiceAutoSend && state.ttsEnabled && spoken);
+          stopVoiceInput(!keepHandsFree);
+          if (state.voiceAutoSend && spoken) {
+            state.handsFreeArmed = keepHandsFree;
+            sendMessage(spoken);
+          }
+        };
+        global.__cuNativeSttError = (code) => {
+          if (!voiceNativeListenActive) return;
+          const msg = voiceErrorMessage(String(code || ''));
+          if (msg) {
+            dom.voiceStatus.textContent = msg;
+            if (global.ConstructUToast) global.ConstructUToast(msg, code === 'no-speech' ? 'info' : 'warn');
+          }
+          state.handsFreeArmed = false;
+          stopVoiceInput(true);
+        };
+        try {
+          const lang = (global.navigator && global.navigator.language) || 'en-US';
+          nv.startListen(lang);
+        } catch (err) {
+          const msg = `Could not start native mic: ${err.message || err}`;
+          if (global.ConstructUToast) global.ConstructUToast(msg, 'warn');
+          state.handsFreeArmed = false;
+          stopVoiceInput(true);
+        }
+        return;
+      }
+
+      const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
+      if (!SR) {
+        state.handsFreeArmed = false;
+        if (global.ConstructUToast) {
+          global.ConstructUToast("Voice dictation isn't built into this browser — tap your keyboard mic or use Chrome/Safari/Construct U App", 'warn');
+        }
+        try { dom.chatInput.focus(); } catch (_e) { }
+        return;
+      }
 
       const rec = new SR();
       rec.continuous = true;
@@ -1616,6 +1738,18 @@
       clearVoiceSilenceTimer();
       stopMicMeter();
       if (disarmHandsFree) state.handsFreeArmed = false;
+      if (voiceNativeListenActive) {
+        voiceNativeListenActive = false;
+        const nv = getNativeVoice();
+        if (nv && typeof nv.stopListen === 'function') {
+          try { nv.stopListen(); } catch (_e) { }
+        }
+        global.__cuNativeSttReady = null;
+        global.__cuNativeSttLevel = null;
+        global.__cuNativeSttInterim = null;
+        global.__cuNativeSttFinal = null;
+        global.__cuNativeSttError = null;
+      }
       if (state.recognition) {
         const old = state.recognition;
         state.recognition = null;
@@ -1627,7 +1761,7 @@
     }
 
     global.ConstructUVoice = {
-      VERSION: '2.0.0',
+      VERSION: '2.1.0',
       sanitizeForSpeech,
       extractSpeakablePrefix,
       talkStreamer,
@@ -1641,6 +1775,7 @@
         handsFreeArmed: Boolean(state.handsFreeArmed),
         speaking: talkStreamer.isSpeaking(),
         queueLen: talkStreamer.queueLength(),
+        hasNativeBridge: Boolean(getNativeVoice()),
       }),
     };
 
@@ -2560,7 +2695,9 @@
       dom.chatInput.addEventListener('input', autoResizeInput);
       dom.chatInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
+          if (e.isComposing || state.isStreaming) return;
           e.preventDefault();
+          talkStreamer.prime();
           sendMessage(dom.chatInput.value);
         }
       });

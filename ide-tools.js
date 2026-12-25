@@ -127,8 +127,52 @@
   /* 4. SAFE TOKEN SYNTAX HIGHLIGHTER (harmonized with language logo color) */
   const KW_RE = /\b(?:fn|let|mut|pub|struct|enum|impl|trait|match|if|else|for|while|loop|return|use|mod|crate|async|await|const|static|where|type|as|in|true|false|null|None|Some|Ok|Err|function|var|class|export|import|from|default|new|try|catch|finally|throw|switch|case|break|continue|void|int|float|double|char|bool|auto|template|typename|namespace|include|public|private|protected|interface|extends|implements|def|elif|pass|with|yield|lambda|package|func|defer|go|chan|select|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|JOIN|ORDER|BY|LIMIT|CREATE|TABLE)\b/g;
 
+  function highlightMarkup(src) {
+    const markupRe = /(<!--[\s\S]*?-->)|(<\/?[A-Za-z][\w:-]*|\/>|>)|(\s[A-Za-z_:][\w.:-]*(?=\s*=))|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g;
+    let out = '';
+    let last = 0;
+    let m;
+    while ((m = markupRe.exec(src)) !== null) {
+      if (m.index > last) out += escapeHtml(src.slice(last, m.index));
+      const esc = escapeHtml(m[0]);
+      if (m[1]) out += `<span class="tok-cmt">${esc}</span>`;
+      else if (m[2]) out += `<span class="tok-tag">${esc}</span>`;
+      else if (m[3]) out += `<span class="tok-attr">${esc}</span>`;
+      else if (m[4]) out += `<span class="tok-str">${esc}</span>`;
+      else out += esc;
+      last = markupRe.lastIndex;
+    }
+    if (last < src.length) out += escapeHtml(src.slice(last));
+    if (src.endsWith('\n')) out += ' ';
+    return out;
+  }
+
+  function highlightCss(src) {
+    const cssRe = /(\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(@[a-zA-Z-]+)|(\b[a-zA-Z-]+(?=\s*:))|(#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|dvh|dvw|ms|s|deg|fr|ch)?\b)/g;
+    let out = '';
+    let last = 0;
+    let m;
+    while ((m = cssRe.exec(src)) !== null) {
+      if (m.index > last) out += escapeHtml(src.slice(last, m.index));
+      const esc = escapeHtml(m[0]);
+      if (m[1]) out += `<span class="tok-cmt">${esc}</span>`;
+      else if (m[2]) out += `<span class="tok-str">${esc}</span>`;
+      else if (m[3]) out += `<span class="tok-kw">${esc}</span>`;
+      else if (m[4]) out += `<span class="tok-attr">${esc}</span>`;
+      else if (m[5]) out += `<span class="tok-num">${esc}</span>`;
+      else out += esc;
+      last = cssRe.lastIndex;
+    }
+    if (last < src.length) out += escapeHtml(src.slice(last));
+    if (src.endsWith('\n')) out += ' ';
+    return out;
+  }
+
   function highlightCode(code, langMeta) {
     const src = String(code || '');
+    const id = String(langMeta?.id || '').toLowerCase();
+    if (id === 'html' || id === 'xml' || id === 'svg') return highlightMarkup(src);
+    if (id === 'css' || id === 'scss') return highlightCss(src);
     const cPrefix = langMeta?.comment || '//';
     const lineComment = (cPrefix === '#' || cPrefix === '--' || cPrefix === ';' || cPrefix === '%')
       ? `(?:${cPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\n]*)`

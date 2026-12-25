@@ -1,21 +1,22 @@
 # Construct U
 
-> Zero-build, privacy-first, localhost-only 3-column AI IDE & Operating Room (`v1.16.0`) featuring 81 ranked languages, 29 OS + 26 browser targets, 10-channel web + offline IIAB/Kiwix research, `FrontEnd` Cult-UI 3D A2A portal, 19 Ecosystem Blueprints, fail-closed `pydantic/monty` & `google/osv-scanner` routes, Trinity Hybrid Retrieval, `morluto/rea` static RE triage, Real-Time Super-Debugger, Multi-Shell Terminal, HITL Diff Approval, 29 MCP tools, and A2A `0.2.5` agent interoperability.
+> Zero-build, privacy-first, local-first 3-column AI studio & Operating Room (`v1.30.0`, Apache-2.0) by TheAiCollective.art. Ships native Tauri v2 Desktop apps (macOS/Windows/Linux), a zero-Termux Android ARM64 `.apk` with native `SpeechRecognizer`/`TextToSpeech`, and a PWA for iOS/iPadOS. Features embedded **FEQ v4.6.1** (`Qwen4-35B-A3B` + 27L Vision & `Muse-Glimmer-1.5-30B-Anywhere`), brand-free WebGL2 Live Web Browser with autonomous browser tools (`web_search`, `web_navigate`, `web_click`, `web_scroll`, `web_find`), `ConstructUVoice` v2.1.0 streaming mic/TTS, 81-language Code IDE with zero-ghosting 4-theme syntax highlighting & live HTML/CSS/SVG/JS/JSON/MD previews, 31 MCP tools, and A2A `0.2.5` agent interoperability.
 
 ## Start Here
-- [README.md](README.md): Overview, quick start, and navigation hub by skill level.
-- [docs/START-HERE.md](docs/START-HERE.md): Plain-English 5-minute setup for total beginners (Windows, macOS, Linux, glossary).
-- [docs/CONNECT-AI.md](docs/CONNECT-AI.md): Connecting Ollama (local free), OpenAI-compatible APIs (LM Studio/OpenAI/OpenRouter/Groq/DeepSeek), WebLLM, voice, and live web research.
-- [docs/IDE-AND-TERMINAL.md](docs/IDE-AND-TERMINAL.md): Code IDE, Multi-Shell Terminal (`PowerShell`, `CMD`, `Git Bash`, `WSL`, `Bash`, `Zsh`), Super-Debugger, Deps, Nurses, HITL, and shortcuts.
-- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): Copy-paste fixes for Python PATH, `file://`, CORS, missing shells/compilers, and resetting state.
+- [README.md](README.md): Overview, animated live demo, direct app downloads (Android/Mac/Windows/Linux/iOS), and quick start.
+- [docs/START-HERE.md](docs/START-HERE.md): Plain-English 5-minute setup for beginners.
+- [docs/CONNECT-AI.md](docs/CONNECT-AI.md): Connecting local FEQ v4.6.1, Google Gemini, Ollama, LM Studio, OpenAI, OpenRouter, Groq, DeepSeek, WebLLM, voice, and live web research.
+- [docs/IDE-AND-TERMINAL.md](docs/IDE-AND-TERMINAL.md): Code IDE, shortcuts, live previews, Multi-Shell Terminal, Super-Debugger, Deps, HITL Diff Approval.
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): Fixes for common setup, mic, bridge, and app issues.
 
 ## For Developers & AI Agents
-- [AGENTS.md](AGENTS.md): Machine-actionable operational contract, safe surgical loop, guardrails, file map, and self-test commands.
-- [docs/ADVANCED-MCP-AND-API.md](docs/ADVANCED-MCP-AND-API.md): Architecture, `server_bridge.py` HTTP routes, 29 MCP tools, STDIO config JSON, A2A `0.2.5` endpoints & examples, `window.ConstructU*` plugin globals, and compiler/LSP install matrix.
+- [AGENTS.md](AGENTS.md): Machine-actionable operational contract, safe surgical loop, guardrails, full v1.30.0 file map, and self-test commands.
+- [docs/ADVANCED-MCP-AND-API.md](docs/ADVANCED-MCP-AND-API.md): Architecture, `server_bridge.py` HTTP routes, MCP tools, STDIO config JSON, A2A `0.2.5` endpoints, and `window.ConstructU*` plugin globals.
 - [docs/OFFLINE-IIAB.md](docs/OFFLINE-IIAB.md): Raspberry Pi 4 Internet-in-a-Box (`IIAB`) & Kiwix `.zim` offline library setup with SSRF guard.
-- [.well-known/agent.json](.well-known/agent.json): A2A `0.2.5` Agent Card listing all 29 live skills (`http://127.0.0.1:8767/a2a`).
+- [.well-known/agent.json](.well-known/agent.json): A2A `0.2.5` Agent Card listing all 31 live skills (`http://127.0.0.1:8767/a2a`).
 
 ## Live Localhost Endpoints
-- UI Studio: `http://127.0.0.1:8765/` (`python -m http.server 8765 --bind 127.0.0.1`)
-- Host Bridge: `http://127.0.0.1:8766` (`python server_bridge.py`)
-- WS / MCP / A2A Relay: `ws://127.0.0.1:8767/ws`, `http://127.0.0.1:8767/rpc`, `http://127.0.0.1:8767/a2a`, `http://127.0.0.1:8767/.well-known/agent.json` (`python mcp_bridge.py`, or `python mcp_bridge.py --stdio`)
+- Local Inference (FEQ v4.6.1): `http://127.0.0.1:8080/v1/chat/completions` (plus `/v1/web/search`, `/v1/web/fetch`)
+- UI Studio: `http://127.0.0.1:8765/` (`python3 -m http.server 8765 --bind 127.0.0.1`)
+- Host Bridge: `http://127.0.0.1:8766` (`python3 server_bridge.py` — includes `/web/live`, `/web/fetch`, `/run`, `/verify`)
+- WS / MCP / A2A Relay: `ws://127.0.0.1:8767/ws`, `http://127.0.0.1:8767/rpc`, `http://127.0.0.1:8767/a2a`, `http://127.0.0.1:8767/.well-known/agent.json` (`python3 mcp_bridge.py`, or `--stdio`)

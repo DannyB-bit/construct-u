@@ -159,13 +159,286 @@ jobs:
           ):
               if perm not in txt:
                   txt = txt.replace('<application', f'    <uses-permission android:name="{perm}" />\n    <application', 1)
+          if 'android.speech.RecognitionService' not in txt:
+              queries_xml = (
+                  '    <queries>\n'
+                  '        <intent>\n'
+                  '            <action android:name="android.speech.RecognitionService" />\n'
+                  '        </intent>\n'
+                  '        <intent>\n'
+                  '            <action android:name="android.intent.action.TTS_SERVICE" />\n'
+                  '        </intent>\n'
+                  '    </queries>\n'
+              )
+              txt = txt.replace('<application', queries_xml + '    <application', 1)
           mp.write_text(txt, encoding="utf-8")
           print("Patched AndroidManifest.xml:\n", mp.read_text(encoding="utf-8"))
+
+          main_candidates = list(Path("src-tauri/gen/android/app/src/main/java").rglob("MainActivity.kt"))
+          if not main_candidates:
+              raise SystemExit("ERROR: MainActivity.kt not found under src-tauri/gen/android/app/src/main/java")
+          main_kt = main_candidates[0]
+          orig_kt = main_kt.read_text(encoding="utf-8")
+          pkg_line = next((ln.strip() for ln in orig_kt.splitlines() if ln.strip().startswith("package ")), "package art.theaicollective.constructu")
+          import textwrap
+          kt_body = textwrap.dedent("""
+          import android.Manifest
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
+          import android.speech.RecognitionListener
+          import android.speech.RecognizerIntent
+          import android.speech.SpeechRecognizer
+          import android.speech.tts.TextToSpeech
+          import android.speech.tts.UtteranceProgressListener
+          import android.webkit.JavascriptInterface
+          import android.webkit.WebView
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+          import org.json.JSONObject
+          import java.util.Locale
+
+          class MainActivity : TauriActivity() {{
+            companion object {{
+              private const val REQ_AUDIO = 4201
+            }}
+
+            private val mainHandler = Handler(Looper.getMainLooper())
+            private var voiceWebView: WebView? = null
+            private var tts: TextToSpeech? = null
+            @Volatile private var ttsReady = false
+            private var pendingSpeak: Triple<String, String, String>? = null
+            private var pendingListenLang: String? = null
+            private var speechRecognizer: SpeechRecognizer? = null
+
+            override fun onWebViewCreate(webView: WebView) {{
+              super.onWebViewCreate(webView)
+              voiceWebView = webView
+              initTts()
+              webView.addJavascriptInterface(NativeVoiceBridge(), "ConstructUNativeVoice")
+            }}
+
+            private fun evalJs(script: String) {{
+              mainHandler.post {{
+                voiceWebView?.evaluateJavascript(script, null)
+              }}
+            }}
+
+            private fun initTts() {{
+              if (tts != null) return
+              mainHandler.post {{
+                try {{
+                  tts = TextToSpeech(this) {{ status ->
+                    ttsReady = (status == TextToSpeech.SUCCESS)
+                    if (ttsReady) {{
+                      tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {{
+                        override fun onStart(utteranceId: String?) {{}}
+                        override fun onDone(utteranceId: String?) {{
+                          val q = JSONObject.quote(utteranceId ?: "")
+                          evalJs("window.__cuNativeTtsDone && window.__cuNativeTtsDone($q);")
+                        }}
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {{
+                          val q = JSONObject.quote(utteranceId ?: "")
+                          evalJs("window.__cuNativeTtsDone && window.__cuNativeTtsDone($q);")
+                        }}
+                        override fun onError(utteranceId: String?, errorCode: Int) {{
+                          val q = JSONObject.quote(utteranceId ?: "")
+                          evalJs("window.__cuNativeTtsDone && window.__cuNativeTtsDone($q);")
+                        }}
+                      }})
+                      pendingSpeak?.let {{ (text, lang, utterId) ->
+                        pendingSpeak = null
+                        speakOnUi(text, lang, utterId)
+                      }}
+                    }} else {{
+                      pendingSpeak?.let {{ (_, _, utterId) ->
+                        pendingSpeak = null
+                        val q = JSONObject.quote(utterId)
+                        evalJs("window.__cuNativeTtsDone && window.__cuNativeTtsDone($q);")
+                      }}
+                    }}
+                  }}
+                }} catch (_: Throwable) {{
+                  ttsReady = false
+                }}
+              }}
+            }}
+
+            private fun speakOnUi(text: String, lang: String, utterId: String) {{
+              mainHandler.post {{
+                val engine = tts
+                if (engine == null || !ttsReady) {{
+                  pendingSpeak = Triple(text, lang, utterId)
+                  initTts()
+                  return@post
+                }}
+                try {{
+                  val loc = if (lang.isNotBlank()) Locale.forLanguageTag(lang) else Locale.getDefault()
+                  val res = engine.setLanguage(loc)
+                  if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {{
+                    engine.setLanguage(Locale.US)
+                  }}
+                  engine.setSpeechRate(1.04f)
+                  val params = Bundle().apply {{
+                    putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utterId)
+                  }}
+                  engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utterId)
+                }} catch (_: Throwable) {{
+                  val q = JSONObject.quote(utterId)
+                  evalJs("window.__cuNativeTtsDone && window.__cuNativeTtsDone($q);")
+                }}
+              }}
+            }}
+
+            private fun mapSttError(error: Int): String = when (error) {{
+              SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "not-allowed"
+              SpeechRecognizer.ERROR_NO_MATCH,
+              SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "no-speech"
+              SpeechRecognizer.ERROR_NETWORK,
+              SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network"
+              SpeechRecognizer.ERROR_AUDIO -> "audio-capture"
+              SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "busy"
+              else -> "error-$error"
+            }}
+
+            private fun startListenOnUi(lang: String) {{
+              mainHandler.post {{
+                val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {{
+                  pendingListenLang = lang
+                  ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
+                  return@post
+                }}
+                if (!SpeechRecognizer.isRecognitionAvailable(this)) {{
+                  evalJs("window.__cuNativeSttError && window.__cuNativeSttError('service-not-allowed');")
+                  return@post
+                }}
+                try {{
+                  speechRecognizer?.destroy()
+                  val sr = SpeechRecognizer.createSpeechRecognizer(this)
+                  speechRecognizer = sr
+                  sr.setRecognitionListener(object : RecognitionListener {{
+                    override fun onReadyForSpeech(params: Bundle?) {{
+                      evalJs("window.__cuNativeSttReady && window.__cuNativeSttReady();")
+                    }}
+                    override fun onBeginningOfSpeech() {{}}
+                    override fun onRmsChanged(rmsdB: Float) {{
+                      val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                      evalJs("window.__cuNativeSttLevel && window.__cuNativeSttLevel($level);")
+                    }}
+                    override fun onBufferReceived(buffer: ByteArray?) {{}}
+                    override fun onEndOfSpeech() {{}}
+                    override fun onError(error: Int) {{
+                      val q = JSONObject.quote(mapSttError(error))
+                      evalJs("window.__cuNativeSttError && window.__cuNativeSttError($q);")
+                    }}
+                    override fun onResults(results: Bundle?) {{
+                      val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                      val best = list?.firstOrNull() ?: ""
+                      val q = JSONObject.quote(best)
+                      evalJs("window.__cuNativeSttFinal && window.__cuNativeSttFinal($q);")
+                    }}
+                    override fun onPartialResults(partialResults: Bundle?) {{
+                      val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                      val best = list?.firstOrNull() ?: ""
+                      val q = JSONObject.quote(best)
+                      evalJs("window.__cuNativeSttInterim && window.__cuNativeSttInterim($q);")
+                    }}
+                    override fun onEvent(eventType: Int, params: Bundle?) {{}}
+                  }})
+                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {{
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+                    if (lang.isNotBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                  }}
+                  sr.startListening(intent)
+                }} catch (_: Throwable) {{
+                  evalJs("window.__cuNativeSttError && window.__cuNativeSttError('audio-capture');")
+                }}
+              }}
+            }}
+
+            override fun onRequestPermissionsResult(
+              requestCode: Int,
+              permissions: Array<out String>,
+              grantResults: IntArray
+            ) {{
+              super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+              if (requestCode == REQ_AUDIO) {{
+                val lang = pendingListenLang ?: Locale.getDefault().toLanguageTag()
+                pendingListenLang = null
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {{
+                  startListenOnUi(lang)
+                }} else {{
+                  evalJs("window.__cuNativeSttError && window.__cuNativeSttError('not-allowed');")
+                }}
+              }}
+            }}
+
+            override fun onDestroy() {{
+              mainHandler.post {{
+                try {{ speechRecognizer?.destroy() }} catch (_: Throwable) {{}}
+                speechRecognizer = null
+                try {{ tts?.stop(); tts?.shutdown() }} catch (_: Throwable) {{}}
+                tts = null
+                ttsReady = false
+              }}
+              super.onDestroy()
+            }}
+
+            inner class NativeVoiceBridge {{
+              @JavascriptInterface
+              fun canSpeak(): Boolean = true
+
+              @JavascriptInterface
+              fun canListen(): Boolean = SpeechRecognizer.isRecognitionAvailable(this@MainActivity)
+
+              @JavascriptInterface
+              fun speak(text: String, lang: String, utterId: String) {{
+                speakOnUi(text, lang, utterId)
+              }}
+
+              @JavascriptInterface
+              fun stopSpeak() {{
+                mainHandler.post {{
+                  pendingSpeak = null
+                  try {{ tts?.stop() }} catch (_: Throwable) {{}}
+                }}
+              }}
+
+              @JavascriptInterface
+              fun startListen(lang: String) {{
+                startListenOnUi(lang)
+              }}
+
+              @JavascriptInterface
+              fun stopListen() {{
+                mainHandler.post {{
+                  pendingListenLang = null
+                  try {{
+                    speechRecognizer?.stopListening()
+                    speechRecognizer?.cancel()
+                  }} catch (_: Throwable) {{}}
+                }}
+              }}
+            }}
+          }}
+          """)
+          kt_src = pkg_line + "\n" + kt_body.replace("{{", "{").replace("}}", "}").lstrip()
+          main_kt.write_text(kt_src, encoding="utf-8")
+          print(f"Patched {main_kt} ({len(kt_src)} chars)")
           PY
           grep -q 'android:usesCleartextTraffic="true"' src-tauri/gen/android/app/src/main/AndroidManifest.xml
           grep -q 'android:largeHeap="true"' src-tauri/gen/android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.RECORD_AUDIO' src-tauri/gen/android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.MODIFY_AUDIO_SETTINGS' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android.speech.RecognitionService' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -q 'android.intent.action.TTS_SERVICE' src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          grep -rlq 'ConstructUNativeVoice' src-tauri/gen/android/app/src/main/java/
 
       - name: Build Signed Android APK
         working-directory: desktop

@@ -2,7 +2,7 @@
   "name": "Construct U Operating Room",
   "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
   "url": "http://127.0.0.1:8767/a2a",
-  "version": "1.16.0",
+  "version": "1.30.0",
   "protocolVersion": "0.2.5",
   "provider": {
     "organization": "Construct U (Localhost)",
@@ -536,6 +536,42 @@
       "id": "iiab_search",
       "name": "Iiab Search",
       "description": "Search offline Wikipedia/StackOverflow/DevDocs .zim books on a LAN IIAB / Kiwix server.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "web_search",
+      "name": "Web Search",
+      "description": "Run real-time multi-source live web search via local bridge (/web/live).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "web_fetch",
+      "name": "Web Fetch",
+      "description": "Fetch and parse a public webpage via SSRF-safe local bridge (/web/fetch), returning title, headings, text & links.",
       "tags": [
         "construct-u",
         "ide",

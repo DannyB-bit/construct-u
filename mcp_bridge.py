@@ -26,7 +26,7 @@ from a2a_support import build_agent_card, handle_a2a_message
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.16.0"
+VERSION = "1.30.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -60,6 +60,8 @@ MCP_TOOLS = [
     {"name": "security_osv_scan", "description": "Run google/osv-scanner CVE vulnerability audit on a project folder (fail-closed if not installed).", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}},
     {"name": "iiab_status", "description": "Probe local/LAN Internet-in-a-Box (IIAB) / Kiwix server for installed offline .zim libraries.", "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}}},
     {"name": "iiab_search", "description": "Search offline Wikipedia/StackOverflow/DevDocs .zim books on a LAN IIAB / Kiwix server.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "url": {"type": "string"}, "book": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["q"]}},
+    {"name": "web_search", "description": "Run real-time multi-source live web search via local bridge (/web/live).", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}},
+    {"name": "web_fetch", "description": "Fetch and parse a public webpage via SSRF-safe local bridge (/web/fetch), returning title, headings, text & links.", "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
 ]
 
 
@@ -291,7 +293,11 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search", "web_search", "web_fetch"):
+            if name == "web_search":
+                return _http_json(f"{BRIDGE_HTTP}/web/live?q={quote(str(args.get('q', '')))}")
+            if name == "web_fetch":
+                return _http_json(f"{BRIDGE_HTTP}/web/fetch?url={quote(str(args.get('url', '')))}")
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":
