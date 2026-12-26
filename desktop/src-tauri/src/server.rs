@@ -407,13 +407,15 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 .or_else(|| req.pointer("/extra_body/think").and_then(|v| v.as_bool()))
                 .or_else(|| req.get("think").and_then(|v| v.as_bool()))
                 .unwrap_or(false);
+            let is_muse = meta_now.arch.as_deref() == Some("muse_glimmer_1_5_30b");
             let temp = req.get("temperature").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
-            let top_p = req.get("top_p").and_then(|v| v.as_f64()).unwrap_or(0.9) as f32;
-            let top_k = req.get("top_k").and_then(|v| v.as_i64()).unwrap_or(20) as i32;
+            let top_p = req.get("top_p").and_then(|v| v.as_f64()).unwrap_or(0.95) as f32;
+            let default_top_k = if is_muse { 64 } else { 20 };
+            let top_k = req.get("top_k").and_then(|v| v.as_i64()).unwrap_or(default_top_k) as i32;
             let rep_pen = req
                 .get("repeat_penalty")
                 .and_then(|v| v.as_f64())
-                .unwrap_or(if temp > 0.0 { 1.06 } else { 1.0 }) as f32;
+                .unwrap_or(if temp > 0.0 { 1.02 } else { 1.0 }) as f32;
             let seed = req.get("seed").and_then(|v| v.as_u64()).unwrap_or(0);
             let created = unix_ts();
             let cid = format!("chatcmpl-{}", created);

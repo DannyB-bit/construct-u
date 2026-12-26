@@ -2,7 +2,7 @@
   "name": "Construct U Operating Room",
   "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
   "url": "http://127.0.0.1:8767/a2a",
-  "version": "1.30.0",
+  "version": "1.31.0",
   "protocolVersion": "0.2.5",
   "provider": {
     "organization": "Construct U (Localhost)",

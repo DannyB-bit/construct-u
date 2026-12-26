@@ -1,4 +1,4 @@
-# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.30.0)
+# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.31.0)
 
 > Read this file first if you are an AI agent, LLM, MCP client, or A2A peer working with **Construct U**.
 
@@ -7,7 +7,7 @@
 - **Type:** Zero-build, vanilla HTML/CSS/JS 3-column AI studio & Operating Room, plus native Tauri v2 Desktop (macOS/Windows/Linux) & Android ARM64 `.apk` packages.
 - **Primary Repo:** `https://github.com/DannyB-bit/construct-u` (**public**, Apache-2.0; branch `main`).
 - **Services & Ports (all bind `127.0.0.1`):**
-  - `http://127.0.0.1:8080` — Embedded/local **FEQ v4.6.1** inference server (`qwen4-35b-a3b` + `muse-glimmer-1.5-30b-anywhere`, OpenAI-compatible `/v1/chat/completions`, `/v1/web/search`, `/v1/web/fetch`, `mode=turbo` default).
+  - `http://127.0.0.1:8080` — Embedded/local **FEQ v4.6.2** inference server (`qwen4-35b-a3b` + `muse-glimmer-1.5-30b-anywhere`, OpenAI-compatible `/v1/chat/completions`, `/v1/web/search`, `/v1/web/fetch`, `mode=turbo` default).
   - `http://127.0.0.1:8765/` — Static UI (`python -m http.server 8765 --bind 127.0.0.1`). Static A2A Card: `/.well-known/agent.json`.
   - `http://127.0.0.1:8766` — `server_bridge.py` (`10s` timeout): `/health`, `/state`, `/shells`, `/lsp/status`, `/rea/status`, `/git/graph`, `/sandbox/status`, `/security/osv`, `/iiab/status`, `/iiab/search`, `/web/live`, `/web/fetch`, `/proxy/crates`, `POST /run`, `/verify`, `/diagnostics`, `/exec`, `/lsp/query`, `/rea/analyze`, `/debug/trace`, `/sandbox/monty`.
   - `http://127.0.0.1:8767` — `mcp_bridge.py`: RFC 6455 WS `/ws`, HTTP RPC `/rpc`, **A2A `0.2.5`** `/.well-known/agent.json` + `/.well-known/agent-card.json` + `POST /a2a`, and STDIO MCP (`python mcp_bridge.py --stdio`).

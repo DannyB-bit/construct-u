@@ -1,15 +1,15 @@
 <div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
   <img src="https://cdn.jsdelivr.net/gh/DannyB-bit/construct-u@main/construct-u-collective-signature-1024.png" alt="Construct U by TheAiCollective.art" width="200" />
-  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.30.0)</h1>
+  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.31.0)</h1>
   <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
     <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
   </p>
   <p style="color:#9ca3af; font-size:1.0em; margin:0 0 18px 0;">
-    A private, local-first 3-column AI studio for <strong>phones, laptops &amp; desktops</strong> — with built-in <strong>FEQ v4.6.1 (<code>Qwen4-35B-A3B</code> + 27L Vision &amp; <code>Muse-Glimmer-1.5-30B-Anywhere</code>)</strong>, live web search, media creation &amp; an 81-language code editor.
+    A private, local-first 3-column AI studio for <strong>phones, laptops &amp; desktops</strong> — with built-in <strong>FEQ v4.6.2 (<code>Qwen4-35B-A3B</code> + 27L Vision &amp; <code>Muse-Glimmer-1.5-30B-Anywhere</code>)</strong>, live web search, media creation &amp; an 81-language code editor.
   </p>
   <p>
-    <a href="https://github.com/DannyB-bit/construct-u/releases/tag/v1.30.0"><img src="https://img.shields.io/badge/Release-v1.30.0-a855f7?style=flat-square" alt="v1.30.0" /></a>
-    <img src="https://img.shields.io/badge/Built--In%20Engine-FEQ%20v4.6.1%20%7C%20Qwen4%20%2B%20Muse--Glimmer-0ea5e9?style=flat-square" alt="FEQ v4.6.1" />
+    <a href="https://github.com/DannyB-bit/construct-u/releases/tag/v1.31.0"><img src="https://img.shields.io/badge/Release-v1.31.0-a855f7?style=flat-square" alt="v1.31.0" /></a>
+    <img src="https://img.shields.io/badge/Built--In%20Engine-FEQ%20v4.6.2%20%7C%20Qwen4%20%2B%20Muse--Glimmer-0ea5e9?style=flat-square" alt="FEQ v4.6.2" />
     <img src="https://img.shields.io/badge/Zero%20Termux-Android%20APK%20Native-22c55e?style=flat-square" alt="Zero Termux Android APK" />
     <img src="https://img.shields.io/badge/Live%20Web-Sports%20%7C%20News%20%7C%20Weather%20%7C%20Markets-10b981?style=flat-square" alt="Live Web Search" />
     <img src="https://img.shields.io/badge/Code%20IDE-81%20Languages%20%2B%20Preview-f97316?style=flat-square" alt="81 Languages" />
@@ -41,13 +41,13 @@ Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook
 
 Just click the button for your phone or computer below — **no terminal, no Termux, and no coding skills required.**
 
-| Your Device | Direct Download (v1.30.0) | How to Start |
+| Your Device | Direct Download (v1.31.0) | How to Start |
 | :--- | :--- | :--- |
-| **Android Phone or Tablet** *(Zero Termux)* | **[Download Android App (`.apk`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct-U-android-arm64.apk)** | 1. Tap the download.<br/>2. Open the `.apk` to install *(uninstall any older version first)*.<br/>3. Open **Construct U** → tap **Download Local AI** (or switch to free Google Gemini in the model pill). |
-| **Mac — Apple Silicon (M1 / M2 / M3 / M4)** | **[Download Mac M-Series (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct.U_1.30.0_aarch64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
-| **Mac — Intel** | **[Download Mac Intel (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct.U_1.30.0_x64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
-| **Windows 10 / 11** *(Recommended)* | **[Download Windows Installer (`.exe`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct.U_1.30.0_x64-setup.exe)** · **[`.msi`](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct.U_1.30.0_x64_en-US.msi)** | Double-click the `.exe` (or `.msi`), follow the installer prompts, and launch **Construct U**. |
-| **Linux / SteamOS / Raspberry Pi** | **[Download `.AppImage`](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct.U_1.30.0_amd64.AppImage)** · **[`.deb`](https://github.com/DannyB-bit/construct-u/releases/download/v1.30.0/Construct.U_1.30.0_amd64.deb)** | **`.AppImage`:** right-click → *Properties → Allow executing* → double-click.<br/>**`.deb`:** double-click to install (Ubuntu/Debian/Mint). |
+| **Android Phone or Tablet** *(Zero Termux)* | **[Download Android App (`.apk`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct-U-android-arm64.apk)** | 1. Tap the download.<br/>2. Open the `.apk` to install *(uninstall any older version first)*.<br/>3. Open **Construct U** → tap **Download Local AI** (or switch to free Google Gemini in the model pill). |
+| **Mac — Apple Silicon (M1 / M2 / M3 / M4)** | **[Download Mac M-Series (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct.U_1.31.0_aarch64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
+| **Mac — Intel** | **[Download Mac Intel (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct.U_1.31.0_x64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
+| **Windows 10 / 11** *(Recommended)* | **[Download Windows Installer (`.exe`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct.U_1.31.0_x64-setup.exe)** · **[`.msi`](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct.U_1.31.0_x64_en-US.msi)** | Double-click the `.exe` (or `.msi`), follow the installer prompts, and launch **Construct U**. |
+| **Linux / SteamOS / Raspberry Pi** | **[Download `.AppImage`](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct.U_1.31.0_amd64.AppImage)** · **[`.deb`](https://github.com/DannyB-bit/construct-u/releases/download/v1.31.0/Construct.U_1.31.0_amd64.deb)** | **`.AppImage`:** right-click → *Properties → Allow executing* → double-click.<br/>**`.deb`:** double-click to install (Ubuntu/Debian/Mint). |
 | **iPhone &amp; iPad** *(Web App)* | **[Open Latest Release Page](https://github.com/DannyB-bit/construct-u/releases/latest)** | Open Construct U in **Safari** → tap **Share** → **Add to Home Screen**. |
 
 > **Need the full release page with all files &amp; notes?** → **[github.com/DannyB-bit/construct-u/releases/latest](https://github.com/DannyB-bit/construct-u/releases/latest)**
@@ -86,11 +86,11 @@ feq --help
 
 ---
 
-## Highlights (v1.30.0)
+## Highlights (v1.31.0)
 
-- **Forensic Code IDE Perfection (`White · Grey · Dark · Color`):** Eliminated double-vision ghost text across **all 4 themes** (`color: transparent` editor over metric-locked syntax layer with zero weight/italic drift), added HTML/XML/SVG &amp; CSS highlighting, fixed macOS **`Cmd`** shortcuts + **`Cmd/Ctrl+Enter`** preview, eliminated first-keystroke cursor jump, fixed file-rename highlight/tree sync, added **live SVG &amp; CSS previews**, and upgraded preview resizing to **Pointer Events** (mouse + touch + stylus).
-- **Native Android Mic &amp; Streaming TTS (`ConstructUNativeVoice` + `ConstructUVoice v2.1.0`):** Injected native Kotlin **`android.speech.SpeechRecognizer`** + **`android.speech.tts.TextToSpeech`** + Android 11+ `<queries>` + runtime `RECORD_AUDIO` prompt directly inside the **Android APK**, with live 5-bar equalizer metering, interim/final auto-send, Chrome Android 15s silent-pause keep-alive, iOS Safari unlock on Enter/tap, and clean toast fallback without polluting chat history.
-- **AI Agent Interoperability Sync (`v1.30.0`):** Updated **`mcp_bridge.py` (`31` MCP tools incl. `web_search` &amp; `web_fetch`)**, **`.well-known/agent.json`**, **`AGENTS.md`**, and **`llms.txt`** — verified end-to-end across Desktop (`1280×800`), Tablet (`768×1024`), iPhone (`390×844`), and Android (`360×640`) with `0px` horizontal overflow and `0` JS errors.
+- **100% Gen-AI Intelligence Parity (`FEQ v4.6.2`):** Fixed all 5 parity bugs uncovered during live BF16 logit &amp; stress audits: exact Unicode **BPE pre-tokenizers** for both **`Muse-Glimmer-1.5-30B-Anywhere`** (`o200k`: `=user`/`=self` single tokens, 1–3 digit numbers) and **`Qwen4-35B-A3B`** (`0/6` drift), official **Meta chat template** (`Knowledge cutoff: 2026-02-28.`, trained reasoning buckets `256`/`8`, `# Valid recipients: "self", "commentary", "user".`, `to=commentary` streaming filter), deduplicated **generated-only repeat penalty** + entropy RNG in `qmxy_muse_glimmer_30b.c`, and **model-exact sampling defaults** (`top_k=64` Muse-Glimmer / `20` Qwen4, `top_p=0.95`, `repeat_penalty=1.02`).
+- **Forensic Code IDE Perfection (`White · Grey · Dark · Color`):** Eliminated double-vision ghost text across **all 4 themes**, added HTML/XML/SVG &amp; CSS highlighting, fixed macOS **`Cmd`** shortcuts + **`Cmd/Ctrl+Enter`** preview, eliminated first-keystroke cursor jump, fixed rename sync, added **live SVG &amp; CSS previews**, and upgraded preview resizing to **Pointer Events**.
+- **Native Android Mic &amp; Streaming TTS (`ConstructUNativeVoice` + `ConstructUVoice v2.1.0`):** Native Kotlin `SpeechRecognizer` + `TextToSpeech` + `<queries>` + runtime `RECORD_AUDIO` prompt directly inside the **Android APK**, Chrome Android 15s keep-alive, iOS Safari unlock on Enter/tap, and clean toast fallback.
 
 - **Autonomous WebGL2 Live Web Browser &amp; `apt`-Style Telemetry Stream (`web-navigator.js`):** Gives every AI model precision browser tools (`web_search`, `web_navigate`, `web_click`, `web_scroll`, `web_find`) with full **Back / Forward / Reload / Omnibar**, extracted headings &amp; numbered clickable links, in-page `<mark>` find highlights, strict **SSRF-SAFE** protection, a **brand-free WebGL2 holographic Live Browser Overview** with animated AI cursor &amp; click ripples, and a theme-oriented Linux **`apt update`-style horizontal real-telemetry stream** (`Hit:` / `Get:` / `Nav:` / `Click:` / `Ign:` + progress bar).
 - **Real-Time Sentence-Streaming Live Talk Mic &amp; Native Permissions:** Speaks replies aloud **sentence-by-sentence while tokens stream**, with `<think>`/`<tool>`/code sanitizer, multi-round tool-call support, natural voice selection, VoiceStudio → browser fallback, 5-bar live `AudioContext` equalizer wave, Hands-Free **`Auto-Send`** (including Safari `onend` recovery), barge-in interrupt, and native **macOS (`Info.plist`) &amp; Android (`RECORD_AUDIO`)** microphone permissions.

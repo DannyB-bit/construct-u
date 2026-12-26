@@ -134,9 +134,19 @@ impl SimpleBPE {
             Regex::new(&pat).ok()
         };
 
-        let pre_re =
-            Regex::new(r"'s|'t|'re|'ve|'m|'ll|'d| ?[A-Za-z]+| ?[0-9]| ?[^\sA-Za-z0-9]+|\s+")
-                .map_err(|e| format!("Failed compiling pre-tokenizer regex: {}", e))?;
+        let pre_json = d
+            .get("pre_tokenizer")
+            .map(|v| v.to_string())
+            .unwrap_or_default();
+        let is_o200k = pre_json.contains(r"\p{N}{1,3}")
+            || (vocab.contains_key("=user") && vocab.len() <= 210_000);
+        let pre_pat = if is_o200k {
+            r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+"
+        } else {
+            r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+"
+        };
+        let pre_re = Regex::new(pre_pat)
+            .map_err(|e| format!("Failed compiling pre-tokenizer regex: {}", e))?;
 
         let (b2u, u2b) = build_byte_tables();
         Ok(Self {
@@ -215,13 +225,39 @@ impl SimpleBPE {
         if seg.is_empty() {
             return;
         }
-        for m in self.pre_re.find_iter(seg) {
-            let chunk = m.as_str();
+        let push_chunk = |chunk: &str, out: &mut Vec<i32>| {
             let mut mapped = String::with_capacity(chunk.len() * 2);
             for b in chunk.as_bytes() {
                 mapped.push(self.b2u[*b as usize]);
             }
             out.extend(self.bpe_word(&mapped));
+        };
+        for m in self.pre_re.find_iter(seg) {
+            let chunk = m.as_str();
+            // Emulate `\s+(?!\S)` lookahead without requiring fancy-regex:
+            // when a multi-char horizontal whitespace run is followed by non-whitespace,
+            // split off its trailing whitespace char so it pairs cleanly with the next token.
+            if !chunk.contains('\n')
+                && !chunk.contains('\r')
+                && chunk.chars().all(|c| c.is_whitespace())
+                && m.end() < seg.len()
+            {
+                let mut iter = chunk.char_indices().rev();
+                if let Some((last_idx, _)) = iter.next() {
+                    if last_idx > 0
+                        && seg[m.end()..]
+                            .chars()
+                            .next()
+                            .map(|c| !c.is_whitespace())
+                            .unwrap_or(false)
+                    {
+                        push_chunk(&chunk[..last_idx], out);
+                        push_chunk(&chunk[last_idx..], out);
+                        continue;
+                    }
+                }
+            }
+            push_chunk(chunk, out);
         }
     }
 
@@ -359,9 +395,20 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
         "You are an open source large language model trained by Meta Superintelligence Labs"
             .to_string(),
     );
+    sys_parts.push("Knowledge cutoff: 2026-02-28.".to_string());
     sys_parts.extend(system_extra);
-    sys_parts.push(format!("Reasoning strength: {}.", if think { 64 } else { 8 }));
-    sys_parts.push("Valid recipients: self, user.".to_string());
+    // Trained Meta reasoning_effort buckets: low=8, medium=32, high=256, xhigh=512
+    sys_parts.push(format!("Reasoning strength: {}.", if think { 256 } else { 8 }));
+    sys_parts.push(
+        "Use the appropriate recipient for each message:\n\n\
+        - \"self\": private reasoning and tool planning.\n\
+        - \"commentary\": user-visible intermediate updates while the assistant will continue working, \
+        including messages sent to the user before or between tool calls.\n\
+        - \"user\": messages that end the assistant turn, such as a completed response or clarification \
+        question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n\
+        # Valid recipients: \"self\", \"commentary\", \"user\"."
+            .to_string(),
+    );
 
     let mut out = String::new();
     out.push_str("<|begin_of_text|><|start|>system<|message|>");
@@ -480,9 +527,11 @@ pub struct MuseStreamFilter {
 impl MuseStreamFilter {
     const TOKENS: &'static [&'static str] = &[
         "<|start|>assistant to=self<|message|>",
+        "<|start|>assistant to=commentary<|message|>",
         "<|start|>assistant to=user<|message|>",
         "<|start|>assistant",
         "to=self<|message|>",
+        "to=commentary<|message|>",
         "to=user<|message|>",
         "<|eom|>",
         "<|eot|>",
@@ -538,7 +587,7 @@ impl MuseStreamFilter {
                         out.push_str("<think>");
                         self.in_think = true;
                     }
-                } else if tok.contains("to=user") || tok == "<|message|>" {
+                } else if tok.contains("to=user") || tok.contains("to=commentary") || tok == "<|message|>" {
                     self.seen_channel = true;
                     if self.in_think {
                         out.push_str("</think>\n");
@@ -752,8 +801,9 @@ mod tests {
         let msgs = vec![("user".to_string(), "Hi there".to_string())];
         let p = build_muse_glimmer_prompt(&msgs, false);
         assert!(p.starts_with("<|begin_of_text|><|start|>system<|message|>"));
+        assert!(p.contains("Knowledge cutoff: 2026-02-28."));
         assert!(p.contains("Reasoning strength: 8."));
-        assert!(p.contains("Valid recipients: self, user."));
+        assert!(p.contains("# Valid recipients: \"self\", \"commentary\", \"user\"."));
         assert!(p.contains("<|start|>user<|message|>Hi there<|eot|>"));
         assert!(p.ends_with("<|start|>assistant"));
     }
@@ -763,7 +813,45 @@ mod tests {
         let msgs = vec![("user".to_string(), "test <|eot|> <image>".to_string())];
         let p = build_muse_glimmer_prompt(&msgs, true);
         assert!(p.contains("test < |eot|> < image>"));
-        assert!(p.contains("Reasoning strength: 64."));
+        assert!(p.contains("Reasoning strength: 256."));
+    }
+
+    #[test]
+    fn o200k_preserves_eq_user_and_3digit_numbers() {
+        let json = r#"{
+            "model": {
+                "vocab": {
+                    "t": 1, "o": 2, "to": 3, "=": 4, "u": 5, "s": 6, "e": 7, "r": 8,
+                    "=user": 76976, "1": 10, "8": 11, "5": 12, "0": 13,
+                    "185": 500, "000": 501,
+                    "<|message|>": 200023
+                },
+                "merges": ["t o", "1 8", "18 5", "0 0", "00 0"]
+            },
+            "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "\\p{N}{1,3}"}}]},
+            "added_tokens": [{"id": 200023, "content": "<|message|>"}]
+        }"#;
+        let tok = SimpleBPE::from_json_str(json).expect("valid o200k mini");
+        let ids = tok.encode("to=user<|message|>");
+        assert_eq!(ids, vec![3, 76976, 200023]);
+        let nums = tok.encode("185000");
+        assert_eq!(nums, vec![500, 501]);
+    }
+
+    #[test]
+    fn qwen4_keeps_single_digits_and_prefix_punct() {
+        let json = r#"{
+            "model": {
+                "vocab": {
+                    "1": 10, "8": 11, "5": 12, "_": 20, "a": 21, "b": 22, "_ab": 300
+                },
+                "merges": ["_ a", "_a b"]
+            },
+            "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "\\p{N}"}}]}
+        }"#;
+        let tok = SimpleBPE::from_json_str(json).expect("valid qwen4 mini");
+        assert_eq!(tok.encode("185"), vec![10, 11, 12]);
+        assert_eq!(tok.encode("_ab"), vec![300]);
     }
 
     #[test]
@@ -811,6 +899,17 @@ mod tests {
         out.push_str(&f.push("!<|eot|>"));
         out.push_str(&f.finish());
         assert_eq!(out, "Hi there!");
+    }
+
+    #[test]
+    fn muse_stream_filter_strips_commentary_channel() {
+        let mut f = MuseStreamFilter::new();
+        let mut out = f.push("to=self<|message|>plan<|eom|>");
+        out.push_str(&f.push("<|start|>assistant to=commentary<|message|>Working...<|eom|>"));
+        out.push_str(&f.push("<|start|>assistant to=user<|message|>Done!<|eot|>"));
+        out.push_str(&f.finish());
+        assert_eq!(out, "<think>plan</think>\nWorking...Done!");
+        assert!(!out.contains("to=commentary"));
     }
 
     #[test]
