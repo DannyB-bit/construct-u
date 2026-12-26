@@ -52,6 +52,7 @@ extern "C" {
         stats_cb: Option<FeqStatsCb>,
         cb_ctx: *mut c_void,
     ) -> c_int;
+    fn feq_mg_warm(handle: *mut c_void, prompt: *const c_int, n_prompt: c_int) -> c_int;
     fn feq_mg_free(handle: *mut c_void);
 
     fn feq_q4_init(
@@ -77,6 +78,12 @@ extern "C" {
         tok_cb: Option<FeqTokCb>,
         stats_cb: Option<FeqStatsCb>,
         cb_ctx: *mut c_void,
+    ) -> c_int;
+    fn feq_q4_warm(
+        handle: *mut c_void,
+        prompt: *const c_int,
+        n_prompt: c_int,
+        moe_top_k: c_int,
     ) -> c_int;
     fn feq_q4_free(handle: *mut c_void);
 }
@@ -473,5 +480,51 @@ impl EmbeddedEngine {
         } else {
             Ok(split_qwen4_output(&cb_ctx.full_raw))
         }
+    }
+
+    pub fn warm(&self, messages: &[(String, String)], think: bool) -> Result<serde_json::Value, String> {
+        if messages.is_empty() {
+            return Ok(serde_json::json!({ "ok": true, "skipped": "empty" }));
+        }
+        let inner = match self.inner.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::WouldBlock) => {
+                return Ok(serde_json::json!({ "ok": true, "skipped": "busy" }));
+            }
+            Err(_) => return Err("engine lock poisoned".to_string()),
+        };
+        if inner.handle.is_null() {
+            return Ok(serde_json::json!({ "ok": true, "skipped": "unloaded" }));
+        }
+        let is_muse = inner.arch.as_deref() == Some("muse_glimmer_1_5_30b");
+        let tok = match inner.tokenizer.as_ref() {
+            Some(t) => t,
+            None => return Ok(serde_json::json!({ "ok": true, "skipped": "no_tokenizer" })),
+        };
+        let mut prompt_budget = inner.max_ctx.saturating_sub(256).max(256);
+        if !is_muse {
+            prompt_budget = prompt_budget.min(2040);
+        }
+        let prompt_ids = trim_messages_to_budget(tok, is_muse, messages, think, prompt_budget);
+        if prompt_ids.is_empty() {
+            return Ok(serde_json::json!({ "ok": true, "skipped": "empty_ids" }));
+        }
+        let mode = self.get_meta().mode;
+        let moe_top_k = if mode == "exact" { 8 } else { 6 };
+        let rc = unsafe {
+            if is_muse {
+                feq_mg_warm(inner.handle, prompt_ids.as_ptr(), prompt_ids.len() as c_int)
+            } else {
+                feq_q4_warm(inner.handle, prompt_ids.as_ptr(), prompt_ids.len() as c_int, moe_top_k)
+            }
+        };
+        if rc < 0 {
+            return Err(format!("Native warm failed (code {})", rc));
+        }
+        Ok(serde_json::json!({
+            "ok": true,
+            "newly_prefilled": rc,
+            "total": prompt_ids.len()
+        }))
     }
 }

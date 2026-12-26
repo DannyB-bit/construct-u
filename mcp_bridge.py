@@ -26,7 +26,7 @@ from a2a_support import build_agent_card, handle_a2a_message
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.31.0"
+VERSION = "1.32.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -62,6 +62,13 @@ MCP_TOOLS = [
     {"name": "iiab_search", "description": "Search offline Wikipedia/StackOverflow/DevDocs .zim books on a LAN IIAB / Kiwix server.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "url": {"type": "string"}, "book": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["q"]}},
     {"name": "web_search", "description": "Run real-time multi-source live web search via local bridge (/web/live).", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}},
     {"name": "web_fetch", "description": "Fetch and parse a public webpage via SSRF-safe local bridge (/web/fetch), returning title, headings, text & links.", "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
+    {"name": "calc_eval", "description": "Safe deterministic AST math evaluator (arithmetic, trig, logs, combinatorics, stats).", "inputSchema": {"type": "object", "properties": {"expr": {"type": "string"}}, "required": ["expr"]}},
+    {"name": "repo_ast_map", "description": "Return compact workspace AST symbol skeleton (files, classes, structs, functions, line numbers).", "inputSchema": {"type": "object", "properties": {"subdir": {"type": "string"}, "maxFiles": {"type": "integer"}}}},
+    {"name": "github_inspect", "description": "Search GitHub repos or inspect a specific owner/repo (README, latest release, open issues).", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "repo": {"type": "string"}}}},
+    {"name": "hf_inspect", "description": "Search Hugging Face models/datasets or inspect a repo card and config.json.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "repo": {"type": "string"}, "kind": {"type": "string"}}}},
+    {"name": "kaggle_inspect", "description": "Search Kaggle competitions and datasets (public metadata with RSS fallback).", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}},
+    {"name": "arxiv_read", "description": "Search arXiv papers or read a specific arXiv paper abstract by ID.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "id": {"type": "string"}}}},
+    {"name": "trinity_super_search", "description": "Trinity v2 federated RRF search fusing local SQLite FTS5+H64+semantic Brain with live web/GitHub/HF/Kaggle/arXiv.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["q"]}},
 ]
 
 
@@ -293,11 +300,25 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search", "web_search", "web_fetch"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search", "web_search", "web_fetch", "calc_eval", "repo_ast_map", "github_inspect", "hf_inspect", "kaggle_inspect", "arxiv_read", "trinity_super_search"):
             if name == "web_search":
                 return _http_json(f"{BRIDGE_HTTP}/web/live?q={quote(str(args.get('q', '')))}")
             if name == "web_fetch":
                 return _http_json(f"{BRIDGE_HTTP}/web/fetch?url={quote(str(args.get('url', '')))}")
+            if name == "calc_eval":
+                return _http_json(f"{BRIDGE_HTTP}/calc", args)
+            if name == "repo_ast_map":
+                return _http_json(f"{BRIDGE_HTTP}/workspace/ast_map", args)
+            if name == "github_inspect":
+                return _http_json(f"{BRIDGE_HTTP}/web/github?q={quote(str(args.get('q', '')))}&repo={quote(str(args.get('repo', '')))}")
+            if name == "hf_inspect":
+                return _http_json(f"{BRIDGE_HTTP}/web/hf?q={quote(str(args.get('q', '')))}&repo={quote(str(args.get('repo', '')))}&kind={quote(str(args.get('kind', 'models')))}")
+            if name == "kaggle_inspect":
+                return _http_json(f"{BRIDGE_HTTP}/web/kaggle?q={quote(str(args.get('q', '')))}")
+            if name == "arxiv_read":
+                return _http_json(f"{BRIDGE_HTTP}/web/arxiv?q={quote(str(args.get('q', '')))}&id={quote(str(args.get('id', '')))}")
+            if name == "trinity_super_search":
+                return _http_json(f"{BRIDGE_HTTP}/brain/trinity_federated?q={quote(str(args.get('q', '')))}&limit={int(args.get('limit') or 6)}")
             if name == "run_verify":
                 return _http_json(f"{BRIDGE_HTTP}/verify", args)
             if name == "run_exec":

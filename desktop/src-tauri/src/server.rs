@@ -304,6 +304,38 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
             let val = native_live_web_search(&q);
             write_json(&mut writer, 200, "OK", &val)
         }
+        ("GET", "/v1/web/github") => {
+            let q = extract_query_param(raw_path, "q").unwrap_or_default();
+            let repo = extract_query_param(raw_path, "repo").unwrap_or_default();
+            let val = native_github_search(&q, &repo);
+            write_json(&mut writer, 200, "OK", &val)
+        }
+        ("GET", "/v1/web/hf") => {
+            let q = extract_query_param(raw_path, "q").unwrap_or_default();
+            let repo = extract_query_param(raw_path, "repo").unwrap_or_default();
+            let val = native_hf_search(&q, &repo);
+            write_json(&mut writer, 200, "OK", &val)
+        }
+        ("GET", "/v1/web/kaggle") => {
+            let q = extract_query_param(raw_path, "q").unwrap_or_default();
+            let val = native_kaggle_search(&q);
+            write_json(&mut writer, 200, "OK", &val)
+        }
+        ("GET", "/v1/web/arxiv") => {
+            let q = extract_query_param(raw_path, "q").unwrap_or_default();
+            let id = extract_query_param(raw_path, "id").unwrap_or_default();
+            let val = native_arxiv_search(&q, &id);
+            write_json(&mut writer, 200, "OK", &val)
+        }
+        ("POST", "/v1/feq/warm") => {
+            let req: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
+            let messages = parse_messages(&req);
+            let think = req.get("think").and_then(|v| v.as_bool()).unwrap_or(false);
+            match state.engine.warm(&messages, think) {
+                Ok(val) => write_json(&mut writer, 200, "OK", &val),
+                Err(e) => write_json(&mut writer, 400, "Bad Request", &json!({ "ok": false, "error": e })),
+            }
+        }
         ("GET", "/v1/web/fetch") => {
             let u = extract_query_param(raw_path, "url").unwrap_or_default();
             let val = native_live_web_fetch(&u);
@@ -693,30 +725,292 @@ fn native_live_weather(query: &str) -> Option<Value> {
     }))
 }
 
-fn native_live_web_search(query: &str) -> Value {
+fn classify_search_intent(query: &str) -> &'static str {
+    let low = query.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
+    if has(&["kaggle", "competition", "leaderboard", "dataset", "benchmark"]) {
+        "datasets"
+    } else if has(&[
+        "arxiv",
+        "paper",
+        "preprint",
+        "transformer",
+        "quantiz",
+        "speculative",
+        "lora",
+        "huggingface",
+        "hugging face",
+        "gguf",
+        "safetensors",
+    ]) {
+        "ml-research"
+    } else if has(&[
+        "github",
+        "repo",
+        "rust",
+        "python",
+        "typescript",
+        "javascript",
+        "c++",
+        "compiler",
+        "crate",
+        "npm",
+        "pypi",
+        "bug",
+        "error",
+        "api",
+        "sdk",
+    ]) {
+        "code"
+    } else if has(&[
+        "news", "today", "tonight", "weather", "score", "kickoff", "game", "price", "bitcoin", "btc",
+        "eth", "stock",
+    ]) {
+        "live-news"
+    } else {
+        "general"
+    }
+}
+
+fn parse_arxiv_atom(xml: &str, max_items: usize) -> Vec<Value> {
+    let entry_re = match Regex::new(r"(?is)<entry>(.*?)</entry>") {
+        Ok(r) => r,
+        Err(_) => return Vec::new(),
+    };
+    let tag_text = |block: &str, tag: &str| -> String {
+        let pat = format!(r"(?is)<{}[^>]*>(.*?)</{}>", tag, tag);
+        Regex::new(&pat)
+            .ok()
+            .and_then(|r| r.captures(block))
+            .and_then(|c| c.get(1))
+            .map(|m| decode_html_entities(&m.as_str().split_whitespace().collect::<Vec<_>>().join(" ")))
+            .unwrap_or_default()
+    };
+    let mut out = Vec::new();
+    for cap in entry_re.captures_iter(xml).take(max_items) {
+        let blk = cap.get(1).map(|m| m.as_str()).unwrap_or("");
+        let title = tag_text(blk, "title");
+        let summary = tag_text(blk, "summary");
+        let aid = tag_text(blk, "id");
+        let pub_d: String = tag_text(blk, "published").chars().take(10).collect();
+        if !title.is_empty() && !aid.is_empty() {
+            let snip: String = summary.chars().take(320).collect();
+            out.push(json!({
+                "title": title,
+                "url": aid,
+                "snippet": format!("{} — {}", pub_d, snip),
+                "source": "Preprints"
+            }));
+        }
+    }
+    out
+}
+
+fn native_github_search(query: &str, repo: &str) -> Value {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
+    let r_clean = repo.trim().trim_matches('/');
+    if !r_clean.is_empty() && r_clean.contains('/') && !r_clean.contains(' ') {
+        let url = format!("https://api.github.com/repos/{}", r_clean);
+        if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.32").call() {
+            if let Ok(meta) = resp.into_json::<Value>() {
+                let item = json!({
+                    "title": format!("{} (★ {})", meta.get("full_name").and_then(|v| v.as_str()).unwrap_or(r_clean), meta.get("stargazers_count").and_then(|v| v.as_u64()).unwrap_or(0)),
+                    "url": meta.get("html_url").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| format!("https://github.com/{}", r_clean)),
+                    "snippet": format!("{} · forks {} · {}", meta.get("language").and_then(|v| v.as_str()).unwrap_or("multi"), meta.get("forks_count").and_then(|v| v.as_u64()).unwrap_or(0), meta.get("description").and_then(|v| v.as_str()).unwrap_or("")),
+                    "source": "Open Code"
+                });
+                return json!({ "ok": true, "repo": r_clean, "results": [item] });
+            }
+        }
+        return json!({ "ok": false, "repo": r_clean, "results": [] });
+    }
     let q = query.trim();
     if q.is_empty() {
         return json!({ "ok": true, "query": "", "results": [] });
     }
+    let url = format!("https://api.github.com/search/repositories?q={}&sort=stars&per_page=5", url_encode_component(q));
     let mut results = Vec::new();
-    if let Some(wx) = native_live_weather(q) {
-        results.push(wx);
-    }
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(5)).build();
-    let rss_url = format!(
-        "https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
-        url_encode_component(q)
-    );
-    if let Ok(resp) = agent
-        .get(&rss_url)
-        .set("User-Agent", "Mozilla/5.0 ConstructU/1.28")
-        .call()
-    {
-        if let Ok(xml) = resp.into_string() {
-            results.extend(parse_rss_items(&xml, 6));
+    if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.32").call() {
+        if let Ok(d) = resp.into_json::<Value>() {
+            if let Some(items) = d.get("items").and_then(|v| v.as_array()) {
+                for r in items.iter().take(5) {
+                    if let (Some(name), Some(href)) = (
+                        r.get("full_name").and_then(|v| v.as_str()),
+                        r.get("html_url").and_then(|v| v.as_str()),
+                    ) {
+                        results.push(json!({
+                            "title": name,
+                            "url": href,
+                            "snippet": format!("{} · ★ {} · {}", r.get("language").and_then(|v| v.as_str()).unwrap_or("multi"), r.get("stargazers_count").and_then(|v| v.as_u64()).unwrap_or(0), r.get("description").and_then(|v| v.as_str()).unwrap_or("Repository")),
+                            "source": "Open Code"
+                        }));
+                    }
+                }
+            }
         }
     }
     json!({ "ok": true, "query": q, "results": results })
+}
+
+fn native_hf_search(query: &str, repo: &str) -> Value {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
+    let r_clean = repo.trim().trim_matches('/');
+    if !r_clean.is_empty() && r_clean.contains('/') && !r_clean.contains(' ') {
+        let url = format!("https://huggingface.co/api/models/{}", r_clean);
+        if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.32").call() {
+            if let Ok(m) = resp.into_json::<Value>() {
+                let item = json!({
+                    "title": r_clean,
+                    "url": format!("https://huggingface.co/{}", r_clean),
+                    "snippet": format!("downloads={} · likes={} · {}", m.get("downloads").and_then(|v| v.as_u64()).unwrap_or(0), m.get("likes").and_then(|v| v.as_u64()).unwrap_or(0), m.get("pipeline_tag").and_then(|v| v.as_str()).unwrap_or("llm")),
+                    "source": "Model Hub"
+                });
+                return json!({ "ok": true, "repo": r_clean, "results": [item] });
+            }
+        }
+        return json!({ "ok": false, "repo": r_clean, "results": [] });
+    }
+    let q = query.trim();
+    if q.is_empty() {
+        return json!({ "ok": true, "query": "", "results": [] });
+    }
+    let url = format!("https://huggingface.co/api/models?search={}&sort=downloads&direction=-1&limit=5", url_encode_component(q));
+    let mut results = Vec::new();
+    if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.32").call() {
+        if let Ok(Value::Array(rows)) = resp.into_json::<Value>() {
+            for m in rows.iter().take(5) {
+                if let Some(mid) = m.get("id").and_then(|v| v.as_str()) {
+                    results.push(json!({
+                        "title": mid,
+                        "url": format!("https://huggingface.co/{}", mid),
+                        "snippet": format!("model · downloads={} · likes={} · {}", m.get("downloads").and_then(|v| v.as_u64()).unwrap_or(0), m.get("likes").and_then(|v| v.as_u64()).unwrap_or(0), m.get("pipeline_tag").and_then(|v| v.as_str()).unwrap_or("llm")),
+                        "source": "Model Hub"
+                    }));
+                }
+            }
+        }
+    }
+    json!({ "ok": true, "query": q, "results": results })
+}
+
+fn native_kaggle_search(query: &str) -> Value {
+    let q = query.trim();
+    if q.is_empty() {
+        return json!({ "ok": true, "query": "", "results": [] });
+    }
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).build();
+    let mut results = Vec::new();
+    let comp_url = format!("https://www.kaggle.com/api/v1/competitions/list?search={}", url_encode_component(q));
+    if let Ok(resp) = agent.get(&comp_url).set("User-Agent", "ConstructU/1.32").call() {
+        if let Ok(Value::Array(rows)) = resp.into_json::<Value>() {
+            for r in rows.iter().take(4) {
+                let title = r.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let ref_s = r.get("ref").and_then(|v| v.as_str()).unwrap_or("");
+                if !title.is_empty() && !ref_s.is_empty() {
+                    let href = if ref_s.starts_with("http") { ref_s.to_string() } else { format!("https://www.kaggle.com/competitions/{}", ref_s.trim_start_matches('/')) };
+                    results.push(json!({
+                        "title": title,
+                        "url": href,
+                        "snippet": format!("Competition · reward={} · metric={}", r.get("reward").and_then(|v| v.as_str()).unwrap_or("Knowledge"), r.get("evaluationMetric").and_then(|v| v.as_str()).unwrap_or("N/A")),
+                        "source": "ML Benchmarks"
+                    }));
+                }
+            }
+        }
+    }
+    if results.is_empty() {
+        let rss_url = format!("https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en", url_encode_component(&format!("site:kaggle.com {}", q)));
+        if let Ok(resp) = agent.get(&rss_url).set("User-Agent", "Mozilla/5.0 ConstructU/1.32").call() {
+            if let Ok(xml) = resp.into_string() {
+                for mut it in parse_rss_items(&xml, 4) {
+                    it["source"] = json!("ML Benchmarks");
+                    results.push(it);
+                }
+            }
+        }
+    }
+    json!({ "ok": true, "query": q, "results": results })
+}
+
+fn native_arxiv_search(query: &str, id: &str) -> Value {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
+    let aid = id.trim();
+    let q = query.trim();
+    let url = if !aid.is_empty() {
+        format!("https://export.arxiv.org/api/query?id_list={}", url_encode_component(aid))
+    } else if !q.is_empty() {
+        format!("https://export.arxiv.org/api/query?search_query=all:{}&start=0&max_results=5&sortBy=relevance", url_encode_component(q))
+    } else {
+        return json!({ "ok": true, "query": "", "results": [] });
+    };
+    let mut results = Vec::new();
+    if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.32").call() {
+        if let Ok(xml) = resp.into_string() {
+            results = parse_arxiv_atom(&xml, 5);
+        }
+    }
+    json!({ "ok": true, "query": if !aid.is_empty() { aid } else { q }, "results": results })
+}
+
+fn native_live_web_search(query: &str) -> Value {
+    let q = query.trim();
+    if q.is_empty() {
+        return json!({ "ok": true, "query": "", "intent": "general", "results": [] });
+    }
+    let intent = classify_search_intent(q);
+    let mut results = Vec::new();
+    std::thread::scope(|s| {
+        let wx_h = s.spawn(|| native_live_weather(q));
+        let rss_h = s.spawn(|| {
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
+            let rss_url = format!(
+                "https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
+                url_encode_component(q)
+            );
+            agent
+                .get(&rss_url)
+                .set("User-Agent", "Mozilla/5.0 ConstructU/1.32")
+                .call()
+                .ok()
+                .and_then(|r| r.into_string().ok())
+                .map(|xml| parse_rss_items(&xml, 5))
+                .unwrap_or_default()
+        });
+        let gh_h = if matches!(intent, "code" | "ml-research" | "datasets") {
+            Some(s.spawn(|| native_github_search(q, "")))
+        } else {
+            None
+        };
+        let hf_h = if matches!(intent, "ml-research" | "datasets") {
+            Some(s.spawn(|| native_hf_search(q, "")))
+        } else {
+            None
+        };
+        let ax_h = if matches!(intent, "ml-research" | "datasets") {
+            Some(s.spawn(|| native_arxiv_search(q, "")))
+        } else {
+            None
+        };
+        let kg_h = if intent == "datasets" {
+            Some(s.spawn(|| native_kaggle_search(q)))
+        } else {
+            None
+        };
+        if let Ok(Some(wx)) = wx_h.join() {
+            results.push(wx);
+        }
+        if let Ok(rss) = rss_h.join() {
+            results.extend(rss);
+        }
+        for h in [gh_h, hf_h, ax_h, kg_h].into_iter().flatten() {
+            if let Ok(v) = h.join() {
+                if let Some(arr) = v.get("results").and_then(|x| x.as_array()) {
+                    results.extend(arr.iter().take(3).cloned());
+                }
+            }
+        }
+    });
+    json!({ "ok": true, "query": q, "intent": intent, "results": results })
 }
 
 fn resolve_link_url(base_url: &str, href: &str) -> Option<String> {
@@ -910,5 +1204,24 @@ mod tests {
         assert_eq!(items[0]["title"], "Texans vs. Eagles Time & TV");
         assert_eq!(items[0]["url"], "https://example.com/game");
         assert_eq!(items[0]["source"], "Live News");
+    }
+
+    #[test]
+    fn test_classify_search_intent() {
+        assert_eq!(classify_search_intent("latest kaggle competition leaderboard"), "datasets");
+        assert_eq!(classify_search_intent("arxiv paper speculative decoding"), "ml-research");
+        assert_eq!(classify_search_intent("rust github compiler error"), "code");
+        assert_eq!(classify_search_intent("weather today in philadelphia"), "live-news");
+        assert_eq!(classify_search_intent("best sourdough recipe"), "general");
+    }
+
+    #[test]
+    fn test_parse_arxiv_atom() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2601.00001v1</id><published>2026-01-01T12:00:00Z</published><title>Fast CPU Speculative Drafting</title><summary>Zero-weight prompt lookup accelerates local LLMs.</summary></entry></feed>"#;
+        let items = parse_arxiv_atom(xml, 3);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["title"], "Fast CPU Speculative Drafting");
+        assert_eq!(items[0]["source"], "Preprints");
+        assert_eq!(items[0]["url"], "http://arxiv.org/abs/2601.00001v1");
     }
 }

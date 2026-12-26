@@ -396,6 +396,13 @@
         const pill = document.createElement('span');
         pill.className = 'cu-tool-pill';
         const label = kind === 'web_search' ? 'Web Search'
+          : kind === 'trinity_super_search' ? 'Trinity v2 Super-RAG'
+          : kind === 'calc_eval' ? 'Exact Calc'
+          : kind === 'repo_ast_map' ? 'AST Repo Map'
+          : kind === 'github_inspect' ? 'GitHub Inspect'
+          : kind === 'hf_inspect' ? 'Model Hub Inspect'
+          : kind === 'kaggle_inspect' ? 'Benchmarks Inspect'
+          : kind === 'arxiv_read' ? 'Preprint Read'
           : kind === 'fetch_url' ? 'Read Webpage'
           : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
             : kind === 'run_code' ? `Run ${lang || 'code'}`
@@ -660,8 +667,110 @@
         agentSlidePanel('left', 'media', true);
       } else if (['update_organ', 'immune_check', 'search_library', 'remember', 'learn_skill'].includes(call.name)) {
         agentSlidePanel('left', 'body', true);
-      } else if (['web_search', 'fetch_url', 'lookup_db'].includes(call.name)) {
+      } else if (['web_search', 'fetch_url', 'lookup_db', 'trinity_super_search', 'github_inspect', 'hf_inspect', 'kaggle_inspect', 'arxiv_read'].includes(call.name)) {
         agentSlidePanel('left', 'research', true);
+      } else if (['repo_ast_map'].includes(call.name)) {
+        agentSlidePanel('right', null, true);
+      }
+      if (call.name === 'calc_eval') {
+        const expr = String(call.payload || '').trim();
+        try {
+          const r = await fetch('http://127.0.0.1:8766/calc', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expr }),
+          });
+          if (r.ok) {
+            const d = await r.json();
+            if (d && d.ok) {
+              return { title: `Exact Calc: ${expr} = ${d.result}`, text: String(d.result), error: false, needsFollowup: true };
+            }
+          }
+        } catch (_e) { /* offline fallback */ }
+        const local = safeEvalMathJs(expr);
+        return local.ok
+          ? { title: `Exact Calc (Local): ${expr} = ${local.result}`, text: String(local.result), error: false, needsFollowup: true }
+          : { title: `Calc failed`, text: local.error || 'Invalid math expression', error: true, needsFollowup: true };
+      }
+      if (call.name === 'repo_ast_map') {
+        try {
+          const r = await fetch('http://127.0.0.1:8766/workspace/ast_map', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subdir: call.payload === '.' ? '' : call.payload, maxFiles: 45, maxChars: 3600 }),
+          });
+          if (r.ok) {
+            const d = await r.json();
+            if (d && d.ok) {
+              return { title: `AST Repo Map (${d.fileCount} files · ${d.symbolCount} symbols)`, text: d.mapText || '(no symbols)', error: false, needsFollowup: true };
+            }
+          }
+        } catch (_e) { /* fallback to open IDE files */ }
+        const ide = hook('getActiveIdeFile');
+        return ide
+          ? { title: `AST Map (Open File): ${ide.name}`, text: String(ide.content || '').split('\n').filter((ln) => /^\s*(?:pub\s+|export\s+|async\s+)*(?:fn|def|class|struct|enum|function|impl|interface)\b/.test(ln)).slice(0, 40).join('\n') || '(no top-level symbols)', error: false, needsFollowup: true }
+          : { title: 'AST Repo Map unavailable', text: 'Bridge offline and no active IDE file.', error: true, needsFollowup: true };
+      }
+      if (call.name === 'trinity_super_search') {
+        const cleanQ = resolveWebQuery(call.payload, state.messages) || call.payload;
+        try {
+          const r = await fetch(`http://127.0.0.1:8766/brain/trinity_federated?q=${encodeURIComponent(cleanQ)}&limit=6`);
+          if (r.ok) {
+            const d = await r.json();
+            const hits = d.hits || [];
+            if (hits.length) {
+              const fmt = hits.map((h, i) => `[${i + 1}] [${h.source || h.kind} · ${h.freshness || 'LOCAL'}] ${h.title}${compactUrlForPrompt(h.url)}\n${h.excerpt || ''}`).join('\n\n');
+              return { title: `Trinity v2 Super-RAG: "${cleanQ}" (${hits.length} hits · ${d.intent})`, text: fmt, error: false, needsFollowup: true };
+            }
+          }
+        } catch (_e) {}
+        if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
+          const w = await global.ConstructUKnowledge.search(cleanQ, 'web');
+          const hits = (w.results || []).slice(0, 6);
+          if (hits.length) {
+            const fmt = hits.map((h, i) => `[${i + 1}] [${h.source || 'Web'}] ${h.title}${compactUrlForPrompt(h.url)}\n${h.snippet || ''}`).join('\n\n');
+            return { title: `Trinity v2 Super-RAG: "${cleanQ}" (${hits.length} hits)`, text: fmt, error: false, needsFollowup: true };
+          }
+        }
+        return { title: `Trinity v2: "${cleanQ}" (0 hits)`, text: 'No matching local or live results.', error: false, needsFollowup: true };
+      }
+      if (call.name === 'github_inspect') {
+        const know = global.ConstructUKnowledge;
+        const d = know && know.inspectGithub ? await know.inspectGithub(call.payload, call.repo || (String(call.payload || '').includes('/') && !String(call.payload || '').includes(' ') ? call.payload : '')) : null;
+        if (!d || !d.ok) return { title: 'GitHub Inspect failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        const lines = (d.results || []).map((r) => `${r.title} (${r.url})\n${r.snippet}`).join('\n\n');
+        const extra = [
+          d.latestRelease ? `Latest Release: ${d.latestRelease.tag} (${d.latestRelease.url})` : '',
+          Array.isArray(d.issues) && d.issues.length ? `Open Issues:\n${d.issues.map((x) => `- #${x.number}: ${x.title}`).join('\n')}` : '',
+          d.readme ? `README:\n${String(d.readme).slice(0, 2200)}` : '',
+        ].filter(Boolean).join('\n\n');
+        return { title: `GitHub: ${d.repo || call.payload}`, text: [lines, extra].filter(Boolean).join('\n\n') || 'No results.', error: false, needsFollowup: true };
+      }
+      if (call.name === 'hf_inspect') {
+        const know = global.ConstructUKnowledge;
+        const repo = call.repo || (String(call.payload || '').includes('/') && !String(call.payload || '').includes(' ') ? call.payload : '');
+        const d = know && know.inspectHf ? await know.inspectHf(call.payload, repo, call.kind || 'models') : null;
+        if (!d || !d.ok) return { title: 'Model Hub Inspect failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        const lines = (d.results || []).map((r) => `${r.title} (${r.url})\n${r.snippet}`).join('\n\n');
+        const extra = [
+          d.config ? `config.json: ${JSON.stringify(d.config).slice(0, 900)}` : '',
+          d.readme ? `Card:\n${String(d.readme).slice(0, 1800)}` : '',
+        ].filter(Boolean).join('\n\n');
+        return { title: `Model Hub: ${d.repo || call.payload}`, text: [lines, extra].filter(Boolean).join('\n\n') || 'No results.', error: false, needsFollowup: true };
+      }
+      if (call.name === 'kaggle_inspect') {
+        const know = global.ConstructUKnowledge;
+        const d = know && know.inspectKaggle ? await know.inspectKaggle(call.payload) : null;
+        if (!d || !d.ok) return { title: 'ML Benchmarks failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        const lines = (d.results || []).map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.snippet}`).join('\n\n');
+        return { title: `ML Benchmarks: "${call.payload}" (${(d.results || []).length})`, text: lines || 'No matches.', error: false, needsFollowup: true };
+      }
+      if (call.name === 'arxiv_read') {
+        const know = global.ConstructUKnowledge;
+        const raw = String(call.payload || '').trim();
+        const aid = call.id || (/^\d{4}\.\d{4,5}(?:v\d+)?$/.test(raw) ? raw : '');
+        const d = know && know.inspectArxiv ? await know.inspectArxiv(aid ? '' : raw, aid) : null;
+        if (!d || !d.ok) return { title: 'Preprint Read failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        const lines = (d.results || []).map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.body || r.snippet}`).join('\n\n');
+        return { title: `Preprints: "${aid || raw}" (${(d.results || []).length})`, text: lines || 'No papers found.', error: false, needsFollowup: true };
       }
       if (call.name === 'generate_image' || (call.name === 'render_media' && ['photo', 'image', 'realistic', 'jpg', 'jpeg'].includes(call.format))) {
         const ms = global.ConstructUMediaStudio;
@@ -1482,6 +1591,167 @@
       talkStreamer.flush(text);
     }
 
+    function safeEvalMathJs(expr) {
+      const raw = String(expr || '').trim();
+      if (!raw || raw.length > 240) return { ok: false, error: 'Expression must be 1-240 characters.' };
+      const funcs = {
+        sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan,
+        log: Math.log, log10: Math.log10, exp: Math.exp, abs: Math.abs,
+        round: Math.round, floor: Math.floor, ceil: Math.ceil,
+        pow: Math.pow, min: Math.min, max: Math.max,
+      };
+      const consts = { pi: Math.PI, e: Math.E, tau: Math.PI * 2 };
+      const tokens = [];
+      let i = 0;
+      while (i < raw.length) {
+        const ch = raw[i];
+        if (/\s/.test(ch)) { i++; continue; }
+        if (/[0-9.]/.test(ch)) {
+          let num = '';
+          while (i < raw.length && /[0-9.]/.test(raw[i])) num += raw[i++];
+          const v = Number(num);
+          if (!Number.isFinite(v)) return { ok: false, error: `Invalid number: ${num}` };
+          tokens.push({ t: 'num', v });
+          continue;
+        }
+        if (/[a-zA-Z_]/.test(ch)) {
+          let id = '';
+          while (i < raw.length && /[a-zA-Z0-9_]/.test(raw[i])) id += raw[i++];
+          tokens.push({ t: 'id', v: id.toLowerCase() });
+          continue;
+        }
+        if (ch === '*' && raw[i + 1] === '*') { tokens.push({ t: 'op', v: '^' }); i += 2; continue; }
+        if ('+-*/^%(),'.includes(ch)) { tokens.push({ t: ch === ',' || ch === '(' || ch === ')' ? ch : 'op', v: ch }); i++; continue; }
+        return { ok: false, error: `Unexpected character: ${ch}` };
+      }
+      let pos = 0;
+      const peek = () => tokens[pos];
+      const next = () => tokens[pos++];
+      function parseExpr() {
+        let left = parseTerm();
+        while (peek() && peek().t === 'op' && (peek().v === '+' || peek().v === '-')) {
+          const op = next().v;
+          const right = parseTerm();
+          left = op === '+' ? left + right : left - right;
+        }
+        return left;
+      }
+      function parseTerm() {
+        let left = parsePower();
+        while (peek() && peek().t === 'op' && (peek().v === '*' || peek().v === '/' || peek().v === '%')) {
+          const op = next().v;
+          const right = parsePower();
+          if ((op === '/' || op === '%') && right === 0) throw new Error('Division by zero');
+          left = op === '*' ? left * right : op === '/' ? left / right : left % right;
+        }
+        return left;
+      }
+      function parsePower() {
+        const base = parseUnary();
+        if (peek() && peek().t === 'op' && peek().v === '^') {
+          next();
+          return Math.pow(base, parsePower());
+        }
+        return base;
+      }
+      function parseUnary() {
+        if (peek() && peek().t === 'op' && (peek().v === '+' || peek().v === '-')) {
+          const op = next().v;
+          return op === '-' ? -parseUnary() : parseUnary();
+        }
+        return parsePrimary();
+      }
+      function parsePrimary() {
+        const tk = peek();
+        if (!tk) throw new Error('Unexpected end of expression');
+        if (tk.t === 'num') { next(); return tk.v; }
+        if (tk.t === '(') {
+          next();
+          const val = parseExpr();
+          if (!peek() || peek().t !== ')') throw new Error('Missing closing parenthesis');
+          next();
+          return val;
+        }
+        if (tk.t === 'id') {
+          next();
+          if (peek() && peek().t === '(') {
+            const fn = funcs[tk.v];
+            if (!fn) throw new Error(`Unsupported function: ${tk.v}`);
+            next();
+            const args = [];
+            if (!peek() || peek().t !== ')') {
+              args.push(parseExpr());
+              while (peek() && peek().t === ',') { next(); args.push(parseExpr()); }
+            }
+            if (!peek() || peek().t !== ')') throw new Error('Missing closing parenthesis');
+            next();
+            return fn(...args);
+          }
+          if (Object.prototype.hasOwnProperty.call(consts, tk.v)) return consts[tk.v];
+          throw new Error(`Unknown identifier: ${tk.v}`);
+        }
+        throw new Error(`Unexpected token: ${tk.v}`);
+      }
+      try {
+        const result = parseExpr();
+        if (pos < tokens.length) throw new Error('Unexpected trailing input');
+        if (!Number.isFinite(result)) throw new Error('Result is not finite');
+        return { ok: true, expr: raw, result };
+      } catch (err) {
+        return { ok: false, expr: raw, error: err.message };
+      }
+    }
+
+    function shouldAutoEscalateThink(text) {
+      if (state.settings.feqThink === true || state.settings.feqAutoThink === false) return false;
+      const t = String(text || '').trim();
+      if (t.length < 18) return false;
+      // Never escalate simple live lookups, greetings, weather, or sports queries
+      if (/\b(weather|forecast|temperature|kickoff|what time|start time|score|hello|hi|hey|how are you)\b/i.test(t) && t.length < 90) return false;
+      const numMatches = t.match(/\b\d+(?:\.\d+)?\b/g) || [];
+      const multiStepMath = numMatches.length >= 2 && /\b(percent|%|profit|margin|crates?|widgets?|hours?|minutes?|dollars?|\$|ratio|probability|per day|each|total|remaining|average|speed|distance|how many|solve|calculate|compute|equation)\b/i.test(t);
+      const logicOrProof = /\b(prove|proof|theorem|derive|big[- ]?o|complexity|race condition|deadlock|memory leak|stack ?trace|segfault|undefined behavior|think step by step|double[- ]?check|verify mathematically|edge cases?|trade[- ]?offs?|architecture)\b/i.test(t);
+      return multiStepMath || logicOrProof;
+    }
+
+    let warmTimer = null;
+    function scheduleSpeculativeWarm() {
+      if (warmTimer) clearTimeout(warmTimer);
+      warmTimer = setTimeout(() => {
+        if (state.isStreaming) return;
+        const draft = (dom.chatInput.value || '').trim();
+        // 1. Warm local FEQ KV prefix cache while user pauses typing
+        const isLocalFeq = /:8080\b/.test(state.settings.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(state.settings.model || '');
+        if (isLocalFeq && state.settings.provider === 'openai') {
+          try {
+            const bo = global.ConstructUBodyOrgans;
+            const target = TARGETS.get(state.targetId);
+            const livingSystem = (bo && typeof bo.buildLivingSystemPrompt === 'function')
+              ? bo.buildLivingSystemPrompt(draft, { targetName: target?.name || 'Universal', modelName: state.settings.model, endpoint: state.settings.endpoint, provider: state.settings.provider })
+              : '';
+            if (livingSystem) {
+              const warmMsgs = [{ role: 'system', content: livingSystem }];
+              for (const m of state.messages.slice(-4)) {
+                warmMsgs.push({ role: m.role, content: String(m.content || '').slice(0, 600) });
+              }
+              const warmUrl = String(state.settings.endpoint || 'http://127.0.0.1:8080/v1/chat/completions').replace(/\/v1\/chat\/completions.*$/i, '/v1/feq/warm');
+              fetch(warmUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ messages: warmMsgs, think: state.settings.feqThink === true }),
+              }).catch(() => {});
+            }
+          } catch (_e) {}
+        }
+        // 2. Speculatively pre-warm Trinity v2 search cache for research/live drafts
+        if (draft.length >= 18 && global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function'
+            && /\b(latest|today|weather|news|score|github|hugging ?face|kaggle|arxiv|paper|benchmark|dataset)\b/i.test(draft)) {
+          const q = resolveWebQuery(draft, state.messages);
+          if (q && q.length >= 8) global.ConstructUKnowledge.search(q, 'web').catch(() => {});
+        }
+      }, 850);
+    }
+
     function autoResizeInput() {
       dom.chatInput.style.height = 'auto';
       dom.chatInput.style.height = `${Math.min(180, dom.chatInput.scrollHeight)}px`;
@@ -1814,12 +2084,12 @@
       }
     }
 
-    async function streamOpenAi(messages, onToken, signal) {
+    async function streamOpenAi(messages, onToken, signal, opts) {
       const headers = { 'Content-Type': 'application/json' };
       if (state.settings.apiKey) headers.Authorization = `Bearer ${state.settings.apiKey}`;
       const body = { model: state.settings.model, messages, stream: true };
       if (/:8080\b/.test(state.settings.endpoint || '') || /^(qwen4-35b-a3b|muse-glimmer)/i.test(state.settings.model || '')) {
-        const thinkOn = state.settings.feqThink === true;
+        const thinkOn = (opts && typeof opts.thinkOverride === 'boolean') ? opts.thinkOverride : (state.settings.feqThink === true);
         body.think = thinkOn;
         body.mode = state.settings.feqMode || 'turbo';
         body.max_tokens = thinkOn ? 1536 : 768;
@@ -2066,7 +2336,7 @@
         }
       }
 
-      const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|current news|breaking news|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026)\b/i.test(text);
+      const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|current news|breaking news|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026|github repo|hugging ?face|kaggle competition|arxiv paper|sota benchmark)\b/i.test(text);
       const needsDateContext = state.webOnSend || autoWebIntent || /\b(today|todays|tonight|tomorrow|now|current|date|day|time|schedule|game|weather|news|score|year)\b/i.test(text);
       const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages) : '';
       let liveWebCard = null;
@@ -2225,9 +2495,11 @@
       state.contextItems = [];
       renderContextChips();
 
+      const autoEscalatedThink = shouldAutoEscalateThink(text);
+      const effectiveThink = state.settings.feqThink === true || autoEscalatedThink;
       const aiBubble = createMessageRow('assistant');
       aiBubble.classList.add('streaming-cursor');
-      aiBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink === true ? 'Thinking…' : 'Working…'}</span>`;
+      aiBubble.innerHTML = `<span class="or-muted">${autoEscalatedThink ? 'Deep Thinking (Auto)…' : (effectiveThink ? 'Thinking…' : 'Working…')}</span>`;
       let fullReply = '';
       state.abortController = new AbortController();
       setStreaming(true);
@@ -2276,7 +2548,7 @@
           if (state.settings.provider === 'ollama') {
             await streamOllama(msgs, onToken, state.abortController.signal);
           } else if (state.settings.provider === 'openai') {
-            await streamOpenAi(msgs, onToken, state.abortController.signal);
+            await streamOpenAi(msgs, onToken, state.abortController.signal, { thinkOverride: effectiveThink });
           } else {
             await streamWebLLM(msgs, onToken);
           }
@@ -2298,6 +2570,8 @@
           ? global.ConstructUImmuneSystem.createToolLoopGuard({ warnAt: 2, blockAt: 3 })
           : null;
         let finalReply = '';
+        let selfHealCount = 0;
+        let sawCodeFailure = false;
         for (let round = 0; round < 4; round++) {
           const toolCardsHost = document.createElement('div');
           toolCardsHost.className = 'cu-tool-host';
@@ -2418,7 +2692,7 @@
             }
             break;
           }
-          const READ_ONLY_TOOLS = new Set(['web_search', 'web_navigate', 'web_click', 'web_scroll', 'web_find', 'fetch_url', 'browse_page', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
+          const READ_ONLY_TOOLS = new Set(['web_search', 'trinity_super_search', 'github_inspect', 'hf_inspect', 'kaggle_inspect', 'arxiv_read', 'repo_ast_map', 'calc_eval', 'web_navigate', 'web_click', 'web_scroll', 'web_find', 'fetch_url', 'browse_page', 'lookup_db', 'search_library', 'list_files', 'read_file', 'search_files', 'open_panel', 'ask_subagent', 'render_media', 'generate_image']);
           const isReadOnly = (c) => READ_ONLY_TOOLS.has(c.name) || (c.name === 'immune_check' && String(c.payload || 'audit').trim().toLowerCase() !== 'heal');
           const results = new Array(calls.length);
           const outcomes = new Array(calls.length);
@@ -2438,7 +2712,20 @@
             turnToolOutcomes.push({ name: call.name, lang: call.lang, error: tr.error });
             outcomes[idx] = tr;
             if (tr.needsFollowup) needsFollowup = true;
-            results[idx] = `[TOOL RESULT: ${call.name}]\n${tr.text}`;
+            if (call.name === 'run_code' && tr.error && selfHealCount < 2) {
+              selfHealCount++;
+              sawCodeFailure = true;
+              needsFollowup = true;
+              results[idx] = `[TOOL RESULT: ${call.name}]\n${tr.text}\n[AUTO-VERIFY FAILED (${selfHealCount}/2) — inspect the exact error above, fix the root cause, and re-run run_code to verify green.]`;
+            } else {
+              if (call.name === 'run_code' && !tr.error && sawCodeFailure && global.ConstructUChatMemory) {
+                try {
+                  global.ConstructUChatMemory.addMemory(`Verified fix (${call.lang || 'code'}) passed run_code after ${selfHealCount} self-heal pass(es).`, 'playbook');
+                } catch (_e) {}
+                sawCodeFailure = false;
+              }
+              results[idx] = `[TOOL RESULT: ${call.name}]\n${tr.text}`;
+            }
           };
 
           const readIndices = [];
@@ -2516,7 +2803,7 @@
               global.ConstructUModelHub.openFeqSetupSheet();
             }
           } else {
-            aiBubble.textContent = `Could not reach ${state.settings.model || state.settings.provider} (${msg}). Tap the Model Picker pill below to switch models, connect Google Gemini, or set up local FEQ v4.6.`;
+            aiBubble.textContent = `Could not reach ${state.settings.model || state.settings.provider} (${msg}). Tap the Model Picker pill below to switch models, connect Google Gemini, or set up local FEQ v4.7.`;
           }
         }
       } finally {
@@ -2692,7 +2979,10 @@
         talkStreamer.prime();
         sendMessage(dom.chatInput.value);
       });
-      dom.chatInput.addEventListener('input', autoResizeInput);
+      dom.chatInput.addEventListener('input', () => {
+        autoResizeInput();
+        scheduleSpeculativeWarm();
+      });
       dom.chatInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           if (e.isComposing || state.isStreaming) return;
@@ -2864,7 +3154,7 @@
   }
 
   global.ConstructUChatModule = {
-    VERSION: '1.23.0',
+    VERSION: '1.32.0',
     create,
   };
 })(window);

@@ -4,15 +4,20 @@ Binds strictly to 127.0.0.1:8766 with a 10s execution timeout and temp cleanup.
 """
 from __future__ import annotations
 
+import ast
 import base64
+import concurrent.futures
 import hashlib
 import html
 import ipaddress
 import json
+import math
+import operator
 import os
 import re
 import shutil
 import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -43,7 +48,7 @@ from knowledge_merkle import (
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.25.0"
+VERSION = "1.32.0"
 
 BODY_STORE = BodyStore()
 IMMUNE = ImmuneSystemBackend(BODY_STORE)
@@ -873,6 +878,28 @@ class BridgeHandler(BaseHTTPRequestHandler):
             q = qs.get("q", [""])[0]
             self._send(200, live_web_search(q))
             return
+        if parsed.path == "/web/github":
+            qs = parse_qs(parsed.query)
+            self._send(200, live_github_search_or_inspect(qs.get("q", [""])[0], qs.get("repo", [""])[0]))
+            return
+        if parsed.path == "/web/hf":
+            qs = parse_qs(parsed.query)
+            self._send(200, live_hf_search_or_inspect(qs.get("q", [""])[0], qs.get("repo", [""])[0], qs.get("kind", ["models"])[0]))
+            return
+        if parsed.path == "/web/kaggle":
+            qs = parse_qs(parsed.query)
+            self._send(200, live_kaggle_search(qs.get("q", [""])[0]))
+            return
+        if parsed.path == "/web/arxiv":
+            qs = parse_qs(parsed.query)
+            self._send(200, live_arxiv_search_or_read(qs.get("q", [""])[0], qs.get("id", [""])[0]))
+            return
+        if parsed.path == "/brain/trinity_federated":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            lim = max(1, min(12, int(qs.get("limit", ["6"])[0] or "6")))
+            self._send(200, trinity_federated_search(q, limit=lim))
+            return
         if parsed.path == "/web/fetch":
             qs = parse_qs(parsed.query)
             u = qs.get("url", [""])[0]
@@ -981,8 +1008,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/body/briefings/ack", "/body/heartbeat/pulse",
             "/brain/chats/upsert", "/brain/chats/delete",
             "/brain/memories/upsert", "/brain/memories/delete",
-            "/brain/skills/upsert", "/brain/skills/delete",
-            "/workspace/list", "/workspace/read", "/workspace/search", "/workspace/patch",
+            "/brain/skills/upsert", "/brain/skills/delete", "/brain/web_cache/upsert",
+            "/workspace/list", "/workspace/read", "/workspace/search", "/workspace/patch", "/workspace/ast_map",
+            "/calc",
             "/immune/scan", "/immune/heal",
             "/knowledge/fetch",
         ):
@@ -1051,6 +1079,22 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/brain/skills/delete":
             self._send(200, BRAIN_DB.delete_skill(str(data.get("name", ""))))
+            return
+        if self.path == "/brain/web_cache/upsert":
+            items = data.get("items") if isinstance(data.get("items"), list) else []
+            ttl = int(data.get("ttl_s") or 86400)
+            cnt = BRAIN_DB.upsert_web_cache(items, default_ttl_s=ttl)
+            self._send(200, {"ok": True, "stored": cnt})
+            return
+        if self.path == "/workspace/ast_map":
+            self._send(200, WORKSPACE.ast_map(
+                str(data.get("subdir", "")),
+                int(data.get("maxFiles", 45)),
+                int(data.get("maxChars", 3600)),
+            ))
+            return
+        if self.path == "/calc":
+            self._send(200, safe_calc_eval(str(data.get("expr") or data.get("expression") or "")))
             return
         if self.path == "/workspace/list":
             self._send(200, WORKSPACE.list_files(str(data.get("subdir", "")), int(data.get("maxEntries", 120))))
@@ -1216,6 +1260,13 @@ def _self_test() -> int:
     bad_fetch = knowledge_allowlisted_fetch(bp, "evil-unknown", "test")
     assert not bad_fetch["ok"], bad_fetch
     print(f"KNOWLEDGE_MERKLE_BRIDGE_TEST: PASS (leaves={bp['leafCount']}, root={bp_ver['globalMerkleRoot'][:16]}…)")
+    c_ok = safe_calc_eval("round(sqrt(144) * 25.5 + comb(6, 2), 2)")
+    assert c_ok["ok"] and c_ok["result"] == 321.0, c_ok
+    c_bad = safe_calc_eval("__import__('os').system('id')")
+    assert not c_bad["ok"], c_bad
+    am = WORKSPACE.ast_map(max_files=5, max_chars=800)
+    assert am["ok"] and am["fileCount"] >= 1, am
+    print(f"TRINITY_V2_TOOLS_TEST: PASS (calc=321.0, safe-reject, ast_files={am['fileCount']})")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 
@@ -1316,36 +1367,393 @@ def _live_weather_lookup(query: str) -> dict | None:
         return None
 
 
-def live_web_search(query: str) -> dict:
-    q = str(query or "").strip()
+def _classify_search_intent(q: str) -> str:
+    low = str(q or "").lower()
+    if re.search(r"\b(kaggle|competition|leaderboard|dataset|benchmark)\b", low):
+        return "datasets"
+    if re.search(r"\b(arxiv|paper|preprint|theorem|ablation|transformer|quantiz|speculative|lora|moe|diffusion|huggingface|hugging face|gguf|safetensors|model card)\b", low):
+        return "ml-research"
+    if re.search(r"\b(github|repo|rust|python|typescript|javascript|c\+\+|compiler|crate|npm|pypi|stack|exception|bug|error|api|sdk)\b", low):
+        return "code"
+    if re.search(r"\b(news|today|tonight|weather|score|kickoff|game|price|bitcoin|btc|eth|stock)\b", low):
+        return "live-news"
+    return "general"
+
+
+_SAFE_BINOPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod, ast.Pow: operator.pow,
+}
+_SAFE_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+_SAFE_CMP = {
+    ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
+    ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge,
+}
+_SAFE_FUNCS = {
+    "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
+    "asin": math.asin, "acos": math.acos, "atan": math.atan, "atan2": math.atan2,
+    "log": math.log, "log10": math.log10, "log2": math.log2, "exp": math.exp,
+    "pow": math.pow, "abs": abs, "round": round, "floor": math.floor, "ceil": math.ceil,
+    "factorial": math.factorial, "comb": math.comb, "perm": math.perm,
+    "gcd": math.gcd, "lcm": math.lcm, "sum": sum, "min": min, "max": max, "len": len,
+    "mean": statistics.mean, "median": statistics.median, "stdev": statistics.stdev,
+}
+_SAFE_CONSTS = {"pi": math.pi, "e": math.e, "tau": math.tau}
+
+
+def safe_calc_eval(expr: str) -> dict:
+    raw = str(expr or "").strip()
+    if not raw or len(raw) > 256:
+        return {"ok": False, "error": "Expression must be 1-256 characters."}
+    norm = raw.replace("^", "**")
+    try:
+        tree = ast.parse(norm, mode="eval")
+    except SyntaxError as exc:
+        return {"ok": False, "error": f"Syntax error: {exc}"}
+
+    def _eval(node: ast.AST):
+        if isinstance(node, ast.Expression):
+            return _eval(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, bool)):
+            return node.value
+        if isinstance(node, ast.Name) and node.id in _SAFE_CONSTS:
+            return _SAFE_CONSTS[node.id]
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [_eval(el) for el in node.elts]
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY:
+            return _SAFE_UNARY[type(node.op)](_eval(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+            left = _eval(node.left)
+            right = _eval(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 1000:
+                raise ValueError("Exponent too large")
+            return _SAFE_BINOPS[type(node.op)](left, right)
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in _SAFE_CMP:
+            return _SAFE_CMP[type(node.ops[0])](_eval(node.left), _eval(node.comparators[0]))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _SAFE_FUNCS:
+            args = [_eval(a) for a in node.args]
+            return _SAFE_FUNCS[node.func.id](*args)
+        raise ValueError(f"Disallowed expression element: {type(node).__name__}")
+
+    try:
+        val = _eval(tree)
+        if isinstance(val, float) and (math.isnan(val) or math.isinf(val)):
+            return {"ok": False, "error": "Result is non-finite"}
+        return {"ok": True, "expr": raw, "result": val}
+    except Exception as exc:
+        return {"ok": False, "expr": raw, "error": str(exc)}
+
+
+def _http_get_json(url: str, timeout: float = 4.0, headers: dict | None = None):
+    hdrs = {"User-Agent": f"ConstructU/{VERSION} (+https://TheAiCollective.art)", "Accept": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    with urlopen(Request(url, headers=hdrs), timeout=timeout) as r:
+        return json.loads(r.read(300_000).decode("utf-8", errors="ignore"))
+
+
+def live_github_search_or_inspect(q: str = "", repo: str = "") -> dict:
+    repo = str(repo or "").strip().strip("/")
+    q = str(q or "").strip()
+    if repo and re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
+        try:
+            meta = _http_get_json(f"https://api.github.com/repos/{repo}", timeout=4.0)
+            out_items = [{
+                "title": f"{meta.get('full_name', repo)} (★ {meta.get('stargazers_count', 0)})",
+                "url": meta.get("html_url") or f"https://github.com/{repo}",
+                "snippet": f"{meta.get('language') or 'multi'} · forks {meta.get('forks_count', 0)} · open issues {meta.get('open_issues_count', 0)} · {meta.get('description') or ''}",
+                "source": "Open Code",
+            }]
+            readme_txt = ""
+            try:
+                rd = _http_get_json(f"https://api.github.com/repos/{repo}/readme", timeout=3.5)
+                if rd.get("encoding") == "base64" and rd.get("content"):
+                    readme_txt = base64.b64decode(rd["content"]).decode("utf-8", errors="ignore")[:3500]
+            except Exception:
+                pass
+            issues = []
+            try:
+                iss = _http_get_json(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=5", timeout=3.5)
+                if isinstance(iss, list):
+                    for it in iss[:5]:
+                        if "pull_request" not in it:
+                            issues.append({"number": it.get("number"), "title": it.get("title"), "url": it.get("html_url")})
+            except Exception:
+                pass
+            latest_rel = None
+            try:
+                rel = _http_get_json(f"https://api.github.com/repos/{repo}/releases/latest", timeout=3.0)
+                if isinstance(rel, dict) and rel.get("tag_name"):
+                    latest_rel = {"tag": rel.get("tag_name"), "name": rel.get("name"), "url": rel.get("html_url")}
+            except Exception:
+                pass
+            return {"ok": True, "repo": repo, "results": out_items, "latestRelease": latest_rel, "issues": issues, "readme": readme_txt}
+        except Exception as exc:
+            return {"ok": False, "repo": repo, "results": [], "error": str(exc)}
+    if not q:
+        return {"ok": True, "query": "", "results": []}
+    try:
+        d = _http_get_json(f"https://api.github.com/search/repositories?q={quote(q)}&sort=stars&per_page=5", timeout=4.0)
+        results = [{
+            "title": r.get("full_name") or "",
+            "url": r.get("html_url") or "",
+            "snippet": f"{r.get('language') or 'multi'} · ★ {r.get('stargazers_count', 0)} · {r.get('description') or 'Repository'}",
+            "source": "Open Code",
+        } for r in (d.get("items") or [])[:5] if r.get("html_url")]
+        if results:
+            BRAIN_DB.upsert_web_cache(results, default_ttl_s=86400)
+        return {"ok": True, "query": q, "results": results}
+    except Exception as exc:
+        return {"ok": False, "query": q, "results": [], "error": str(exc)}
+
+
+def live_hf_search_or_inspect(q: str = "", repo: str = "", kind: str = "models") -> dict:
+    repo = str(repo or "").strip().strip("/")
+    q = str(q or "").strip()
+    kind_norm = "datasets" if str(kind or "").lower().startswith("data") else "models"
+    if repo and re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
+        try:
+            meta = _http_get_json(f"https://huggingface.co/api/{kind_norm}/{repo}", timeout=4.0)
+            cfg = None
+            readme = ""
+            if kind_norm == "models":
+                try:
+                    cfg = _http_get_json(f"https://huggingface.co/{repo}/resolve/main/config.json", timeout=3.0)
+                except Exception:
+                    cfg = None
+            try:
+                base_path = f"datasets/{repo}" if kind_norm == "datasets" else repo
+                with urlopen(Request(f"https://huggingface.co/{base_path}/resolve/main/README.md", headers={"User-Agent": f"ConstructU/{VERSION}"}), timeout=3.5) as r:
+                    readme = r.read(12_000).decode("utf-8", errors="ignore")[:3500]
+            except Exception:
+                pass
+            item = {
+                "title": f"{repo} ({meta.get('pipeline_tag') or kind_norm})",
+                "url": f"https://huggingface.co/{'datasets/' if kind_norm == 'datasets' else ''}{repo}",
+                "snippet": f"downloads={meta.get('downloads', 0)} · likes={meta.get('likes', 0)} · tags={','.join((meta.get('tags') or [])[:6])}",
+                "source": "Model Hub",
+            }
+            return {"ok": True, "repo": repo, "kind": kind_norm, "results": [item], "config": cfg, "readme": readme}
+        except Exception as exc:
+            return {"ok": False, "repo": repo, "results": [], "error": str(exc)}
     if not q:
         return {"ok": True, "query": "", "results": []}
     results: list[dict] = []
-    wx = _live_weather_lookup(q)
-    if wx:
-        results.append(wx)
     try:
-        rss_url = f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
-        with urlopen(Request(rss_url, headers={"User-Agent": "Mozilla/5.0 ConstructU/1.28"}), timeout=5) as r:
-            xml_bytes = r.read(250_000)
-        root = ET.fromstring(xml_bytes)
-        for item in root.findall("./channel/item")[:6]:
-            title = html.unescape((item.findtext("title") or "").strip())
-            link = (item.findtext("link") or "").strip()
-            pub = (item.findtext("pubDate") or "").strip()
-            src_el = item.find("source")
-            src_name = html.unescape((src_el.text or "").strip()) if src_el is not None else "Google News"
-            if title and link:
-                results.append({
-                    "title": title,
-                    "url": link,
-                    "snippet": f"{src_name} · {pub}" if pub else src_name,
-                    "source": "Live News",
-                })
+        rows = _http_get_json(f"https://huggingface.co/api/models?search={quote(q)}&sort=downloads&direction=-1&limit=5", timeout=4.0)
+        if isinstance(rows, list):
+            for m in rows[:5]:
+                mid = m.get("id") or m.get("modelId")
+                if mid:
+                    results.append({
+                        "title": mid,
+                        "url": f"https://huggingface.co/{mid}",
+                        "snippet": f"model · downloads={m.get('downloads', 0)} · likes={m.get('likes', 0)} · {m.get('pipeline_tag') or 'llm'}",
+                        "source": "Model Hub",
+                    })
+        if re.search(r"\b(dataset|benchmark|eval|corpus|csv|parquet)\b", q, re.I):
+            ds = _http_get_json(f"https://huggingface.co/api/datasets?search={quote(q)}&sort=downloads&direction=-1&limit=3", timeout=3.5)
+            if isinstance(ds, list):
+                for d in ds[:3]:
+                    did = d.get("id")
+                    if did:
+                        results.append({
+                            "title": f"[Dataset] {did}",
+                            "url": f"https://huggingface.co/datasets/{did}",
+                            "snippet": f"dataset · downloads={d.get('downloads', 0)} · likes={d.get('likes', 0)}",
+                            "source": "Model Hub",
+                        })
+        if results:
+            BRAIN_DB.upsert_web_cache(results, default_ttl_s=86400)
+        return {"ok": True, "query": q, "results": results}
     except Exception as exc:
-        if not results:
-            return {"ok": False, "query": q, "results": [], "error": str(exc)}
+        return {"ok": False, "query": q, "results": [], "error": str(exc)}
+
+
+def live_kaggle_search(q: str = "") -> dict:
+    q = str(q or "").strip()
+    if not q:
+        return {"ok": True, "query": "", "results": []}
+    results: list[dict] = []
+    hdrs: dict[str, str] = {}
+    ku = os.environ.get("KAGGLE_USERNAME", "").strip()
+    kk = os.environ.get("KAGGLE_KEY", "").strip()
+    if ku and kk:
+        hdrs["Authorization"] = "Basic " + base64.b64encode(f"{ku}:{kk}".encode("utf-8")).decode("ascii")
+    for kind, ep, prefix in (
+        ("competition", f"https://www.kaggle.com/api/v1/competitions/list?search={quote(q)}", "https://www.kaggle.com/competitions/"),
+        ("dataset", f"https://www.kaggle.com/api/v1/datasets/list?search={quote(q)}&sortBy=hottest", "https://www.kaggle.com/datasets/"),
+    ):
+        try:
+            rows = _http_get_json(ep, timeout=3.5, headers=hdrs)
+            if isinstance(rows, list):
+                for r in rows[:4]:
+                    ref = str(r.get("ref") or r.get("url") or "").strip()
+                    title = str(r.get("title") or ref).strip()
+                    if not title:
+                        continue
+                    url = ref if ref.startswith("http") else (prefix + ref.lstrip("/"))
+                    if kind == "competition":
+                        snip = f"Competition · reward={r.get('reward') or 'Knowledge'} · metric={r.get('evaluationMetric') or 'N/A'} · teams={r.get('teamCount', 0)}"
+                    else:
+                        snip = f"Dataset · votes={r.get('voteCount', 0)} · downloads={r.get('downloadCount', 0)} · usability={r.get('usabilityRating', '')}"
+                    results.append({"title": title, "url": url, "snippet": snip, "source": "ML Benchmarks"})
+        except Exception:
+            pass
+    # Fallback cleanly to site:kaggle.com RSS search when Kaggle API rejects unauthenticated access
+    if not results:
+        try:
+            rss_url = f"https://news.google.com/rss/search?q={quote('site:kaggle.com ' + q)}&hl=en-US&gl=US&ceid=US:en"
+            with urlopen(Request(rss_url, headers={"User-Agent": f"Mozilla/5.0 ConstructU/{VERSION}"}), timeout=3.5) as r:
+                xml_bytes = r.read(150_000)
+            root = ET.fromstring(xml_bytes)
+            for item in root.findall("./channel/item")[:5]:
+                t = html.unescape((item.findtext("title") or "").strip())
+                u = (item.findtext("link") or "").strip()
+                if t and u:
+                    results.append({"title": t, "url": u, "snippet": "Indexed competition/dataset reference", "source": "ML Benchmarks"})
+        except Exception:
+            pass
+    if results:
+        BRAIN_DB.upsert_web_cache(results, default_ttl_s=86400)
     return {"ok": True, "query": q, "results": results}
+
+
+def _parse_arxiv_atom(xml_bytes: bytes) -> list[dict]:
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring(xml_bytes)
+    out = []
+    for entry in root.findall("a:entry", ns)[:6]:
+        title = re.sub(r"\s+", " ", (entry.findtext("a:title", "", ns) or "")).strip()
+        summary = re.sub(r"\s+", " ", (entry.findtext("a:summary", "", ns) or "")).strip()
+        aid = (entry.findtext("a:id", "", ns) or "").strip()
+        pub = (entry.findtext("a:published", "", ns) or "")[:10]
+        authors = [a.findtext("a:name", "", ns) for a in entry.findall("a:author", ns)][:4]
+        if title and aid:
+            out.append({
+                "title": title,
+                "url": aid,
+                "snippet": f"{pub} · {', '.join(x for x in authors if x)} — {summary[:320]}",
+                "body": summary[:2500],
+                "source": "Preprints",
+            })
+    return out
+
+
+def live_arxiv_search_or_read(q: str = "", arxiv_id: str = "") -> dict:
+    aid = str(arxiv_id or "").strip()
+    q = str(q or "").strip()
+    if aid:
+        url = f"https://export.arxiv.org/api/query?id_list={quote(aid)}"
+    elif q:
+        url = f"https://export.arxiv.org/api/query?search_query=all:{quote(q)}&start=0&max_results=5&sortBy=relevance"
+    else:
+        return {"ok": True, "query": "", "results": []}
+    try:
+        with urlopen(Request(url, headers={"User-Agent": f"ConstructU/{VERSION}"}), timeout=4.5) as r:
+            xml_bytes = r.read(300_000)
+        results = _parse_arxiv_atom(xml_bytes)
+        if results:
+            BRAIN_DB.upsert_web_cache(results, default_ttl_s=2592000)
+        return {"ok": True, "query": q or aid, "results": results}
+    except Exception as exc:
+        return {"ok": False, "query": q or aid, "results": [], "error": str(exc)}
+
+
+def _live_news_rss(q: str) -> list[dict]:
+    rss_url = f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
+    with urlopen(Request(rss_url, headers={"User-Agent": f"Mozilla/5.0 ConstructU/{VERSION}"}), timeout=4.0) as r:
+        xml_bytes = r.read(250_000)
+    root = ET.fromstring(xml_bytes)
+    out = []
+    for item in root.findall("./channel/item")[:6]:
+        title = html.unescape((item.findtext("title") or "").strip())
+        link = (item.findtext("link") or "").strip()
+        pub = (item.findtext("pubDate") or "").strip()
+        src_el = item.find("source")
+        src_name = html.unescape((src_el.text or "").strip()) if src_el is not None else "Live News"
+        if title and link:
+            out.append({
+                "title": title,
+                "url": link,
+                "snippet": f"{src_name} · {pub}" if pub else src_name,
+                "source": "Live News",
+            })
+    return out
+
+
+def live_web_search(query: str) -> dict:
+    q = str(query or "").strip()
+    if not q:
+        return {"ok": True, "query": "", "intent": "general", "results": [], "sourcesCount": 0}
+    intent = _classify_search_intent(q)
+    tasks = [("weather", lambda: ([_live_weather_lookup(q)] if _live_weather_lookup(q) else []))]
+    tasks.append(("news", lambda: _live_news_rss(q)))
+    if intent in ("code", "ml-research", "datasets"):
+        tasks.append(("github", lambda: live_github_search_or_inspect(q).get("results", [])[:3]))
+    if intent in ("ml-research", "datasets"):
+        tasks.append(("hf", lambda: live_hf_search_or_inspect(q).get("results", [])[:3]))
+        tasks.append(("arxiv", lambda: live_arxiv_search_or_read(q).get("results", [])[:3]))
+    if intent == "datasets":
+        tasks.append(("kaggle", lambda: live_kaggle_search(q).get("results", [])[:3]))
+
+    results: list[dict] = []
+    seen_urls: set[str] = set()
+    sources_ok = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+        futs = {pool.submit(fn): name for name, fn in tasks}
+        done, _ = concurrent.futures.wait(futs.keys(), timeout=4.2)
+        for f in done:
+            try:
+                rows = f.result() or []
+                if rows:
+                    sources_ok += 1
+                for r in rows:
+                    u = str(r.get("url") or "").strip()
+                    if u and u not in seen_urls:
+                        seen_urls.add(u)
+                        results.append(r)
+            except Exception:
+                pass
+    if results:
+        BRAIN_DB.upsert_web_cache(results, default_ttl_s=0)
+    return {
+        "ok": bool(results) or sources_ok > 0,
+        "query": q,
+        "intent": intent,
+        "results": results[:12],
+        "sourcesCount": sources_ok,
+    }
+
+
+def trinity_federated_search(query: str, limit: int = 6) -> dict:
+    q = str(query or "").strip()
+    local_res = BRAIN_DB.search_trinity(q, limit=limit)
+    live_res = live_web_search(q)
+    fused: dict[str, dict] = {}
+    for rank, h in enumerate(local_res.get("hits") or []):
+        key = str(h.get("url") or f"{h.get('kind')}:{h.get('id')}")
+        fused[key] = {**h, "rrf": 1.25 / (60.0 + rank + 1.0)}
+    for rank, r in enumerate(live_res.get("results") or []):
+        key = str(r.get("url") or r.get("title"))
+        score_add = 1.0 / (60.0 + rank + 1.0)
+        if key in fused:
+            fused[key]["rrf"] += score_add
+        else:
+            fused[key] = {
+                "kind": "web", "id": key, "title": r.get("title"), "excerpt": r.get("snippet", ""),
+                "url": r.get("url"), "source": r.get("source", "Live Web"), "freshness": "LIVE", "rrf": score_add,
+            }
+    hits = sorted(fused.values(), key=lambda x: -x["rrf"])[:max(1, limit)]
+    for h in hits:
+        h["score"] = round(h["rrf"], 4)
+    return {
+        "ok": True, "query": q, "intent": live_res.get("intent", "general"),
+        "tier": "STRONG" if hits else "MISS", "hits": hits,
+        "localCount": len(local_res.get("hits") or []),
+        "liveCount": len(live_res.get("results") or []),
+    }
 
 
 def live_web_fetch(url: str) -> dict:

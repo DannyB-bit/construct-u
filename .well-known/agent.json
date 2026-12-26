@@ -2,7 +2,7 @@
   "name": "Construct U Operating Room",
   "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
   "url": "http://127.0.0.1:8767/a2a",
-  "version": "1.31.0",
+  "version": "1.32.0",
   "protocolVersion": "0.2.5",
   "provider": {
     "organization": "Construct U (Localhost)",
@@ -572,6 +572,132 @@
       "id": "web_fetch",
       "name": "Web Fetch",
       "description": "Fetch and parse a public webpage via SSRF-safe local bridge (/web/fetch), returning title, headings, text & links.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "calc_eval",
+      "name": "Calc Eval",
+      "description": "Safe deterministic AST math evaluator (arithmetic, trig, logs, combinatorics, stats).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "repo_ast_map",
+      "name": "Repo Ast Map",
+      "description": "Return compact workspace AST symbol skeleton (files, classes, structs, functions, line numbers).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "github_inspect",
+      "name": "Github Inspect",
+      "description": "Search GitHub repos or inspect a specific owner/repo (README, latest release, open issues).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "hf_inspect",
+      "name": "Hf Inspect",
+      "description": "Search Hugging Face models/datasets or inspect a repo card and config.json.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "kaggle_inspect",
+      "name": "Kaggle Inspect",
+      "description": "Search Kaggle competitions and datasets (public metadata with RSS fallback).",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "arxiv_read",
+      "name": "Arxiv Read",
+      "description": "Search arXiv papers or read a specific arXiv paper abstract by ID.",
+      "tags": [
+        "construct-u",
+        "ide",
+        "mcp"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "text/plain"
+      ]
+    },
+    {
+      "id": "trinity_super_search",
+      "name": "Trinity Super Search",
+      "description": "Trinity v2 federated RRF search fusing local SQLite FTS5+H64+semantic Brain with live web/GitHub/HF/Kaggle/arXiv.",
       "tags": [
         "construct-u",
         "ide",

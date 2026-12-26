@@ -21,6 +21,7 @@ void *feq_mg_init(const char *weights_dir, int use_rvq92, int lru_mb, int thread
 int   feq_mg_run_turn(void *handle, const int *prompt, int n_prompt, int gen_max,
                       float temp, float top_p, int top_k, float rep_pen, uint64_t seed,
                       feq_tok_cb tok_cb, feq_stats_cb stats_cb, void *cb_ctx);
+int   feq_mg_warm(void *handle, const int *prompt, int n_prompt);
 void  feq_mg_free(void *handle);
 
 /* Qwen4-35B-A3B-Anywhere embedded C11 API */
@@ -29,6 +30,7 @@ void *feq_q4_init(const char *weights_dir, int lru_mb, int threads, int io_threa
 int   feq_q4_run_turn(void *handle, const int *prompt, int n_prompt, int gen_max,
                       int moe_top_k, float temp, float top_p, int top_k, float rep_pen,
                       uint64_t seed, feq_tok_cb tok_cb, feq_stats_cb stats_cb, void *cb_ctx);
+int   feq_q4_warm(void *handle, const int *prompt, int n_prompt, int moe_top_k);
 void  feq_q4_free(void *handle);
 
 #ifdef __cplusplus

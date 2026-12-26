@@ -6,9 +6,45 @@
   'use strict';
 
   const RRF_K = 60;
-  const CHANNEL_TIMEOUT_MS = 6000;
+  const CHANNEL_TIMEOUT_MS = 5000;
+  const SOFT_DEADLINE_MS = 1650;
   const cache = new Map();
   let bridgeUrl = null;
+
+  function classifyIntent(q) {
+    const low = String(q || '').toLowerCase();
+    if (/\b(kaggle|competition|leaderboard|dataset|benchmark|eval metric)\b/.test(low)) return 'datasets';
+    if (/\b(arxiv|paper|preprint|theorem|ablation|transformer|quantiz|speculative|lora|moe|diffusion|huggingface|hugging face|gguf|safetensors|model card)\b/.test(low)) return 'ml-research';
+    if (/\b(github|repo|rust|python|typescript|javascript|c\+\+|compiler|crate|npm|pypi|stack|exception|bug|error|api|sdk)\b/.test(low)) return 'code';
+    if (/\b(nfl|nba|mlb|nhl|game|score|kickoff|weather|forecast|bitcoin|btc|eth|solana|stock|news|today|tonight)\b/.test(low)) return 'live-news';
+    return 'general';
+  }
+
+  function domainOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch (_e) { return ''; }
+  }
+
+  async function fetchFirstJson(urls, timeoutMs = 4500) {
+    for (const u of urls) {
+      try {
+        const d = await fetchJsonWithTimeout(u, timeoutMs);
+        if (d && (d.ok !== false)) return d;
+      } catch (_e) { /* fall through */ }
+    }
+    return null;
+  }
+
+  function persistToBrainCache(items) {
+    if (!Array.isArray(items) || !items.length) return;
+    const base = bridgeUrl || 'http://127.0.0.1:8766';
+    try {
+      fetch(`${base}/brain/web_cache/upsert`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: items.slice(0, 12), ttl_s: 0 }),
+      }).catch(() => {});
+    } catch (_e) { /* ignore when bridge offline */ }
+  }
 
   function setBridgeUrl(url) {
     bridgeUrl = url ? String(url).replace(/\/$/, '') : null;
@@ -332,6 +368,123 @@
         });
       }
     },
+    localBrain: {
+      name: 'Local Brain',
+      proto: 'local://trinity',
+      group: ['web', 'code', 'academic'],
+      weight: 3.1,
+      async run(q) {
+        const out = [];
+        const base = bridgeUrl || 'http://127.0.0.1:8766';
+        try {
+          const d = await fetchJsonWithTimeout(`${base}/brain/search?q=${encodeURIComponent(q)}&limit=4`, 900);
+          if (d && d.tier === 'STRONG' && Array.isArray(d.hits)) {
+            for (const h of d.hits) {
+              out.push({
+                title: h.title || 'Brain Match',
+                url: h.url || `local://brain/${encodeURIComponent(h.kind || 'mem')}/${encodeURIComponent(h.id || '0')}`,
+                snippet: `[${h.freshness || 'LOCAL'} · ${h.kind}] ${String(h.excerpt || '').slice(0, 220)}`,
+                source: 'Local Brain',
+              });
+            }
+          }
+        } catch (_e) { /* bridge offline */ }
+        if (!out.length && root.ConstructUTrinityMemory && typeof root.ConstructUTrinityMemory.searchLibrary === 'function') {
+          try {
+            const lib = root.ConstructUTrinityMemory.searchLibrary(q, { limit: 3 });
+            if (lib && lib.tier !== 'MISS' && Array.isArray(lib.hits)) {
+              for (const h of lib.hits) {
+                out.push({
+                  title: h.doc?.title || 'Library Entry',
+                  url: `local://library/${encodeURIComponent(h.doc?.id || h.doc?.title || '0')}`,
+                  snippet: String(h.doc?.text || '').slice(0, 220),
+                  source: 'Local Brain',
+                });
+              }
+            }
+          } catch (_e) {}
+        }
+        return out;
+      }
+    },
+    modelHub: {
+      name: 'Model Hub',
+      proto: 'live://models',
+      group: ['web', 'code', 'academic'],
+      weight: 2.3,
+      async run(q) {
+        const intent = classifyIntent(q);
+        if (intent !== 'ml-research' && intent !== 'datasets' && !/\b(model|llm|gguf|weights|quant|qwen|muse|llama|mistral|gemini|diffusion)\b/i.test(q)) {
+          return [];
+        }
+        const enc = encodeURIComponent(q);
+        const base = bridgeUrl || 'http://127.0.0.1:8766';
+        const d = await fetchFirstJson([`${base}/web/hf?q=${enc}`, `http://127.0.0.1:8080/v1/web/hf?q=${enc}`], 3800);
+        if (d && Array.isArray(d.results) && d.results.length) {
+          return d.results.slice(0, 5).map((r) => ({ ...r, source: 'Model Hub' }));
+        }
+        const direct = await fetchJsonWithTimeout(`https://huggingface.co/api/models?search=${enc}&sort=downloads&direction=-1&limit=5`, 3800);
+        return (Array.isArray(direct) ? direct : []).map((m) => ({
+          title: m.id || m.modelId || '',
+          url: `https://huggingface.co/${m.id || m.modelId || ''}`,
+          snippet: `model · downloads=${m.downloads || 0} · likes=${m.likes || 0} · ${m.pipeline_tag || 'llm'}`,
+          source: 'Model Hub',
+        })).filter((x) => x.title);
+      }
+    },
+    mlBenchmarks: {
+      name: 'ML Benchmarks',
+      proto: 'live://benchmarks',
+      group: ['web', 'code', 'academic'],
+      weight: 2.1,
+      async run(q) {
+        const intent = classifyIntent(q);
+        if (intent !== 'datasets' && !/\b(kaggle|competition|leaderboard|dataset|benchmark)\b/i.test(q)) {
+          return [];
+        }
+        const enc = encodeURIComponent(q);
+        const base = bridgeUrl || 'http://127.0.0.1:8766';
+        const d = await fetchFirstJson([`${base}/web/kaggle?q=${enc}`, `http://127.0.0.1:8080/v1/web/kaggle?q=${enc}`], 3800);
+        return (d && Array.isArray(d.results)) ? d.results.slice(0, 5).map((r) => ({ ...r, source: 'ML Benchmarks' })) : [];
+      }
+    },
+    preprints: {
+      name: 'Preprints',
+      proto: 'live://papers',
+      group: ['web', 'academic', 'code'],
+      weight: 2.2,
+      async run(q) {
+        const intent = classifyIntent(q);
+        if (intent !== 'ml-research' && intent !== 'datasets' && !/\b(paper|arxiv|preprint|study|research|algorithm)\b/i.test(q)) {
+          return [];
+        }
+        const enc = encodeURIComponent(q);
+        const base = bridgeUrl || 'http://127.0.0.1:8766';
+        const d = await fetchFirstJson([`${base}/web/arxiv?q=${enc}`, `http://127.0.0.1:8080/v1/web/arxiv?q=${enc}`], 4000);
+        return (d && Array.isArray(d.results)) ? d.results.slice(0, 5).map((r) => ({ ...r, source: 'Preprints' })) : [];
+      }
+    },
+    pyPackages: {
+      name: 'Py Packages',
+      proto: 'live://pypi',
+      group: ['code'],
+      weight: 1.6,
+      async run(q) {
+        const slug = String(q || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 48);
+        if (!slug) return [];
+        const d = await fetchJsonWithTimeout(`https://pypi.org/pypi/${encodeURIComponent(slug)}/json`, 3000);
+        const info = d && d.info;
+        if (!info || !info.name) return [];
+        return [{
+          title: `${info.name} v${info.version}`,
+          url: info.project_url || `https://pypi.org/project/${encodeURIComponent(info.name)}/`,
+          snippet: `Python package · ${String(info.summary || '').slice(0, 180)}`,
+          source: 'Py Packages',
+          pkg: info.name,
+          version: info.version,
+        }];
+      }
+    },
     iiab: {
       name: 'Offline Archive',
       proto: 'local://archive',
@@ -363,6 +516,7 @@
 
   function fuseResults(query, channelRuns) {
     const qLow = String(query || '').toLowerCase().trim();
+    const intent = classifyIntent(query);
     const entities = extractEntities(query);
     const byUrl = new Map();
     const stats = [];
@@ -374,59 +528,120 @@
       const topTitle = run.ok && run.items[0] ? String(run.items[0].title || '').slice(0, 64) : '';
       stats.push({ name: run.name, proto: run.proto || 'live://web', ok: run.ok, count: run.items.length, bytes: approxBytes, topTitle, ms: run.ms, error: run.error || '' });
       if (!run.ok) continue;
-      const weight = Number(run.weight || 1.0);
+      let weight = Number(run.weight || 1.0);
+      if (intent === 'ml-research' && ['Model Hub', 'Preprints', 'Open Code'].includes(run.name)) weight *= 1.4;
+      if (intent === 'datasets' && ['ML Benchmarks', 'Model Hub', 'Preprints'].includes(run.name)) weight *= 1.45;
+      if (intent === 'code' && ['Open Code', 'Dev Q&A', 'Web Docs', 'Rust Crates', 'JS Packages', 'Py Packages'].includes(run.name)) weight *= 1.3;
+      if (intent === 'live-news' && ['Live Sports', 'Live Markets', 'Live News'].includes(run.name)) weight *= 1.35;
       run.items.forEach((item, idx) => {
         const key = normUrl(item.url);
         if (!key) return;
-        if (!byUrl.has(key)) byUrl.set(key, { ...item, sources: [], rrf: 0 });
+        if (!byUrl.has(key)) byUrl.set(key, { ...item, sources: [], rrf: 0, domain: domainOf(item.url) });
         const entry = byUrl.get(key);
         let delta = (1 / (RRF_K + idx + 1)) * weight;
         const hay = `${item.title} ${item.url}`.toLowerCase();
         if (entities.some((e) => hay.includes(e))) delta *= 1.2;
         if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.015 * weight;
         if (item.source === 'Live Sports' || item.source === 'Live Weather' || item.source === 'Live Markets') delta += 0.18;
-        else if (item.source === 'Live News') delta += 0.09;
+        else if (item.source === 'Live News' || item.source === 'Local Brain') delta += 0.09;
         entry.rrf += delta;
         if (!entry.sources.includes(item.source)) entry.sources.push(item.source);
       });
     }
 
+    // MMR Diversity Deduplication (max 2 results per domain + near-duplicate title suppression)
+    const ranked = Array.from(byUrl.values()).sort((a, b) => b.rrf - a.rrf);
+    const domainCount = new Map();
+    const seenTitles = new Set();
+    const diverse = [];
+    for (const r of ranked) {
+      const dom = r.domain || '';
+      if (dom && (domainCount.get(dom) || 0) >= 2 && r.source !== 'Local Brain') continue;
+      const tNorm = String(r.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 48);
+      if (tNorm && seenTitles.has(tNorm)) continue;
+      if (dom) domainCount.set(dom, (domainCount.get(dom) || 0) + 1);
+      if (tNorm) seenTitles.add(tNorm);
+      diverse.push(r);
+      if (diverse.length >= 15) break;
+    }
+
     const okCount = Math.max(1, stats.filter((s) => s.ok).length);
     const maxRrf = okCount * (1 / (RRF_K + 1));
-    const results = Array.from(byUrl.values())
-      .sort((a, b) => b.rrf - a.rrf)
-      .slice(0, 15)
-      .map((r, i) => ({
-        ...r,
-        cite: i + 1,
-        rrf: Math.round(r.rrf * 10000) / 10000,
-        confidence: Math.min(1, Math.round((r.rrf / maxRrf) * 100) / 100)
-      }));
-    return { results, channels: stats };
+    const results = diverse.map((r, i) => ({
+      ...r,
+      cite: i + 1,
+      rrf: Math.round(r.rrf * 10000) / 10000,
+      confidence: Math.min(1, Math.round((r.rrf / maxRrf) * 100) / 100)
+    }));
+    return { results, channels: stats, intent };
   }
 
   async function search(query, mode = 'web') {
     const q = String(query || '').trim();
-    if (!q) return { query: q, mode, results: [], channels: [], cached: false, digest: '' };
+    if (!q) return { query: q, mode, intent: 'general', results: [], channels: [], cached: false, digest: '' };
     const cacheKey = `${mode}:${q.toLowerCase()}`;
-    if (cache.has(cacheKey)) return { ...cache.get(cacheKey), cached: true };
+    if (cache.has(cacheKey)) {
+      const prev = cache.get(cacheKey);
+      if (Date.now() - (prev.ts || 0) < 300000) return { ...prev, cached: true };
+    }
 
     const selected = Object.values(CHANNELS).filter((c) => c.group.includes(mode));
-    const runs = await Promise.all(selected.map(async (ch) => {
+    const completed = [];
+    const promises = selected.map((ch) => {
       const t0 = Date.now();
-      try {
-        const items = await ch.run(q);
-        return { name: ch.name, proto: ch.proto || 'live://web', weight: ch.weight || 1.0, ok: true, items, ms: Date.now() - t0 };
-      } catch (err) {
-        return { name: ch.name, proto: ch.proto || 'live://web', weight: ch.weight || 1.0, ok: false, items: [], ms: Date.now() - t0, error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'failed') };
-      }
-    }));
+      return ch.run(q)
+        .then((items) => {
+          const rec = { name: ch.name, proto: ch.proto || 'live://web', weight: ch.weight || 1.0, ok: true, items: items || [], ms: Date.now() - t0 };
+          completed.push(rec);
+          return rec;
+        })
+        .catch((err) => {
+          const rec = { name: ch.name, proto: ch.proto || 'live://web', weight: ch.weight || 1.0, ok: false, items: [], ms: Date.now() - t0, error: err?.name === 'AbortError' ? 'timeout' : (err?.message || 'failed') };
+          completed.push(rec);
+          return rec;
+        });
+    });
 
-    const { results, channels } = fuseResults(q, runs);
+    // Soft-deadline early cutoff: return promptly once SOFT_DEADLINE_MS elapses if we already have hits
+    const deadline = new Promise((resolve) => setTimeout(resolve, SOFT_DEADLINE_MS));
+    await Promise.race([Promise.all(promises), deadline]);
+    const hasEarlyHits = completed.some((r) => r.ok && r.items && r.items.length > 0);
+    if (!hasEarlyHits) {
+      await Promise.all(promises);
+    }
+
+    const { results, channels, intent } = fuseResults(q, completed);
     const digest = buildGroundedDigest(q, results);
-    const payload = { query: q, mode, results, channels, digest, cached: false, ts: Date.now() };
-    if (results.length) cache.set(cacheKey, payload);
+    const payload = { query: q, mode, intent, results, channels, digest, cached: false, ts: Date.now() };
+    if (results.length) {
+      cache.set(cacheKey, payload);
+      persistToBrainCache(results.filter((r) => r.source !== 'Local Brain'));
+    }
     return payload;
+  }
+
+  async function inspectGithub(q, repo) {
+    const base = bridgeUrl || 'http://127.0.0.1:8766';
+    const qs = `q=${encodeURIComponent(q || '')}&repo=${encodeURIComponent(repo || '')}`;
+    return (await fetchFirstJson([`${base}/web/github?${qs}`, `http://127.0.0.1:8080/v1/web/github?${qs}`], 4500)) || { ok: false, error: 'GitHub lookup unavailable', results: [] };
+  }
+
+  async function inspectHf(q, repo, kind) {
+    const base = bridgeUrl || 'http://127.0.0.1:8766';
+    const qs = `q=${encodeURIComponent(q || '')}&repo=${encodeURIComponent(repo || '')}&kind=${encodeURIComponent(kind || 'models')}`;
+    return (await fetchFirstJson([`${base}/web/hf?${qs}`, `http://127.0.0.1:8080/v1/web/hf?${qs}`], 4500)) || { ok: false, error: 'Model Hub lookup unavailable', results: [] };
+  }
+
+  async function inspectKaggle(q) {
+    const base = bridgeUrl || 'http://127.0.0.1:8766';
+    const qs = `q=${encodeURIComponent(q || '')}`;
+    return (await fetchFirstJson([`${base}/web/kaggle?${qs}`, `http://127.0.0.1:8080/v1/web/kaggle?${qs}`], 4500)) || { ok: false, error: 'ML Benchmarks lookup unavailable', results: [] };
+  }
+
+  async function inspectArxiv(q, id) {
+    const base = bridgeUrl || 'http://127.0.0.1:8766';
+    const qs = `q=${encodeURIComponent(q || '')}&id=${encodeURIComponent(id || '')}`;
+    return (await fetchFirstJson([`${base}/web/arxiv?${qs}`, `http://127.0.0.1:8080/v1/web/arxiv?${qs}`], 5000)) || { ok: false, error: 'Preprints lookup unavailable', results: [] };
   }
 
   /* 3. GROUNDED CITATION DIGEST (REAL SNIPPETS ONLY — ZERO HALLUCINATION) */
@@ -565,12 +780,17 @@
   }
 
   const api = {
-    version: '1.6.0',
+    version: '2.0.0',
     RRF_K,
+    classifyIntent,
     setBridgeUrl,
     channelNames: () => Object.values(CHANNELS).map((c) => c.name),
     search,
     fetchPage,
+    inspectGithub,
+    inspectHf,
+    inspectKaggle,
+    inspectArxiv,
     fuseResults,
     buildGroundedDigest,
     auditManifests,

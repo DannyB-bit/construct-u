@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -85,6 +86,87 @@ def h64_resonance(a: tuple[int, int], b: tuple[int, int]) -> float:
     return max(0.0, math.cos((math.pi * dist) / 64.0))
 
 
+_SEM_SYNONYMS: dict[str, str] = {}
+for _canon, _words in (
+    ("sem_ram", ("ram", "memory", "oom", "vram", "heap", "allocation", "alloc", "mem")),
+    ("sem_mobile", ("phone", "android", "mobile", "ios", "apk", "device", "smartphone", "handset")),
+    ("sem_speed", ("speed", "latency", "fast", "faster", "tps", "throughput", "slow", "perf", "performance", "accelerate")),
+    ("sem_model", ("model", "llm", "weights", "quant", "quantized", "quantization", "bpw", "transformer", "moe")),
+    ("sem_code", ("code", "bug", "compile", "compiler", "error", "crash", "fix", "patch", "syntax", "panic")),
+    ("sem_paper", ("paper", "arxiv", "research", "benchmark", "benchmarks", "study", "preprint", "abstract", "sota")),
+    ("sem_data", ("dataset", "datasets", "kaggle", "competition", "competitions", "leaderboard", "eval", "metric")),
+    ("sem_search", ("search", "rag", "retrieval", "trinity", "index", "scrape", "browse", "web", "lookup")),
+    ("sem_voice", ("voice", "mic", "microphone", "speech", "tts", "stt", "audio", "talk")),
+    ("sem_image", ("image", "photo", "picture", "art", "render", "gif", "svg", "vision")),
+    ("sem_kv", ("cache", "prefix", "kv", "reuse", "warm", "prefill")),
+    ("sem_spec", ("speculative", "draft", "drafter", "ngram", "pld", "mtp", "verify")),
+    ("sem_usage", ("usage", "reduce", "lower", "shrink", "save", "optimize", "optimization", "limit", "footprint")),
+):
+    for _w in _words:
+        _SEM_SYNONYMS[_w] = _canon
+
+
+def project_semantic_vec_i8(text: str) -> bytes:
+    """128-dim zero-dependency Walsh-Hadamard semantic embedding stored as int8 bytes."""
+    toks = _tokenize(text)
+    if not toks:
+        return b"\x00" * 128
+    feats: list[tuple[str, float]] = []
+    for i, t in enumerate(toks[:128]):
+        feats.append((f"w:{t}", 1.0))
+        can = _SEM_SYNONYMS.get(t)
+        if can:
+            feats.append((f"c:{can}", 2.2))
+        if i + 1 < len(toks):
+            feats.append((f"b:{t}_{toks[i + 1]}", 0.75))
+        if len(t) >= 4:
+            for g in range(min(6, len(t) - 2)):
+                feats.append((f"g:{t[g:g+3]}", 0.35))
+    acc = [0.0] * 128
+    for fkey, wt in feats:
+        h1 = _fnv1a_32(fkey, 0x811C9DC5)
+        h2 = _fnv1a_32(fkey, 0x9E3779B1)
+        idx1 = h1 & 127
+        sgn1 = wt if (h1 & 128) else -wt
+        idx2 = h2 & 127
+        sgn2 = wt * 0.7 if (h2 & 128) else -wt * 0.7
+        acc[idx1] += sgn1
+        acc[idx2] += sgn2
+    # Fast 128-point Walsh-Hadamard mixing
+    step = 1
+    while step < 128:
+        for i in range(0, 128, step * 2):
+            for j in range(i, i + step):
+                u, v = acc[j], acc[j + step]
+                acc[j] = u + v
+                acc[j + step] = u - v
+        step <<= 1
+    amax = max((abs(x) for x in acc), default=0.0)
+    if amax < 1e-9:
+        return b"\x00" * 128
+    scale = 127.0 / amax
+    vals = [max(-127, min(127, int(round(x * scale)))) for x in acc]
+    return struct.pack("128b", *vals)
+
+
+def semantic_cosine_i8(a: bytes | None, b: bytes | None) -> float:
+    if not a or not b or len(a) != 128 or len(b) != 128:
+        return 0.0
+    va = struct.unpack("128b", a)
+    vb = struct.unpack("128b", b)
+    dot = 0
+    na = 0
+    nb = 0
+    for i in range(128):
+        x, y = va[i], vb[i]
+        dot += x * y
+        na += x * x
+        nb += y * y
+    if na == 0 or nb == 0:
+        return 0.0
+    return max(0.0, dot / math.sqrt(na * nb))
+
+
 class BrainDatabase:
     """Unified SQLite FTS5 + H64 persistent brain surviving browser clears & scaling to whole libraries."""
 
@@ -141,10 +223,28 @@ class BrainDatabase:
                     chunk_idx INTEGER NOT NULL,
                     text TEXT NOT NULL,
                     h64_lo INTEGER DEFAULT 0,
-                    h64_hi INTEGER DEFAULT 0
+                    h64_hi INTEGER DEFAULT 0,
+                    vec_blob BLOB DEFAULT X''
+                );
+                CREATE TABLE IF NOT EXISTS web_cache (
+                    url TEXT PRIMARY KEY,
+                    source TEXT DEFAULT '',
+                    title TEXT NOT NULL,
+                    snippet TEXT DEFAULT '',
+                    body TEXT DEFAULT '',
+                    fetched_at REAL NOT NULL,
+                    ttl_s INTEGER DEFAULT 86400,
+                    h64_lo INTEGER DEFAULT 0,
+                    h64_hi INTEGER DEFAULT 0,
+                    vec_blob BLOB DEFAULT X''
                 );
                 """
             )
+            for tbl in ("memories", "skills", "library_chunks"):
+                try:
+                    conn.execute(f"ALTER TABLE {tbl} ADD COLUMN vec_blob BLOB DEFAULT X''")
+                except sqlite3.OperationalError:
+                    pass
             try:
                 conn.execute(
                     "CREATE VIRTUAL TABLE IF NOT EXISTS brain_fts "
@@ -231,17 +331,18 @@ class BrainDatabase:
         mid = str(mem.get("id") or f"mem_{_sha256_text(text.lower())[:12]}")
         cat = str(mem.get("category") or "note")[:32]
         lo, hi = project_h64_u64(text)
+        vec = project_semantic_vec_i8(f"{cat} {text}")
         now = _now_iso()
         with self._lock, self._connect() as conn:
             conn.execute(
-                "INSERT INTO memories(id, category, text, source_chat_id, source_title, hits, h64_lo, h64_hi, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET text=excluded.text, category=excluded.category, hits=excluded.hits, h64_lo=excluded.h64_lo, h64_hi=excluded.h64_hi",
+                "INSERT INTO memories(id, category, text, source_chat_id, source_title, hits, h64_lo, h64_hi, vec_blob, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET text=excluded.text, category=excluded.category, hits=excluded.hits, h64_lo=excluded.h64_lo, h64_hi=excluded.h64_hi, vec_blob=excluded.vec_blob",
                 (
                     mid, cat, text,
                     str(mem.get("sourceChatId") or ""),
                     str(mem.get("sourceTitle") or "Brain"),
-                    int(mem.get("hits") or 1), lo, hi,
+                    int(mem.get("hits") or 1), lo, hi, vec,
                     str(mem.get("createdAt") or now),
                 ),
             )
@@ -276,19 +377,21 @@ class BrainDatabase:
             return {"ok": False, "error": "skill name and instructions required"}
         desc = str(sk.get("description") or instr.split("\n")[0])[:80]
         tags = sk.get("tags") if isinstance(sk.get("tags"), list) else []
+        vec = project_semantic_vec_i8(f"{name} {' '.join(tags)} {desc} {instr[:600]}")
         now = _now_iso()
         with self._lock, self._connect() as conn:
             conn.execute(
-                "INSERT INTO skills(name, description, instructions, tags_json, source, pinned, use_count, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "INSERT INTO skills(name, description, instructions, tags_json, source, pinned, use_count, updated_at, vec_blob) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(name) DO UPDATE SET description=excluded.description, instructions=excluded.instructions, "
-                "tags_json=excluded.tags_json, pinned=excluded.pinned, use_count=excluded.use_count, updated_at=excluded.updated_at",
+                "tags_json=excluded.tags_json, pinned=excluded.pinned, use_count=excluded.use_count, updated_at=excluded.updated_at, vec_blob=excluded.vec_blob",
                 (
                     name, desc, instr[:2000], json.dumps(tags[:8]),
                     str(sk.get("source") or "rsi"),
                     1 if sk.get("pinned") else 0,
                     int(sk.get("useCount") or 0),
                     str(sk.get("updatedAt") or now),
+                    vec,
                 ),
             )
             self._fts_upsert(conn, "skill", name, f"{name} {' '.join(tags)}", f"{desc}\n{instr[:1000]}")
@@ -328,9 +431,10 @@ class BrainDatabase:
             for idx, ch in enumerate(chunks):
                 cid = f"{doc_id}#{idx}"
                 lo, hi = project_h64_u64(f"{title} {ch}")
+                vec = project_semantic_vec_i8(f"{title} {ch}")
                 conn.execute(
-                    "INSERT INTO library_chunks(chunk_id, doc_id, title, chunk_idx, text, h64_lo, h64_hi) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (cid, doc_id, title, idx, ch, lo, hi),
+                    "INSERT INTO library_chunks(chunk_id, doc_id, title, chunk_idx, text, h64_lo, h64_hi, vec_blob) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (cid, doc_id, title, idx, ch, lo, hi, vec),
                 )
                 self._fts_upsert(conn, "library", cid, title, ch)
         return len(chunks)
@@ -341,65 +445,223 @@ class BrainDatabase:
             if self._fts_enabled:
                 conn.execute("DELETE FROM brain_fts WHERE kind = 'library' AND ref_id LIKE ?", (f"{doc_id}#%",))
 
-    # --- Unified 5-channel Trinity FTS5 Search ---
+    # --- Persistent TTL Web Cache (Tier 0 Super-RAG) ---
+    def upsert_web_cache(self, items: list[dict], default_ttl_s: int = 86400) -> int:
+        if not items:
+            return 0
+        now_ts = time.time()
+        stored = 0
+        with self._lock, self._connect() as conn:
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                url = str(it.get("url") or "").strip()[:600]
+                title = str(it.get("title") or url).strip()[:240]
+                if not url or not title:
+                    continue
+                source = str(it.get("source") or "Web").strip()[:48]
+                snippet = str(it.get("snippet") or "").strip()[:1000]
+                body = str(it.get("body") or snippet).strip()[:4000]
+                ttl_s = int(it.get("ttl_s") or default_ttl_s)
+                if ttl_s <= 0:
+                    if source in ("Live Weather", "Live Sports", "Live Markets", "Live News"):
+                        ttl_s = 300
+                    elif source in ("Preprints", "Research", "arXiv"):
+                        ttl_s = 2592000
+                    else:
+                        ttl_s = 86400
+                lo, hi = project_h64_u64(f"{title} {snippet}")
+                vec = project_semantic_vec_i8(f"{source} {title} {snippet} {body[:400]}")
+                conn.execute(
+                    "INSERT INTO web_cache(url, source, title, snippet, body, fetched_at, ttl_s, h64_lo, h64_hi, vec_blob) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(url) DO UPDATE SET source=excluded.source, title=excluded.title, snippet=excluded.snippet, "
+                    "body=excluded.body, fetched_at=excluded.fetched_at, ttl_s=excluded.ttl_s, "
+                    "h64_lo=excluded.h64_lo, h64_hi=excluded.h64_hi, vec_blob=excluded.vec_blob",
+                    (url, source, title, snippet, body, now_ts, ttl_s, lo, hi, vec),
+                )
+                self._fts_upsert(conn, "web", url, title, f"{source} {snippet}\n{body[:1200]}")
+                stored += 1
+        return stored
+
+    def search_web_cache(self, query: str, limit: int = 6) -> list[dict]:
+        res = self.search_trinity(query, kinds=["web"], limit=limit)
+        return res.get("hits", [])
+
+    # --- Unified Trinity v2 4-channel RRF (BM25 + Char/Symbol + H64 + Semantic i8) ---
     def search_trinity(self, query: str, kinds: list[str] | None = None, limit: int = 5) -> dict:
         sieve = _noise_sieve(query)
-        if sieve["isNoise"]:
-            return {"ok": True, "tier": "MISS", "hits": [], "stability": sieve["stability"], "fts5": self._fts_enabled}
+        q_raw = str(query or "").strip()
+        if sieve["isNoise"] or len(q_raw) < 3:
+            return {
+                "ok": True, "tier": "MISS", "hits": [],
+                "stability": sieve["stability"], "fts5": self._fts_enabled,
+                "channels": ["fts5_bm25", "char_symbol", "h64_hadamard", "semantic_i8"],
+            }
         qtoks = sieve["tokens"]
         qset = set(qtoks)
         qgrams = _char_grams(" ".join(qtoks))
         qh64 = project_h64_u64(" ".join(qtoks))
+        qvec = project_semantic_vec_i8(q_raw)
         allowed = set(kinds) if kinds else None
+        now_ts = time.time()
 
-        candidates = []
+        # Gather candidate records keyed by (kind, ref_id)
+        pool: dict[tuple[str, str], dict] = {}
         with self._lock, self._connect() as conn:
             if self._fts_enabled and qtoks:
                 match_expr = " OR ".join(f'"{t}"' for t in qtoks[:12])
                 try:
                     rows = conn.execute(
                         "SELECT kind, ref_id, title, body, bm25(brain_fts) AS rank "
-                        "FROM brain_fts WHERE brain_fts MATCH ? ORDER BY rank LIMIT 40",
+                        "FROM brain_fts WHERE brain_fts MATCH ? ORDER BY rank LIMIT 50",
                         (match_expr,),
                     ).fetchall()
                 except sqlite3.OperationalError:
                     rows = []
-            else:
-                rows = []
-            for r in rows:
-                k = r["kind"]
-                if allowed and k not in allowed:
-                    continue
-                title = r["title"] or ""
-                body = r["body"] or ""
-                bm_raw = float(r["rank"]) if r["rank"] is not None else 0.0
-                if bm_raw < 0:
-                    pos = -bm_raw
-                    bm25n = pos / (0.8 + pos)
-                else:
-                    btoks = set(_tokenize(body))
-                    bm25n = len(btoks & qset) / max(1, len(qset))
-                ttoks = set(_tokenize(title))
-                symn = len(ttoks & qset) / max(1, len(qset))
-                bgrams = _char_grams(f"{title} {body[:360]}")
-                inter = len(qgrams & bgrams)
-                gcos = inter / math.sqrt(len(qgrams) * len(bgrams)) if qgrams and bgrams else 0.0
-                gcon = inter / max(1, len(qgrams))
-                charn = min(1.0, 0.45 * gcos + 0.55 * gcon)
-                h64n = max(0.0, (h64_resonance(qh64, project_h64_u64(f"{title} {body[:300]}")) - 0.30) / 0.70)
-                lex = 0.38 * bm25n + 0.22 * symn + 0.28 * charn
-                fused = min(1.0, lex + 0.12 * h64n)
-                candidates.append({
-                    "kind": k, "id": r["ref_id"], "title": title,
-                    "excerpt": body[:420], "score": round(fused, 4), "lex": round(lex, 4),
-                })
+                for r in rows:
+                    k = r["kind"]
+                    if allowed and k not in allowed:
+                        continue
+                    rid = r["ref_id"]
+                    bm_raw = float(r["rank"]) if r["rank"] is not None else 0.0
+                    bm25n = (-bm_raw / (0.8 - bm_raw)) if bm_raw < 0 else (
+                        len(set(_tokenize(r["body"] or "")) & qset) / max(1, len(qset))
+                    )
+                    pool[(k, rid)] = {
+                        "kind": k, "id": rid, "title": r["title"] or "",
+                        "body": r["body"] or "", "bm25n": bm25n, "vec": None,
+                        "h64": None, "url": "", "source": "", "freshness": "LOCAL",
+                    }
+
+            # Enrich/expand with dense semantic scan (catches zero-keyword-overlap synonym matches!)
+            if (not allowed or "memory" in allowed):
+                for r in conn.execute("SELECT id, category, text, h64_lo, h64_hi, vec_blob FROM memories ORDER BY created_at DESC LIMIT 120"):
+                    key = ("memory", r["id"])
+                    if key in pool:
+                        pool[key]["vec"] = r["vec_blob"]
+                        pool[key]["h64"] = (r["h64_lo"], r["h64_hi"])
+                    else:
+                        vb = r["vec_blob"] or project_semantic_vec_i8(f"{r['category']} {r['text']}")
+                        pool[key] = {
+                            "kind": "memory", "id": r["id"], "title": r["category"] or "memory",
+                            "body": r["text"] or "", "bm25n": 0.0, "vec": vb,
+                            "h64": (r["h64_lo"], r["h64_hi"]), "url": "", "source": "Memory", "freshness": "LOCAL",
+                        }
+            if (not allowed or "skill" in allowed):
+                for r in conn.execute("SELECT name, description, instructions, vec_blob FROM skills ORDER BY pinned DESC, updated_at DESC LIMIT 60"):
+                    key = ("skill", r["name"])
+                    vb = r["vec_blob"] or project_semantic_vec_i8(f"{r['name']} {r['description']} {r['instructions'][:400]}")
+                    if key in pool:
+                        pool[key]["vec"] = vb
+                    else:
+                        pool[key] = {
+                            "kind": "skill", "id": r["name"], "title": r["name"],
+                            "body": f"{r['description']}\n{r['instructions'][:400]}", "bm25n": 0.0,
+                            "vec": vb, "h64": None, "url": "", "source": "Skill", "freshness": "LOCAL",
+                        }
+            if (not allowed or "library" in allowed):
+                for r in conn.execute("SELECT chunk_id, title, text, h64_lo, h64_hi, vec_blob FROM library_chunks LIMIT 150"):
+                    key = ("library", r["chunk_id"])
+                    vb = r["vec_blob"] or project_semantic_vec_i8(f"{r['title']} {r['text']}")
+                    if key in pool:
+                        pool[key]["vec"] = vb
+                        pool[key]["h64"] = (r["h64_lo"], r["h64_hi"])
+                    else:
+                        pool[key] = {
+                            "kind": "library", "id": r["chunk_id"], "title": r["title"],
+                            "body": r["text"], "bm25n": 0.0, "vec": vb,
+                            "h64": (r["h64_lo"], r["h64_hi"]), "url": "", "source": "Library", "freshness": "LOCAL",
+                        }
+            if (not allowed or "web" in allowed):
+                for r in conn.execute("SELECT url, source, title, snippet, body, fetched_at, ttl_s, h64_lo, h64_hi, vec_blob FROM web_cache ORDER BY fetched_at DESC LIMIT 160"):
+                    age = now_ts - float(r["fetched_at"] or 0.0)
+                    key = ("web", r["url"])
+                    if age > float(r["ttl_s"] or 86400):
+                        pool.pop(key, None)
+                        continue
+                    vb = r["vec_blob"] or project_semantic_vec_i8(f"{r['source']} {r['title']} {r['snippet']}")
+                    fresh = "LIVE" if age < 3600 else ("RECENT" if age < 86400 else "CACHED")
+                    if key in pool:
+                        pool[key]["vec"] = vb
+                        pool[key]["h64"] = (r["h64_lo"], r["h64_hi"])
+                        pool[key]["url"] = r["url"]
+                        pool[key]["source"] = r["source"]
+                        pool[key]["freshness"] = fresh
+                    else:
+                        pool[key] = {
+                            "kind": "web", "id": r["url"], "title": r["title"],
+                            "body": r["snippet"] or r["body"][:420], "bm25n": 0.0,
+                            "vec": vb, "h64": (r["h64_lo"], r["h64_hi"]),
+                            "url": r["url"], "source": r["source"] or "Web", "freshness": fresh,
+                        }
+
+        # Score all 4 channels per item
+        scored = []
+        for item in pool.values():
+            title = item["title"]
+            body = item["body"]
+            ttoks = set(_tokenize(title))
+            symn = len(ttoks & qset) / max(1, len(qset))
+            bgrams = _char_grams(f"{title} {body[:360]}")
+            inter = len(qgrams & bgrams)
+            gcos = inter / math.sqrt(len(qgrams) * len(bgrams)) if qgrams and bgrams else 0.0
+            gcon = inter / max(1, len(qgrams))
+            charn = min(1.0, 0.45 * gcos + 0.55 * gcon)
+            h_vec = item["h64"] if item["h64"] is not None else project_h64_u64(f"{title} {body[:300]}")
+            h64n = max(0.0, (h64_resonance(qh64, h_vec) - 0.30) / 0.70)
+            s_vec = item["vec"] if item["vec"] else project_semantic_vec_i8(f"{title} {body[:400]}")
+            semn = semantic_cosine_i8(qvec, s_vec)
+            lex = 0.38 * item["bm25n"] + 0.22 * symn + 0.28 * charn
+            fused = min(1.0, 0.70 * lex + 0.12 * h64n + 0.28 * semn)
+            scored.append({
+                "kind": item["kind"], "id": item["id"], "title": title,
+                "excerpt": body[:420], "bm25n": item["bm25n"], "charn": charn + symn,
+                "h64n": h64n, "semn": semn, "lex": lex, "fused": fused,
+                "url": item["url"], "source": item["source"], "freshness": item["freshness"],
+            })
+
+        # 4-channel Reciprocal Rank Fusion (k = 60) boost
+        for ch_key in ("bm25n", "charn", "h64n", "semn"):
+            ranked = sorted((x for x in scored if x[ch_key] > 0.05), key=lambda x: -x[ch_key])
+            for rnk, entry in enumerate(ranked[:40]):
+                entry["rrf"] = entry.get("rrf", 0.0) + (1.0 / (60.0 + rnk + 1.0))
+
+        candidates = []
+        for x in scored:
+            rrf_norm = min(1.0, x.get("rrf", 0.0) / (4.0 / 61.0))
+            final_score = max(x["fused"], 0.55 * x["fused"] + 0.45 * rrf_norm)
+            cand = {
+                "kind": x["kind"], "id": x["id"], "title": x["title"],
+                "excerpt": x["excerpt"], "score": round(final_score, 4),
+                "lex": round(x["lex"], 4), "sem": round(x["semn"], 4),
+            }
+            if x["url"]:
+                cand["url"] = x["url"]
+            if x["source"]:
+                cand["source"] = x["source"]
+            if x["freshness"]:
+                cand["freshness"] = x["freshness"]
+            candidates.append(cand)
 
         candidates.sort(key=lambda x: -x["score"])
-        if not candidates or candidates[0]["score"] < 0.302 or candidates[0]["lex"] < 0.080:
-            return {"ok": True, "tier": "MISS", "hits": [], "stability": sieve["stability"], "fts5": self._fts_enabled}
+        top = candidates[0] if candidates else None
+        # Allow strong lexical hits OR strong semantic synonym hits (0 shared words!)
+        strong_lex = top is not None and top["score"] >= 0.302 and top["lex"] >= 0.080
+        strong_sem = top is not None and top["sem"] >= 0.36
+        if strong_sem and not strong_lex:
+            candidates.sort(key=lambda x: -(x["sem"] * 0.8 + x["score"] * 0.2))
+            top = candidates[0]
+        if not (strong_lex or strong_sem):
+            return {
+                "ok": True, "tier": "MISS", "hits": [],
+                "stability": sieve["stability"], "fts5": self._fts_enabled,
+                "channels": ["fts5_bm25", "char_symbol", "h64_hadamard", "semantic_i8"],
+            }
         return {
             "ok": True, "tier": "STRONG", "hits": candidates[:max(1, limit)],
             "stability": sieve["stability"], "fts5": self._fts_enabled,
+            "channels": ["fts5_bm25", "char_symbol", "h64_hadamard", "semantic_i8"],
         }
 
     def stats(self) -> dict:
@@ -410,6 +672,7 @@ class BrainDatabase:
                 "memories": conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0],
                 "skills": conn.execute("SELECT COUNT(*) FROM skills").fetchone()[0],
                 "libraryChunks": conn.execute("SELECT COUNT(*) FROM library_chunks").fetchone()[0],
+                "webCache": conn.execute("SELECT COUNT(*) FROM web_cache").fetchone()[0],
                 "dbBytes": self.db_path.stat().st_size if self.db_path.is_file() else 0,
             }
 
@@ -539,6 +802,60 @@ class WorkspaceSandbox:
         sha = _sha256_text(safe_new)
         self.body.zchain.append("workspace_patch", {"path": rel_path, "sha256": sha}, [4, 2, 4, 1, 5, 1])
         return {"ok": True, "path": fp.relative_to(self.root).as_posix(), "sha256": sha, "redactedSecrets": sec["hasSecrets"], "diff": diff}
+
+    def ast_map(self, subdir: str = "", max_files: int = 45, max_chars: int = 3600) -> dict:
+        base, err = self._safe_resolve(subdir or ".")
+        if err or not base:
+            return {"ok": False, "error": err or "Invalid subdir"}
+        code_exts = {".rs", ".py", ".js", ".ts", ".tsx", ".c", ".h", ".cpp", ".hpp", ".go", ".java", ".swift", ".kt"}
+        sym_re = re.compile(
+            r"^\s*(?:pub(?:\([^)]*\))?\s+|export\s+(?:default\s+)?|async\s+|static\s+|extern\s+)*"
+            r"(?:fn|def|class|struct|enum|trait|impl|interface|type|function|func|const\s+\w+\s*=\s*(?:async\s*)?\(|void|int|float|double|char)\s+[A-Za-z_][A-Za-z0-9_<>,\s\*]{0,60}"
+        )
+        lines_out: list[str] = []
+        file_count = 0
+        sym_count = 0
+        total_len = 0
+        for root_dir, dirs, files in os.walk(str(base)):
+            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+            for fname in sorted(files):
+                if file_count >= max_files or total_len >= max_chars:
+                    break
+                fp = Path(root_dir) / fname
+                if fp.suffix.lower() not in code_exts or self._is_blocked_name(fp):
+                    continue
+                try:
+                    raw = fp.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                file_syms: list[str] = []
+                for idx, ln in enumerate(raw.splitlines(), 1):
+                    s = ln.strip()
+                    if not s or s.startswith(("#", "//", "/*", "*")):
+                        continue
+                    if sym_re.match(ln):
+                        sig = re.sub(r"\s+", " ", s.split("{")[0].rstrip(";:")).strip()[:76]
+                        file_syms.append(f"L{idx}: {sig}")
+                        if len(file_syms) >= 12:
+                            break
+                if not file_syms:
+                    continue
+                rel = fp.relative_to(self.root).as_posix()
+                block = f"{rel}\n  " + "\n  ".join(file_syms)
+                if total_len + len(block) > max_chars:
+                    break
+                lines_out.append(block)
+                total_len += len(block) + 1
+                file_count += 1
+                sym_count += len(file_syms)
+            if file_count >= max_files or total_len >= max_chars:
+                break
+        return {
+            "ok": True,
+            "fileCount": file_count,
+            "symbolCount": sym_count,
+            "mapText": "\n".join(lines_out),
+        }
 
     def git_diff(self, max_chars: int = 8000) -> dict:
         try:
@@ -755,11 +1072,28 @@ def _self_test() -> int:
         miss_gib = brain.search_trinity("zzqkxmpl bgtrfdw")
         assert miss_gib["tier"] == "MISS" and not miss_gib["hits"], miss_gib
 
-        # 2. Workspace Sandbox traversal & dotfile blocks + HITL patch
+        # 1b. Trinity v2: Web TTL cache + Zero-overlap semantic vector match
+        brain.upsert_web_cache([
+            {"url": "https://example.org/fresh", "source": "Preprints", "title": "Speculative Decoding Paper", "snippet": "Prompt lookup drafting speeds up CPU inference 3x.", "ttl_s": 3600},
+            {"url": "https://example.org/stale", "source": "Live News", "title": "Expired Weather Update", "snippet": "Old weather forecast from last week.", "ttl_s": 1},
+        ])
+        with brain._connect() as conn:
+            conn.execute("UPDATE web_cache SET fetched_at = fetched_at - 10 WHERE url = 'https://example.org/stale'")
+        w_hits = brain.search_web_cache("Speculative Decoding")
+        assert w_hits and w_hits[0]["url"] == "https://example.org/fresh", w_hits
+        assert all(h.get("url") != "https://example.org/stale" for h in brain.search_web_cache("Expired Weather")), "TTL failed"
+
+        brain.upsert_memory({"id": "m_sem", "category": "android", "text": "Reduce Android RAM usage with quantized INT8 KV cache"})
+        sem_hit = brain.search_trinity("fix OOM on phone")
+        assert sem_hit["tier"] == "STRONG" and any(h["id"] == "m_sem" for h in sem_hit["hits"]), sem_hit
+
+        # 2. Workspace Sandbox traversal & dotfile blocks + HITL patch + AST map
         assert not ws.read_file("../../etc/passwd")["ok"]
         assert not ws.read_file(".env")["ok"]
         lf = ws.list_files()
         assert lf["ok"] and [f["path"] for f in lf["files"]] == ["main.rs"], lf
+        am = ws.ast_map()
+        assert am["ok"] and am["fileCount"] == 1 and "fn main()" in am["mapText"], am
         rd = ws.read_file("main.rs")
         assert rd["ok"] and "hello" in rd["content"], rd
         sf = ws.search_files("println")
