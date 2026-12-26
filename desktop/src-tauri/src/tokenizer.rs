@@ -826,7 +826,7 @@ mod tests {
                     "185": 500, "000": 501,
                     "<|message|>": 200023
                 },
-                "merges": ["t o", "1 8", "18 5", "0 0", "00 0"]
+                "merges": ["t o", "= u", "=u s", "=us e", "=use r", "1 8", "18 5", "0 0", "00 0"]
             },
             "pre_tokenizer": {"type": "Sequence", "pretokenizers": [{"type": "Split", "pattern": {"Regex": "\\p{N}{1,3}"}}]},
             "added_tokens": [{"id": 200023, "content": "<|message|>"}]
