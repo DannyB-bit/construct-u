@@ -346,7 +346,7 @@
       return s;
     }
 
-    function resolveWebQuery(rawText, priorMessages, opts) {
+    function resolveWebQuery(rawText, priorMessages) {
       const cleaned = sanitizeSearchQuery(rawText);
       const words = cleaned.split(/\s+/).filter(Boolean);
       const isShortFollowUp = words.length <= 3
@@ -369,11 +369,83 @@
           return dedup.join(' ').trim();
         }
       }
-      if (opts && opts.afterNewsTurn && words.length >= 1 && words.length <= 6
-        && !/\b(news|weather|price|prices|score|scores|stock|stocks|forecast|schedule|kickoff)\b/i.test(cleaned)) {
-        return `${cleaned} news`;
-      }
       return cleaned || String(rawText || '').trim();
+    }
+
+    function recordEvidenceBatch(query, items) {
+      if (!Array.isArray(items) || !items.length) return '';
+      if (!Array.isArray(state.evidenceLedger)) state.evidenceLedger = [];
+      const batchId = uid('ev');
+      const cleanItems = items.slice(0, 5).map((r) => {
+        const src = String(r.source || r.kind || 'Web').replace(/\s+/g, ' ').trim().slice(0, 22);
+        const title = String(r.title || r.url || '').replace(/\s+/g, ' ').trim().slice(0, 88);
+        const snip = String(r.snippet || r.excerpt || '').replace(/\s+/g, ' ').trim();
+        const dateM = snip.match(/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\b|\b20\d{2}-\d{2}-\d{2}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},?\s+20\d{2}\b/);
+        return { source: src, title, date: dateM ? dateM[0] : '' };
+      }).filter((x) => x.title);
+      if (!cleanItems.length) return '';
+      state.evidenceLedger.push({
+        id: batchId,
+        query: String(query || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+        items: cleanItems,
+      });
+      if (state.evidenceLedger.length > 2) state.evidenceLedger = state.evidenceLedger.slice(-2);
+      return batchId;
+    }
+
+    function buildEvidenceLedgerBlock(excludeBatchId) {
+      const ledger = Array.isArray(state.evidenceLedger) ? state.evidenceLedger : [];
+      const batches = excludeBatchId ? ledger.filter((b) => b.id !== excludeBatchId) : ledger;
+      if (!batches.length) return '';
+      const MAX_CHARS = 600;
+      const lines = ['[Prior Headlines Index — TITLES ONLY, NOT FULL FACTS. Never elaborate from a title alone; call web_search first before answering any follow-up about an item below]'];
+      for (const b of batches) {
+        if (lines.join('\n').length >= MAX_CHARS - 24) break;
+        if (b.query) lines.push(`Query "${b.query}":`);
+        b.items.forEach((it, idx) => {
+          const line = `${idx + 1}. [${it.source}] ${it.title}${it.date ? ` (${it.date})` : ''}`;
+          if (lines.join('\n').length + line.length + 1 <= MAX_CHARS) {
+            lines.push(line);
+          }
+        });
+      }
+      return lines.length > 1 ? lines.join('\n').slice(0, MAX_CHARS) : '';
+    }
+
+    function buildCompactToolSummary(items, fallbackText) {
+      if (Array.isArray(items) && items.length) {
+        const lines = [];
+        for (let i = 0; i < Math.min(4, items.length); i++) {
+          const r = items[i] || {};
+          const src = String(r.source || r.kind || 'Web').replace(/\s+/g, ' ').trim().slice(0, 20);
+          const title = String(r.title || r.url || '').replace(/\s+/g, ' ').trim().slice(0, 88);
+          if (!title) continue;
+          const snip = String(r.snippet || r.excerpt || '').replace(/\s+/g, ' ').trim();
+          const dateM = snip.match(/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\b|\b20\d{2}-\d{2}-\d{2}\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},?\s+20\d{2}\b/);
+          const line = `${lines.length + 1}. [${src}] ${title}${dateM ? ` (${dateM[0]})` : ''}`;
+          if (lines.join('\n').length + line.length + 1 > 380) break;
+          lines.push(line);
+        }
+        if (lines.length) return lines.join('\n');
+      }
+      return String(fallbackText || '').replace(/\s+/g, ' ').trim().slice(0, 380);
+    }
+
+    function formatToolTraceMessages(trace, isLocalFeq, isMuseModel) {
+      if (!trace || !trace.summary || !isLocalFeq) return [];
+      const tName = String(trace.name || 'web_search').trim();
+      const tQuery = String(trace.query || '').trim().slice(0, 140);
+      const tSummary = String(trace.summary || '').trim().slice(0, 380);
+      const callXml = isMuseModel
+        ? `<atem:function_calls>\n<atem:invoke name="${tName}">\n<atem:parameter name="query">${tQuery}</atem:parameter>\n</atem:invoke>\n</atem:function_calls>`
+        : `<tool_call>\n<function=${tName}>\n<parameter=query>\n${tQuery}\n</parameter>\n</function>\n</tool_call>`;
+      const toolContent = isMuseModel
+        ? `<tool_output name="${tName}">\n${tSummary}\n</tool_output>`
+        : `[${tName}]\n${tSummary}`;
+      return [
+        { role: 'assistant', content: callXml },
+        { role: 'tool', name: tName, content: toolContent },
+      ];
     }
 
     function renderToolTags(target, text) {
@@ -657,13 +729,13 @@
           });
         }
       }
-      // Also support Muse-Glimmer compact channel calls: to=web_search(query="...")
-      const shortCallRe = new RegExp(`to=(${TOOL_NAMES_PAT})\\(([^)\\n]{1,320})\\)`, 'gi');
+      // Also support Muse-Glimmer compact channel calls: to=web_search(query="...") or to=web_search (query: "...")
+      const shortCallRe = new RegExp(`to=(${TOOL_NAMES_PAT})\\s*\\(([^)\\n]{1,320})\\)`, 'gi');
       while ((m = shortCallRe.exec(src)) !== null) {
         const name = m[1].toLowerCase();
         const argRaw = m[2].trim();
         const a = {};
-        const kvRe = /([a-z_][a-z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^,\s)]+))/gi;
+        const kvRe = /([a-z_][a-z0-9_]*)\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|([^,\s)]+))/gi;
         let kvm;
         while ((kvm = kvRe.exec(argRaw)) !== null) {
           a[kvm[1].toLowerCase()] = (kvm[2] !== undefined ? kvm[2] : (kvm[3] !== undefined ? kvm[3] : kvm[4])).trim();
@@ -872,13 +944,14 @@
           : { title: 'AST Repo Map unavailable', text: 'Bridge offline and no active IDE file.', error: true, needsFollowup: true };
       }
       if (call.name === 'trinity_super_search') {
-        const cleanQ = resolveWebQuery(call.payload, state.messages) || call.payload;
+        const cleanQ = sanitizeSearchQuery(call.payload) || call.payload;
         try {
           const r = await fetch(`http://127.0.0.1:8766/brain/trinity_federated?q=${encodeURIComponent(cleanQ)}&limit=6`);
           if (r.ok) {
             const d = await r.json();
             const hits = d.hits || [];
             if (hits.length) {
+              recordEvidenceBatch(cleanQ, hits);
               const fmt = hits.map((h, i) => `[${i + 1}] [${h.source || h.kind} · ${h.freshness || 'LOCAL'}] ${h.title}${compactUrlForPrompt(h.url)}\n${h.excerpt || ''}`).join('\n\n');
               return { title: `Trinity v2 Super-RAG: "${cleanQ}" (${hits.length} hits · ${d.intent})`, text: fmt, error: false, needsFollowup: true };
             }
@@ -888,6 +961,7 @@
           const w = await global.ConstructUKnowledge.search(cleanQ, 'web');
           const hits = (w.results || []).slice(0, 6);
           if (hits.length) {
+            recordEvidenceBatch(cleanQ, hits);
             const fmt = hits.map((h, i) => `[${i + 1}] [${h.source || 'Web'}] ${h.title}${compactUrlForPrompt(h.url)}\n${h.snippet || ''}`).join('\n\n');
             return { title: `Trinity v2 Super-RAG: "${cleanQ}" (${hits.length} hits)`, text: fmt, error: false, needsFollowup: true };
           }
@@ -898,6 +972,7 @@
         const know = global.ConstructUKnowledge;
         const d = know && know.inspectGithub ? await know.inspectGithub(call.payload, call.repo || (String(call.payload || '').includes('/') && !String(call.payload || '').includes(' ') ? call.payload : '')) : null;
         if (!d || !d.ok) return { title: 'GitHub Inspect failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        recordEvidenceBatch(d.repo || call.payload, d.results || []);
         const lines = (d.results || []).map((r) => `${r.title} (${r.url})\n${r.snippet}`).join('\n\n');
         const extra = [
           d.latestRelease ? `Latest Release: ${d.latestRelease.tag} (${d.latestRelease.url})` : '',
@@ -911,6 +986,7 @@
         const repo = call.repo || (String(call.payload || '').includes('/') && !String(call.payload || '').includes(' ') ? call.payload : '');
         const d = know && know.inspectHf ? await know.inspectHf(call.payload, repo, call.kind || 'models') : null;
         if (!d || !d.ok) return { title: 'Model Hub Inspect failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        recordEvidenceBatch(d.repo || call.payload, d.results || []);
         const lines = (d.results || []).map((r) => `${r.title} (${r.url})\n${r.snippet}`).join('\n\n');
         const extra = [
           d.config ? `config.json: ${JSON.stringify(d.config).slice(0, 900)}` : '',
@@ -922,6 +998,7 @@
         const know = global.ConstructUKnowledge;
         const d = know && know.inspectKaggle ? await know.inspectKaggle(call.payload) : null;
         if (!d || !d.ok) return { title: 'ML Benchmarks failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        recordEvidenceBatch(call.payload, d.results || []);
         const lines = (d.results || []).map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.snippet}`).join('\n\n');
         return { title: `ML Benchmarks: "${call.payload}" (${(d.results || []).length})`, text: lines || 'No matches.', error: false, needsFollowup: true };
       }
@@ -931,6 +1008,7 @@
         const aid = call.id || (/^\d{4}\.\d{4,5}(?:v\d+)?$/.test(raw) ? raw : '');
         const d = know && know.inspectArxiv ? await know.inspectArxiv(aid ? '' : raw, aid) : null;
         if (!d || !d.ok) return { title: 'Preprint Read failed', text: (d && d.error) || 'Unavailable', error: true, needsFollowup: true };
+        recordEvidenceBatch(aid || raw, d.results || []);
         const lines = (d.results || []).map((r, i) => `[${i + 1}] ${r.title} (${r.url})\n${r.body || r.snippet}`).join('\n\n');
         return { title: `Preprints: "${aid || raw}" (${(d.results || []).length})`, text: lines || 'No papers found.', error: false, needsFollowup: true };
       }
@@ -1058,14 +1136,16 @@
         return { title: 'RSI engine unavailable', text: 'rsi-engine.js not loaded.', error: true, needsFollowup: false };
       }
       if (call.name === 'web_search') {
-        const cleanQ = resolveWebQuery(call.payload, state.messages) || call.payload;
+        const cleanQ = sanitizeSearchQuery(call.payload) || call.payload;
         try {
           if (global.ConstructUWebNavigator && typeof global.ConstructUWebNavigator.search === 'function') {
             const res = await global.ConstructUWebNavigator.search(cleanQ, 'web');
             if (res && Array.isArray(res.results) && res.results.length) hook('renderResearchResults', res);
             const hits = (res && res.results ? res.results : []).slice(0, 6);
             if (!hits.length) return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
-            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Live Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n');
+            recordEvidenceBatch(cleanQ, hits);
+            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Live Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n')
+              + '\n\n(Answer directly from these verified facts; only call fetch_url with an exact URL explicitly shown above — never invent URLs.)';
             return { title: `Web Search: "${cleanQ}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
           }
           if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
@@ -1073,7 +1153,9 @@
             if (res && Array.isArray(res.results) && res.results.length) hook('renderResearchResults', res);
             const hits = (res && res.results ? res.results : []).slice(0, 6);
             if (!hits.length) return { title: `Web Search: "${cleanQ}" (0 results)`, text: 'No live results returned.', error: false, needsFollowup: true };
-            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Live Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n');
+            recordEvidenceBatch(cleanQ, hits);
+            const formatted = hits.map((r, i) => `[${i + 1}] [${r.source || 'Live Web'}] ${r.title}${compactUrlForPrompt(r.url)}\n${r.snippet || ''}`).join('\n\n')
+              + '\n\n(Answer directly from these verified facts; only call fetch_url with an exact URL explicitly shown above — never invent URLs.)';
             return { title: `Web Search: "${cleanQ}" (${hits.length} sources)`, text: formatted, error: false, needsFollowup: true };
           }
         } catch (err) {
@@ -1087,11 +1169,13 @@
           if (global.ConstructUWebNavigator && typeof global.ConstructUWebNavigator.navigate === 'function') {
             const r = await global.ConstructUWebNavigator.navigate(targetUrl);
             if (!r || !r.ok) return { title: `Navigate failed`, text: (r && r.error) || 'Could not load URL.', error: true, needsFollowup: true };
+            recordEvidenceBatch(targetUrl, [{ source: 'Page', title: r.page.title || r.page.domain || targetUrl, url: targetUrl, snippet: String(r.snapshot || '').slice(0, 120) }]);
             return { title: `Browsing: ${String(r.page.title || r.page.domain).slice(0, 52)}`, text: r.snapshot, error: false, needsFollowup: true };
           }
           if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.fetchPage === 'function') {
             const d = await global.ConstructUKnowledge.fetchPage(targetUrl);
             if (!d || !d.ok) return { title: `Read Webpage failed`, text: (d && d.error) || 'Could not fetch URL.', error: true, needsFollowup: true };
+            recordEvidenceBatch(targetUrl, [{ source: 'Page', title: d.title || targetUrl, url: d.url || targetUrl, snippet: String(d.text || '').slice(0, 120) }]);
             return { title: `Read Webpage: ${String(d.title || targetUrl).slice(0, 56)}`, text: `URL: ${d.url}\nTitle: ${d.title}\n\n${String(d.text || '').slice(0, 3500)}`, error: false, needsFollowup: true };
           }
         } catch (err) {
@@ -1133,6 +1217,7 @@
             });
             const d = await r.json();
             if (!d.ok) return { title: `DB Fetch blocked/failed (${call.id})`, text: d.error || 'Error', error: true, needsFollowup: true };
+            recordEvidenceBatch(q || call.id, [{ source: 'DB', title: `${call.id}: ${q || d.url}`, url: d.url, snippet: String(d.snippet || '').slice(0, 120) }]);
             return {
               title: `DB Live: ${call.id} (HTTP ${d.status} · leaf ${String(d.leafHash || '').slice(0, 8)})`,
               text: `${d.url}\n\n${String(d.snippet || '').slice(0, 3600)}`,
@@ -2254,6 +2339,7 @@
         const thinkOn = (opts && typeof opts.thinkOverride === 'boolean') ? opts.thinkOverride : (state.settings.feqThink === true);
         body.think = thinkOn;
         body.mode = state.settings.feqMode || 'turbo';
+        body.temperature = 0.2;
         body.max_tokens = thinkOn ? 1536 : 768;
       }
       const res = await fetch(state.settings.endpoint, {
@@ -2499,15 +2585,12 @@
       }
 
       const academicOrMcIntent = /(?:answer choices|which of the following|\n\s*[A-D][.)]\s|\b(theorem|lemma|manifold|invariant|protein|enzyme|gene|molecule|reaction|proof|century|dynasty|who wrote|who discovered|who proved|what year|molecular formula|ph |pka)\b)/i.test(text);
-      const followUpPhraseIntent = /\b(?:what'?s|whats|what\s+is)\s+(?:the\s+deal\s+(?:with|in|on)|going\s+on\s+(?:with|in)|happening\s+(?:with|in))\b|\b(?:tell\s+me\s+more|more\s+(?:details|info|context))\s+(?:about|on|for)\b|\b(?:explain|summarize)\s+(?:the\s+)?(?:situation|story|latest|news)\s+(?:in|with|on|about|around)\b|\b(?:why\s+did\s+that\s+happen|follow[- ]?up\s+on)\b/i.test(text);
-      const trimmedWords = text.trim().split(/\s+/).filter(Boolean);
-      const isTrivialChatter = /^(?:hi|hello|hey|yo|thanks|thank you|ok|okay|cool|nice|got it|who are you|how are you|what can you do)[!.?]*$/i.test(text.trim());
-      const shortPostWebFollowUp = Boolean(state.lastTurnUsedWeb) && !isTrivialChatter && trimmedWords.length <= 14
-        && (/^(?:what|whats|what's|who|where|when|why|how|which|is|are|was|were|did|does|do|can|could|will|tell|explain|more)\b/i.test(text.trim()) || /\?\s*$/.test(text.trim()));
-      const autoWebIntent = !state.webOnSend && (academicOrMcIntent || followUpPhraseIntent || shortPostWebFollowUp || /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|news|headlines?|top stories|trending|what'?s happening|whats happening|recent events|updates? on|live updates?|u\.?s\.?\s*news|world news|tech news|business news|sports news|science news|politics|stock|stocks|market|markets|election|hurricane|earthquake|storm|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026|github repo|hugging ?face|kaggle competition|arxiv paper|sota benchmark)\b/i.test(text));
-      const needsDateContext = state.webOnSend || autoWebIntent || /\b(today|todays|tonight|tomorrow|now|current|date|day|time|schedule|game|weather|news|score|year)\b/i.test(text);
-      const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages, { afterNewsTurn: Boolean(state.lastWebTopicWasNews) }) : '';
+      const autoWebIntent = !state.webOnSend && (academicOrMcIntent || /\b(top news|latest news|breaking news|headlines?|top stories|weather|forecast|temperature|stock price|price of)\b/i.test(text));
+      const needsTimeStamp = /\b(time|kickoff|tonight|now|weather|schedule)\b/i.test(text);
+      const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages) : '';
       let liveWebCard = null;
+      let currentEvidenceBatchId = '';
+      const turnToolTraces = [];
       if (state.webOnSend || autoWebIntent) {
         liveWebCard = createLiveWebCard(resolvedWebQuery);
         const webRow = document.createElement('div');
@@ -2542,18 +2625,17 @@
           webHits = optRagRes.passages.slice(0, 5).map((p) => ({ title: p.title, url: p.url, snippet: p.text, source: p.source }));
         }
         hydrateLiveWebCard(liveWebCard, resolvedWebQuery, webHits);
-        state.lastTurnUsedWeb = true;
-        state.lastWebTopicWasNews = /\b(news|headlines?|top stories|trending|breaking|world news|u\.?s\.?\s*news|politics|election|military|warship|strike|hurricane|earthquake|storm)\b/i.test(resolvedWebQuery)
-          || webHits.some((r) => /\b(news|reuters|associated press|apnews|bloomberg|foxnews|cnn|cbsnews|nbcnews|abcnews|bbc|thehill|guardian|politico|rss)\b/i.test(`${r.source || ''} ${r.url || ''}`));
+        if (webHits.length) {
+          currentEvidenceBatchId = recordEvidenceBatch(resolvedWebQuery, webHits);
+          const compactSum = buildCompactToolSummary(webHits, '');
+          if (compactSum) turnToolTraces.push({ name: 'web_search', query: resolvedWebQuery, summary: compactSum });
+        }
         if (optRagRes && optRagRes.ok && optRagRes.evidence_confidence && optRagRes.evidence_confidence !== 'low' && optRagRes.prompt_pack) {
           state.contextItems.push({ kind: 'web', label: 'Option-RAG Ranked Evidence (verify against first principles before selecting)', content: optRagRes.prompt_pack });
         } else if (webHits.length) {
           const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title}${compactUrlForPrompt(r.url)}: ${r.snippet}`).join('\n');
-          state.contextItems.push({ kind: 'web', label: 'Live Web & Breaking News Facts (fetched live right now — answer directly using these facts/headlines with source names & dates; keep distinct headlines separate — never blend unrelated stories (e.g. weather and geopolitics) together; NEVER claim you lack real-time access or have a knowledge cutoff when facts are provided below; never print boot logs or tool lists)', content: summary });
+          state.contextItems.push({ kind: 'web', label: 'Live Web & Breaking News Facts (fetched live right now — answer directly using these facts/headlines with source names & dates; keep distinct headlines separate — never blend unrelated stories together; NEVER claim you lack real-time access or have a knowledge cutoff when facts are provided below; never print boot logs or tool lists)', content: summary });
         }
-      } else {
-        state.lastTurnUsedWeb = false;
-        state.lastWebTopicWasNews = false;
       }
 
       const imageItems = state.contextItems.filter((c) => c.isImage && c.dataUrl);
@@ -2637,9 +2719,9 @@
       const sparseBodyContext = (global.ConstructUBodyOrgans && typeof global.ConstructUBodyOrgans.buildSparseContextBlock === 'function')
         ? global.ConstructUBodyOrgans.buildSparseContextBlock(text)
         : '';
-      const dateStampBlock = needsDateContext
-        ? `[Current local date/time: ${new Date().toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}]\n`
-        : '';
+      const dateStampBlock = needsTimeStamp
+        ? `[Now: ${new Date().toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}]\n`
+        : `[Date: ${new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}]\n`;
       const dynamicPerTurnContext = `${dateStampBlock}${liveIdeBlock}${memBlock}${skillBlock}${ragContext}${sparseBodyContext}`;
       const finalUserText = (dynamicPerTurnContext ? `${dynamicPerTurnContext.trim()}\n\n` : '') + promptToSend + contextBlock;
       const finalUserContent = (imageItems.length && state.settings.provider === 'openai')
@@ -2652,12 +2734,26 @@
         .replace(/<think>[\s\S]*?<\/think>/gi, '')
         .replace(/<think>[\s\S]*$/gi, '')
         .trim();
-      const rawPriorMsgs = state.messages
-        .map((m) => ({
-          role: m.role,
-          content: m.role === 'assistant' ? stripThinkBlocks(m.content) : m.content,
-        }))
-        .filter((m) => !(m.role === 'assistant' && !String(m.content || '').trim()));
+      const isMuseHistory = /muse-glimmer/i.test(state.settings.model || '');
+      const traceIdxs = [];
+      state.messages.forEach((m, i) => {
+        if (m && m.role === 'assistant' && m.toolTrace && m.toolTrace.summary) traceIdxs.push(i);
+      });
+      const keepTraceSet = new Set(traceIdxs.slice(-2));
+      const rawPriorMsgs = [];
+      state.messages.forEach((m, i) => {
+        if (!m) return;
+        if (m.role === 'assistant') {
+          const cleanContent = stripThinkBlocks(m.content);
+          if (!cleanContent) return;
+          if (keepTraceSet.has(i)) {
+            rawPriorMsgs.push(...formatToolTraceMessages(m.toolTrace, isLocalFeq, isMuseHistory));
+          }
+          rawPriorMsgs.push({ role: 'assistant', content: cleanContent });
+        } else {
+          rawPriorMsgs.push({ role: m.role, content: m.content });
+        }
+      });
       const priorMsgs = (global.ConstructUTrinityMemory && typeof global.ConstructUTrinityMemory.compressHistory === 'function')
         ? global.ConstructUTrinityMemory.compressHistory(rawPriorMsgs, 1400).messages
         : rawPriorMsgs;
@@ -2894,6 +2990,10 @@
             const tr = await executeAutonomousTool(call);
             if (loopGuard) loopGuard.recordResult(call.name, call.payload, tr.error);
             turnToolOutcomes.push({ name: call.name, lang: call.lang, error: tr.error });
+            if (!tr.error && ['web_search', 'trinity_super_search', 'github_inspect', 'hf_inspect', 'kaggle_inspect', 'arxiv_read', 'fetch_url', 'browse_page', 'lookup_db'].includes(call.name)) {
+              const compactSum = buildCompactToolSummary(null, tr.text);
+              if (compactSum) turnToolTraces.push({ name: call.name, query: String(call.url || call.payload || '').slice(0, 140), summary: compactSum });
+            }
             outcomes[idx] = tr;
             if (tr.needsFollowup) needsFollowup = true;
             if (call.name === 'run_code' && tr.error && selfHealCount < 2) {
@@ -2929,14 +3029,39 @@
             break;
           }
           workingMsgs.push({ role: 'assistant', content: stripThinkBlocks(roundText) || cleaned || 'Calling tool.' });
-          workingMsgs.push({ role: 'user', content: results.join('\n\n') + '\n\nNow answer the user using these verified tool results.' });
+          if (isLocalFeq) {
+            const isMuseModel = /muse-glimmer/i.test(state.settings.model || '');
+            let totalToolChars = 0;
+            const TOTAL_TOOL_BUDGET = 2400;
+            for (let i = 0; i < calls.length; i++) {
+              const out = outcomes[i];
+              if (!out) continue;
+              const rem = Math.max(0, TOTAL_TOOL_BUDGET - totalToolChars);
+              if (rem <= 0) break;
+              const cap = Math.min(1400, rem);
+              const toolTxt = String(out.text || '').slice(0, cap);
+              totalToolChars += toolTxt.length;
+              const toolName = String(calls[i].name || 'tool');
+              workingMsgs.push({
+                role: 'tool',
+                name: toolName,
+                content: isMuseModel
+                  ? `<tool_output name="${toolName}">\n${toolTxt}\n</tool_output>`
+                  : `[${toolName}]\n${toolTxt}`,
+              });
+            }
+          } else {
+            workingMsgs.push({ role: 'user', content: results.join('\n\n') + '\n\nNow answer the user using these verified tool results.' });
+          }
           activeBubble = document.createElement('div');
           activeBubble.className = 'cu-followup-reply';
           activeBubble.innerHTML = `<span class="or-muted">${state.settings.feqThink === true ? 'Thinking…' : 'Working…'}</span>`;
           aiBubble.appendChild(activeBubble);
         }
         fullReply = finalReply;
-        state.messages.push({ role: 'assistant', content: fullReply });
+        const asstEntry = { role: 'assistant', content: fullReply };
+        if (turnToolTraces.length) asstEntry.toolTrace = turnToolTraces.slice(-1)[0];
+        state.messages.push(asstEntry);
         if (global.ConstructURsiEngine && typeof global.ConstructURsiEngine.distillTurn === 'function') {
           global.ConstructURsiEngine.distillTurn(text, fullReply, turnToolOutcomes);
         }
@@ -3016,8 +3141,7 @@
     function resetChatCanvas() {
       state.messages = [];
       state.contextItems = [];
-      state.lastTurnUsedWeb = false;
-      state.lastWebTopicWasNews = false;
+      state.evidenceLedger = [];
       state.activeChatId = uid('chat');
       try { localStorage.removeItem(STORAGE.activeChat); } catch (_e) { }
       renderContextChips();
@@ -3033,8 +3157,7 @@
       const c = cm.getChat(chatId);
       if (!c) return false;
       state.activeChatId = c.id;
-      state.lastTurnUsedWeb = false;
-      state.lastWebTopicWasNews = false;
+      state.evidenceLedger = [];
       try { localStorage.setItem(STORAGE.activeChat, c.id); } catch (_e) { }
       state.messages = (c.messages || []).map((m) => {
         const entry = { role: m.role, content: m.content };

@@ -34,7 +34,7 @@ impl AppState {
         json!({
             "ok": meta.ready,
             "embedded": true,
-            "engine": "feq-v4.7.2-native",
+            "engine": "feq-v4.7.3-native",
             "active_model": meta.active_model,
             "loading_model": meta.loading_model,
             "arch": meta.arch,
@@ -140,7 +140,7 @@ pub fn spawn_embedded_server(state: AppState) {
                 return;
             }
         };
-        eprintln!("[feq_embedded] Native FEQ v4.7.2 HTTP server listening on http://127.0.0.1:8080");
+        eprintln!("[feq_embedded] Native FEQ v4.7.3 HTTP server listening on http://127.0.0.1:8080");
         for stream in listener.incoming() {
             if let Ok(s) = stream {
                 let st = state.clone();
@@ -455,7 +455,7 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 .or_else(|| req.get("think").and_then(|v| v.as_bool()))
                 .unwrap_or(false);
             let is_muse = meta_now.arch.as_deref() == Some("muse_glimmer_1_5_30b");
-            let temp = req.get("temperature").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
+            let temp = req.get("temperature").and_then(|v| v.as_f64()).unwrap_or(0.2) as f32;
             let top_p = req.get("top_p").and_then(|v| v.as_f64()).unwrap_or(0.95) as f32;
             let default_top_k = if is_muse { 64 } else { 20 };
             let top_k = req.get("top_k").and_then(|v| v.as_i64()).unwrap_or(default_top_k) as i32;

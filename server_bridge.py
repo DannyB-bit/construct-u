@@ -49,7 +49,7 @@ from knowledge_merkle import (
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.33.1"
+VERSION = "1.34.0"
 
 BODY_STORE = BodyStore()
 IMMUNE = ImmuneSystemBackend(BODY_STORE)

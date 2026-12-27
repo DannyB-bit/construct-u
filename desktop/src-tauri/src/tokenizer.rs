@@ -398,6 +398,41 @@ fn escape_mg_special(val: &str) -> String {
         .replace("<video>", "< video>")
 }
 
+fn utc_today_iso() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // Howard Hinnant civil-from-days (exact Gregorian UTC YYYY-MM-DD, zero deps)
+    let z = (secs / 86_400) as i64 + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02}", y, m, d)
+}
+
+fn extract_mg_compact_call_name(body: &str) -> Option<String> {
+    let idx = body.find("to=")?;
+    let rest = &body[idx + 3..];
+    let paren = rest.find('(')?;
+    let name = rest[..paren].trim();
+    if !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+    {
+        Some(name.to_string())
+    } else {
+        None
+    }
+}
+
 fn extract_mg_tool_name(body: &str) -> String {
     if let Some(idx) = body.find("<atem:invoke") {
         let rest = &body[idx..];
@@ -407,6 +442,9 @@ fn extract_mg_tool_name(body: &str) -> String {
                 return after[..end].to_string();
             }
         }
+    }
+    if let Some(cname) = extract_mg_compact_call_name(body) {
+        return cname;
     }
     if let Some(idx) = body.find("<tool_output") {
         let rest = &body[idx..];
@@ -443,6 +481,7 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
             .to_string(),
     );
     sys_parts.push("Knowledge cutoff: 2026-02-28.".to_string());
+    sys_parts.push(format!("Current date: {}.", utc_today_iso()));
     sys_parts.extend(system_extra);
     // Trained Meta reasoning_effort buckets: low=8, medium=32, high=256, xhigh=512
     sys_parts.push(format!("Reasoning strength: {}.", if think { 256 } else { 8 }));
@@ -485,7 +524,7 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
             out.push_str(&body);
             out.push_str("<|eot|>");
         } else if r == "assistant" {
-            if body.contains("<atem:function_calls>") {
+            if body.contains("<atem:function_calls>") || extract_mg_compact_call_name(&body).is_some() {
                 let tn = extract_mg_tool_name(&body);
                 last_tool_name = tn.clone();
                 out.push_str(&format!("<|start|>assistant to={}<|message|>{}<|eot|>", tn, body));
@@ -568,6 +607,13 @@ pub fn build_qwen4_prompt_ids(
         let r_low = r.to_ascii_lowercase();
         if r_low == "tool" {
             ids.extend(tok.encode(&format!("<|im_start|>tool\n{}\n<|im_end|>\n", content)));
+        } else if r_low == "assistant" {
+            ids.extend(tok.encode("<|im_start|>assistant\n"));
+            if !content.trim_start().starts_with("<think>") {
+                ids.push(Q4_THINK_OPEN);
+                ids.push(Q4_THINK_CLOSE);
+            }
+            ids.extend(tok.encode(&format!("{}<|im_end|>\n", content)));
         } else {
             ids.extend(tok.encode(&format!("<|im_start|>{}\n{}<|im_end|>\n", r_low, content)));
         }
@@ -1091,5 +1137,37 @@ mod tests {
         let trimmed = trim_messages_to_budget(&tok, false, &msgs, true, 40);
         assert!(trimmed.len() <= 40);
         assert!(trimmed.contains(&248045)); // <|im_start|>
+    }
+
+    #[test]
+    fn qwen4_history_inserts_think_pair_and_tool_role() {
+        let tok = mini_tokenizer();
+        let msgs = vec![
+            ("user".to_string(), "Hello".to_string()),
+            ("assistant".to_string(), "Hi".to_string()),
+            ("tool".to_string(), "res".to_string()),
+            ("user".to_string(), "Hello".to_string()),
+        ];
+        let ids = build_qwen4_prompt_ids(&tok, &msgs, false);
+        let open_count = ids.iter().filter(|&&x| x == Q4_THINK_OPEN).count();
+        let close_count = ids.iter().filter(|&&x| x == Q4_THINK_CLOSE).count();
+        // Once for past assistant turn without <think>, once for trailing generation prompt
+        assert_eq!(open_count, 2);
+        assert_eq!(close_count, 2);
+    }
+
+    #[test]
+    fn muse_prompt_has_current_date_compact_call_and_tool_output() {
+        let msgs = vec![
+            ("system".to_string(), "// Function schemas".to_string()),
+            ("user".to_string(), "News?".to_string()),
+            ("assistant".to_string(), "to=web_search(query=\"Cuba news\")".to_string()),
+            ("tool".to_string(), "1. Headline".to_string()),
+        ];
+        let p = build_muse_glimmer_prompt(&msgs, false);
+        assert!(p.contains("Current date: 20"));
+        assert!(p.contains("<|start|>assistant to=web_search<|message|>to=web_search(query=\"Cuba news\")<|eot|>"));
+        assert!(p.contains("<|start|>tool web_search<|message|><tool_output name=\"web_search\">\n1. Headline\n</tool_output><|eot|>"));
+        assert!(p.ends_with("<|start|>assistant to="));
     }
 }
