@@ -34,7 +34,7 @@ impl AppState {
         json!({
             "ok": meta.ready,
             "embedded": true,
-            "engine": "feq-v4.6-native",
+            "engine": "feq-v4.7.2-native",
             "active_model": meta.active_model,
             "loading_model": meta.loading_model,
             "arch": meta.arch,
@@ -140,7 +140,7 @@ pub fn spawn_embedded_server(state: AppState) {
                 return;
             }
         };
-        eprintln!("[feq_embedded] Native FEQ v4.6 HTTP server listening on http://127.0.0.1:8080");
+        eprintln!("[feq_embedded] Native FEQ v4.7.2 HTTP server listening on http://127.0.0.1:8080");
         for stream in listener.incoming() {
             if let Ok(s) = stream {
                 let st = state.clone();

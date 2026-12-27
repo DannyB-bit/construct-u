@@ -1,4 +1,4 @@
-# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.33.0)
+# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.33.1)
 
 > Read this file first if you are an AI agent, LLM, MCP client, or A2A peer working with **Construct U**.
 

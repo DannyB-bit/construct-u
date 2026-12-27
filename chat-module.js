@@ -336,6 +336,9 @@
       let s = String(raw || '').trim();
       s = s.replace(/^["'`]+|["'`]+$/g, '').trim();
       s = s.replace(/^(?:i'?ll|i will|let me|please|can you|could you|hey|ok(?:ay)?)[,\s]+(?:please\s+)?(?:search(?:\s+the\s+web)?|look\s+up|find|check|tell\s+me|get|show\s+me)(?:\s+for)?\s+/i, '');
+      s = s.replace(/^(?:what'?s|whats|what\s+is)\s+(?:the\s+deal\s+(?:with|in|on)|going\s+on\s+(?:with|in)|happening\s+(?:with|in))\s+/i, '');
+      s = s.replace(/^(?:tell\s+me\s+more|more\s+(?:details|info|context))\s+(?:about|on|for)\s+/i, '');
+      s = s.replace(/^(?:explain|summarize)\s+(?:the\s+)?(?:situation|story|latest|news)\s+(?:in|with|on|about|around)\s+/i, '');
       s = s.replace(/^(?:at\s+)?what\s+time\s+(?:do|does|is|are)\s+/i, '');
       s = s.replace(/^(?:what\s+(?:is|are|was|were)|when\s+(?:is|does|do)|who\s+(?:is|won))\s+/i, '');
       s = s.replace(/^(?:the|a|an)\s+/i, '');
@@ -343,7 +346,7 @@
       return s;
     }
 
-    function resolveWebQuery(rawText, priorMessages) {
+    function resolveWebQuery(rawText, priorMessages, opts) {
       const cleaned = sanitizeSearchQuery(rawText);
       const words = cleaned.split(/\s+/).filter(Boolean);
       const isShortFollowUp = words.length <= 3
@@ -365,6 +368,10 @@
           }
           return dedup.join(' ').trim();
         }
+      }
+      if (opts && opts.afterNewsTurn && words.length >= 1 && words.length <= 6
+        && !/\b(news|weather|price|prices|score|scores|stock|stocks|forecast|schedule|kickoff)\b/i.test(cleaned)) {
+        return `${cleaned} news`;
       }
       return cleaned || String(rawText || '').trim();
     }
@@ -2492,9 +2499,14 @@
       }
 
       const academicOrMcIntent = /(?:answer choices|which of the following|\n\s*[A-D][.)]\s|\b(theorem|lemma|manifold|invariant|protein|enzyme|gene|molecule|reaction|proof|century|dynasty|who wrote|who discovered|who proved|what year|molecular formula|ph |pka)\b)/i.test(text);
-      const autoWebIntent = !state.webOnSend && (academicOrMcIntent || /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|news|headlines?|top stories|trending|what'?s happening|whats happening|recent events|updates? on|live updates?|u\.?s\.?\s*news|world news|tech news|business news|sports news|science news|politics|stock|stocks|market|markets|election|hurricane|earthquake|storm|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026|github repo|hugging ?face|kaggle competition|arxiv paper|sota benchmark)\b/i.test(text));
+      const followUpPhraseIntent = /\b(?:what'?s|whats|what\s+is)\s+(?:the\s+deal\s+(?:with|in|on)|going\s+on\s+(?:with|in)|happening\s+(?:with|in))\b|\b(?:tell\s+me\s+more|more\s+(?:details|info|context))\s+(?:about|on|for)\b|\b(?:explain|summarize)\s+(?:the\s+)?(?:situation|story|latest|news)\s+(?:in|with|on|about|around)\b|\b(?:why\s+did\s+that\s+happen|follow[- ]?up\s+on)\b/i.test(text);
+      const trimmedWords = text.trim().split(/\s+/).filter(Boolean);
+      const isTrivialChatter = /^(?:hi|hello|hey|yo|thanks|thank you|ok|okay|cool|nice|got it|who are you|how are you|what can you do)[!.?]*$/i.test(text.trim());
+      const shortPostWebFollowUp = Boolean(state.lastTurnUsedWeb) && !isTrivialChatter && trimmedWords.length <= 14
+        && (/^(?:what|whats|what's|who|where|when|why|how|which|is|are|was|were|did|does|do|can|could|will|tell|explain|more)\b/i.test(text.trim()) || /\?\s*$/.test(text.trim()));
+      const autoWebIntent = !state.webOnSend && (academicOrMcIntent || followUpPhraseIntent || shortPostWebFollowUp || /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|news|headlines?|top stories|trending|what'?s happening|whats happening|recent events|updates? on|live updates?|u\.?s\.?\s*news|world news|tech news|business news|sports news|science news|politics|stock|stocks|market|markets|election|hurricane|earthquake|storm|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026|github repo|hugging ?face|kaggle competition|arxiv paper|sota benchmark)\b/i.test(text));
       const needsDateContext = state.webOnSend || autoWebIntent || /\b(today|todays|tonight|tomorrow|now|current|date|day|time|schedule|game|weather|news|score|year)\b/i.test(text);
-      const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages) : '';
+      const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages, { afterNewsTurn: Boolean(state.lastWebTopicWasNews) }) : '';
       let liveWebCard = null;
       if (state.webOnSend || autoWebIntent) {
         liveWebCard = createLiveWebCard(resolvedWebQuery);
@@ -2530,12 +2542,18 @@
           webHits = optRagRes.passages.slice(0, 5).map((p) => ({ title: p.title, url: p.url, snippet: p.text, source: p.source }));
         }
         hydrateLiveWebCard(liveWebCard, resolvedWebQuery, webHits);
+        state.lastTurnUsedWeb = true;
+        state.lastWebTopicWasNews = /\b(news|headlines?|top stories|trending|breaking|world news|u\.?s\.?\s*news|politics|election|military|warship|strike|hurricane|earthquake|storm)\b/i.test(resolvedWebQuery)
+          || webHits.some((r) => /\b(news|reuters|associated press|apnews|bloomberg|foxnews|cnn|cbsnews|nbcnews|abcnews|bbc|thehill|guardian|politico|rss)\b/i.test(`${r.source || ''} ${r.url || ''}`));
         if (optRagRes && optRagRes.ok && optRagRes.evidence_confidence && optRagRes.evidence_confidence !== 'low' && optRagRes.prompt_pack) {
           state.contextItems.push({ kind: 'web', label: 'Option-RAG Ranked Evidence (verify against first principles before selecting)', content: optRagRes.prompt_pack });
         } else if (webHits.length) {
           const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title}${compactUrlForPrompt(r.url)}: ${r.snippet}`).join('\n');
-          state.contextItems.push({ kind: 'web', label: 'Live Web & Breaking News Facts (fetched live right now — answer directly using these facts/headlines with source names & dates; NEVER claim you lack real-time access or have a knowledge cutoff when facts are provided below; never print boot logs or tool lists)', content: summary });
+          state.contextItems.push({ kind: 'web', label: 'Live Web & Breaking News Facts (fetched live right now — answer directly using these facts/headlines with source names & dates; keep distinct headlines separate — never blend unrelated stories (e.g. weather and geopolitics) together; NEVER claim you lack real-time access or have a knowledge cutoff when facts are provided below; never print boot logs or tool lists)', content: summary });
         }
+      } else {
+        state.lastTurnUsedWeb = false;
+        state.lastWebTopicWasNews = false;
       }
 
       const imageItems = state.contextItems.filter((c) => c.isImage && c.dataUrl);
@@ -2998,6 +3016,8 @@
     function resetChatCanvas() {
       state.messages = [];
       state.contextItems = [];
+      state.lastTurnUsedWeb = false;
+      state.lastWebTopicWasNews = false;
       state.activeChatId = uid('chat');
       try { localStorage.removeItem(STORAGE.activeChat); } catch (_e) { }
       renderContextChips();
@@ -3013,6 +3033,8 @@
       const c = cm.getChat(chatId);
       if (!c) return false;
       state.activeChatId = c.id;
+      state.lastTurnUsedWeb = false;
+      state.lastWebTopicWasNews = false;
       try { localStorage.setItem(STORAGE.activeChat, c.id); } catch (_e) { }
       state.messages = (c.messages || []).map((m) => {
         const entry = { role: m.role, content: m.content };

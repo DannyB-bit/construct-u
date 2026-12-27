@@ -1,5 +1,5 @@
-// Construct U Service Worker (v1.33.0) — Offline-First PWA Shell for iOS, iPadOS, Android, Tablets & Desktop
-const CACHE_NAME = 'construct-u-shell-v1330';
+// Construct U Service Worker (v1.33.1) — Offline-First PWA Shell for iOS, iPadOS, Android, Tablets & Desktop
+const CACHE_NAME = 'construct-u-shell-v1331';
 const SHELL_ASSETS = [
   './',
   './index.html',
