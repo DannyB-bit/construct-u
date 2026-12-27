@@ -327,6 +327,21 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
             let val = native_arxiv_search(&q, &id);
             write_json(&mut writer, 200, "OK", &val)
         }
+        ("GET", "/v1/web/option_rag") => {
+            let q = extract_query_param(raw_path, "q").unwrap_or_default();
+            let val = native_option_rag(&q);
+            write_json(&mut writer, 200, "OK", &val)
+        }
+        ("POST", "/v1/web/option_rag") => {
+            let req: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
+            let q = req
+                .get("question")
+                .or_else(|| req.get("q"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let val = native_option_rag(q);
+            write_json(&mut writer, 200, "OK", &val)
+        }
         ("POST", "/v1/feq/warm") => {
             let req: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
             let messages = parse_messages(&req);
@@ -952,6 +967,169 @@ fn native_arxiv_search(query: &str, id: &str) -> Value {
     json!({ "ok": true, "query": if !aid.is_empty() { aid } else { q }, "results": results })
 }
 
+fn is_hle_contaminated(text: &str) -> bool {
+    let low = text.to_lowercase();
+    low.contains("cais/hle")
+        || low.contains("humanity's last exam")
+        || low.contains("humanitys_last_exam")
+        || low.contains("hle-diamond")
+        || low.contains("hle-rolling")
+        || low.contains("hle:3r2s:")
+}
+
+fn reconstruct_openalex_abstract_rs(inv: &Value) -> String {
+    let Some(map) = inv.as_object() else {
+        return String::new();
+    };
+    let mut pairs: Vec<(usize, &str)> = Vec::new();
+    for (word, pos_val) in map {
+        if let Some(arr) = pos_val.as_array() {
+            for p in arr {
+                if let Some(idx) = p.as_u64() {
+                    if idx < 180 {
+                        pairs.push((idx as usize, word.as_str()));
+                    }
+                }
+            }
+        }
+    }
+    pairs.sort_by_key(|(i, _)| *i);
+    let mut s = pairs
+        .into_iter()
+        .map(|(_, w)| w)
+        .collect::<Vec<_>>()
+        .join(" ");
+    if s.chars().count() > 600 {
+        s = s.chars().take(600).collect();
+    }
+    s
+}
+
+fn native_option_rag(question: &str) -> Value {
+    let q_trim = question.trim();
+    if q_trim.is_empty() {
+        return json!({ "ok": false, "error": "Empty question", "passages": [], "candidate_options": [], "evidence_confidence": "low" });
+    }
+    let t0 = std::time::Instant::now();
+    // Compact search query: strip LaTeX punctuation and take first 7 informative words
+    let cleaned: String = q_trim
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' { c } else { ' ' })
+        .collect();
+    let core_q = cleaned
+        .split_whitespace()
+        .filter(|w| w.len() >= 4)
+        .take(7)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut passages: Vec<Value> = Vec::new();
+    std::thread::scope(|s| {
+        let wiki_h = s.spawn(|| {
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_millis(1800)).build();
+            let url = format!(
+                "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch={}&gsrlimit=4&prop=extracts|info&exintro=1&explaintext=1&exchars=900&inprop=url&format=json",
+                url_encode_component(&core_q)
+            );
+            let mut out = Vec::new();
+            if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.33 (+https://TheAiCollective.art)").call() {
+                if let Ok(d) = resp.into_json::<Value>() {
+                    if let Some(pages) = d.pointer("/query/pages").and_then(|v| v.as_object()) {
+                        for p in pages.values() {
+                            let title = p.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                            let ext = p.get("extract").and_then(|v| v.as_str()).unwrap_or("");
+                            let href = p.get("fullurl").and_then(|v| v.as_str()).unwrap_or("");
+                            if !title.is_empty() && !ext.is_empty() && !is_hle_contaminated(ext) && !is_hle_contaminated(href) {
+                                let snip: String = ext.chars().take(320).collect();
+                                out.push(json!({ "title": title, "url": href, "source": "Encyclopedia", "text": snip, "score": 5.0 }));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        });
+        let wd_h = s.spawn(|| {
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_millis(1500)).build();
+            let ent_q = core_q.split_whitespace().take(3).collect::<Vec<_>>().join(" ");
+            let url = format!(
+                "https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language=en&limit=3&format=json",
+                url_encode_component(&ent_q)
+            );
+            let mut out = Vec::new();
+            if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.33 (+https://TheAiCollective.art)").call() {
+                if let Ok(d) = resp.into_json::<Value>() {
+                    if let Some(items) = d.get("search").and_then(|v| v.as_array()) {
+                        for it in items {
+                            let lbl = it.get("label").and_then(|v| v.as_str()).unwrap_or("");
+                            let desc = it.get("description").and_then(|v| v.as_str()).unwrap_or("");
+                            let uri = it.get("concepturi").and_then(|v| v.as_str()).unwrap_or("");
+                            if !lbl.is_empty() && !desc.is_empty() && !is_hle_contaminated(desc) {
+                                out.push(json!({ "title": lbl, "url": uri, "source": "Entity Facts", "text": format!("{}: {}", lbl, desc), "score": 3.5 }));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        });
+        let oa_h = s.spawn(|| {
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_millis(2000)).build();
+            let url = format!(
+                "https://api.openalex.org/works?search={}&per-page=3&select=id,doi,title,publication_year,abstract_inverted_index&mailto=research@theaicollective.art",
+                url_encode_component(&core_q)
+            );
+            let mut out = Vec::new();
+            if let Ok(resp) = agent.get(&url).set("User-Agent", "ConstructU/1.33 (+https://TheAiCollective.art)").call() {
+                if let Ok(d) = resp.into_json::<Value>() {
+                    if let Some(rows) = d.get("results").and_then(|v| v.as_array()) {
+                        for w in rows {
+                            let title = w.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                            let href = w.get("doi").or_else(|| w.get("id")).and_then(|v| v.as_str()).unwrap_or("");
+                            let abs = w.get("abstract_inverted_index").map(reconstruct_openalex_abstract_rs).unwrap_or_default();
+                            if !title.is_empty() && !is_hle_contaminated(title) && !is_hle_contaminated(&abs) {
+                                let snip: String = (if abs.is_empty() { title.to_string() } else { format!("{} — {}", title, abs) }).chars().take(320).collect();
+                                out.push(json!({ "title": title, "url": href, "source": "Research Abstracts", "text": snip, "score": 5.5 }));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        });
+        for h in [oa_h, wiki_h, wd_h] {
+            if let Ok(rows) = h.join() {
+                passages.extend(rows);
+            }
+        }
+    });
+    let conf = if passages.len() >= 4 {
+        "high"
+    } else if passages.len() >= 2 {
+        "medium"
+    } else {
+        "low"
+    };
+    let mut lines = vec![format!("[Option-RAG Grounded Evidence | confidence={}]", conf)];
+    for (i, p) in passages.iter().take(5).enumerate() {
+        lines.push(format!(
+            "[{}] ({} · {}): {}",
+            i + 1,
+            p.get("source").and_then(|v| v.as_str()).unwrap_or("Web"),
+            p.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+            p.get("text").and_then(|v| v.as_str()).unwrap_or("")
+        ));
+    }
+    json!({
+        "ok": true,
+        "query": core_q,
+        "evidence_confidence": conf,
+        "candidate_options": [],
+        "passages": passages,
+        "prompt_pack": lines.join("\n"),
+        "latency_ms": t0.elapsed().as_millis() as u64
+    })
+}
+
 fn native_live_web_search(query: &str) -> Value {
     let q = query.trim();
     if q.is_empty() {
@@ -963,17 +1141,53 @@ fn native_live_web_search(query: &str) -> Value {
         let wx_h = s.spawn(|| native_live_weather(q));
         let rss_h = s.spawn(|| {
             let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build();
-            let rss_url = format!(
-                "https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
-                url_encode_component(q)
-            );
+            let low = q.to_lowercase();
+            let is_news = low.contains("news") || low.contains("headline") || low.contains("top stories");
+            let is_generic = is_news
+                && low
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|w| !w.is_empty())
+                    .all(|w| {
+                        matches!(
+                            w,
+                            "top" | "latest" | "breaking" | "today" | "todays" | "current" | "daily"
+                                | "main" | "major" | "live" | "news" | "headline" | "headlines"
+                                | "story" | "stories" | "update" | "updates" | "u" | "s" | "us"
+                                | "usa" | "america" | "american" | "national" | "world" | "global"
+                                | "international" | "tech" | "technology" | "ai" | "business"
+                                | "economy" | "finance" | "market" | "markets" | "sports" | "sport"
+                                | "science" | "health" | "in" | "the" | "of" | "for" | "and"
+                        )
+                    });
+            let rss_url = if is_generic {
+                if low.contains("u.s") || low.contains(" us") || low.starts_with("us ") || low.contains("usa") || low.contains("america") || low.contains("national") {
+                    "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-US&gl=US&ceid=US:en".to_string()
+                } else if low.contains("world") || low.contains("global") || low.contains("international") {
+                    "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en".to_string()
+                } else if low.contains("tech") {
+                    "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en".to_string()
+                } else if low.contains("business") || low.contains("economy") || low.contains("finance") || low.contains("market") {
+                    "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en".to_string()
+                } else if low.contains("sport") {
+                    "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en".to_string()
+                } else if low.contains("science") {
+                    "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en".to_string()
+                } else {
+                    "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en".to_string()
+                }
+            } else {
+                format!(
+                    "https://news.google.com/rss/search?q={}&hl=en-US&gl=US&ceid=US:en",
+                    url_encode_component(q)
+                )
+            };
             agent
                 .get(&rss_url)
-                .set("User-Agent", "Mozilla/5.0 ConstructU/1.32")
+                .set("User-Agent", "Mozilla/5.0 ConstructU/1.33")
                 .call()
                 .ok()
                 .and_then(|r| r.into_string().ok())
-                .map(|xml| parse_rss_items(&xml, 5))
+                .map(|xml| parse_rss_items(&xml, 6))
                 .unwrap_or_default()
         });
         let gh_h = if matches!(intent, "code" | "ml-research" | "datasets") {

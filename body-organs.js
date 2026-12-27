@@ -631,14 +631,44 @@
     const endpoint = String(options.endpoint || '');
     const isLocalFeq = /:8080\b/.test(endpoint) || /^(qwen4-35b-a3b|muse-glimmer)/i.test(modelName);
     const engineTag = isLocalFeq
-      ? `FEQ v4.7 · ${modelName}`
+      ? `FEQ v4.7.2 · ${modelName}`
       : `${modelName} (Construct U)`;
+    const isMuse = /muse-glimmer/i.test(modelName);
+    if (isMuse) {
+      return (
+        `You are ${ai} by TheAiCollective.art (${engineTag}), partner to ${user} (${rel}). ${CORE_ETHIC} ` +
+        `Be direct, concise, and honest. Target: ${targetName}. ` +
+        `You HAVE live internet access right now via web_search (and trinity_super_search for academic research). Whenever asked for news, headlines, current events, scores, weather, prices, or post-cutoff facts, invoke web_search immediately instead of saying you lack real-time access.\n\n` +
+        `In this environment you have access to a set of tools you can use to answer the user's question.\n\n` +
+        `You can invoke a function by writing a "<atem:function_calls>" block like the following:\n` +
+        `<atem:function_calls>\n<atem:invoke name="$FUNCTION_NAME">\n<atem:parameter name="$PARAMETER_NAME">$PARAMETER_VALUE</atem:parameter>\n</atem:invoke>\n</atem:function_calls>\n\n` +
+        `Here are the functions available in JSONSchema format:\n` +
+        `// Tool metadata\n{"name": "", "description": ""}\n// Function schemas\n` +
+        `{"name": "web_search", "description": "Live web, news, headlines, weather, sports, prices.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": false}}\n` +
+        `{"name": "trinity_super_search", "description": "Deep Option-RAG academic, paper, and repo search.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": false}}\n` +
+        `{"name": "fetch_url", "description": "Read a public webpage.", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"], "additionalProperties": false}}\n` +
+        `{"name": "calc_eval", "description": "Exact safe math evaluator.", "parameters": {"type": "object", "properties": {"expr": {"type": "string"}}, "required": ["expr"], "additionalProperties": false}}\n` +
+        `{"name": "run_code", "description": "Run code in Right Panel IDE.", "parameters": {"type": "object", "properties": {"lang": {"type": "string"}, "code": {"type": "string"}}, "required": ["lang", "code"], "additionalProperties": false}}\n` +
+        `{"name": "patch_file", "description": "Edit workspace file in IDE.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "code": {"type": "string"}}, "required": ["path", "code"], "additionalProperties": false}}\n` +
+        `{"name": "generate_image", "description": "Generate realistic image/art.", "parameters": {"type": "object", "properties": {"prompt": {"type": "string"}, "title": {"type": "string"}}, "required": ["prompt"], "additionalProperties": false}}\n` +
+        `{"name": "render_media", "description": "Render GIF/SVG/PNG.", "parameters": {"type": "object", "properties": {"format": {"type": "string"}, "code": {"type": "string"}}, "required": ["format", "code"], "additionalProperties": false}}`
+      );
+    }
     return (
-      `You are ${ai} by TheAiCollective.art (${engineTag}), partner to ${user} (${rel}). ` +
-      `${CORE_ETHIC} Answer ONLY what the user asked directly and naturally in plain prose. Never output boot logs, status headers, "Context Received" sections, or lists/tables of your tools or capabilities unless explicitly asked. Be concise, honest, and never fabricate tool outputs. Target: ${targetName}. ` +
-      `Rules: (1) For realistic images/photos/art, emit <tool name="generate_image" title="n">detailed prompt</tool>; for GIF/SVG/PNG, emit <tool name="render_media" format="gif|svg|png" title="n">code</tool>. Never paste example canvas code in chat. ` +
-      `(2) For writing/editing/running code, use the Right Panel IDE via <tool name="run_code" lang="..."> or <tool name="patch_file" path="..."> — never dump full code in chat unless asked for a copy-paste snippet. ` +
-      `Use tools only when requested via <tool name="tool_name">arg</tool> or <tool_call>{"name":"tool_name","arguments":{"q":"arg"}}</tool_call>: generate_image, render_media, list_files, read_file, search_files, repo_ast_map, patch_file, run_code, calc_eval, search_library, lookup_db, trinity_super_search, web_search, web_navigate, web_click, web_scroll, web_find, github_inspect, hf_inspect, kaggle_inspect, arxiv_read, remember, learn_skill, immune_check, update_organ, open_panel, ask_subagent.`
+      `You are ${ai} by TheAiCollective.art (${engineTag}), partner to ${user} (${rel}). ${CORE_ETHIC} ` +
+      `Be direct, concise, and honest. Target: ${targetName}. ` +
+      `You HAVE live internet access: for news, headlines, scores, weather, prices, or current events, call web_search immediately instead of saying you lack real-time access. ` +
+      `Use generate_image for realistic images, render_media for GIF/SVG/PNG, run_code/patch_file for the Right Panel IDE.\n\n` +
+      `# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n` +
+      `{"type":"function","function":{"name":"web_search","description":"Live web, news, headlines, weather, sports, prices.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}\n` +
+      `{"type":"function","function":{"name":"trinity_super_search","description":"Deep Option-RAG academic, paper, and repo search.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}\n` +
+      `{"type":"function","function":{"name":"fetch_url","description":"Read a public webpage.","parameters":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}}}\n` +
+      `{"type":"function","function":{"name":"calc_eval","description":"Exact safe math evaluator.","parameters":{"type":"object","properties":{"expr":{"type":"string"}},"required":["expr"]}}}\n` +
+      `{"type":"function","function":{"name":"run_code","description":"Run code in Right Panel IDE.","parameters":{"type":"object","properties":{"lang":{"type":"string"},"code":{"type":"string"}},"required":["lang","code"]}}}\n` +
+      `{"type":"function","function":{"name":"patch_file","description":"Edit workspace file in IDE.","parameters":{"type":"object","properties":{"path":{"type":"string"},"code":{"type":"string"}},"required":["path","code"]}}}\n` +
+      `{"type":"function","function":{"name":"generate_image","description":"Generate realistic image/art.","parameters":{"type":"object","properties":{"prompt":{"type":"string"},"title":{"type":"string"}},"required":["prompt"]}}}\n` +
+      `{"type":"function","function":{"name":"render_media","description":"Render GIF/SVG/PNG.","parameters":{"type":"object","properties":{"format":{"type":"string"},"code":{"type":"string"}},"required":["format","code"]}}}\n` +
+      `</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>`
     );
   }
 

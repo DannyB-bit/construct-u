@@ -16,7 +16,7 @@
     if (/\b(kaggle|competition|leaderboard|dataset|benchmark|eval metric)\b/.test(low)) return 'datasets';
     if (/\b(arxiv|paper|preprint|theorem|ablation|transformer|quantiz|speculative|lora|moe|diffusion|huggingface|hugging face|gguf|safetensors|model card)\b/.test(low)) return 'ml-research';
     if (/\b(github|repo|rust|python|typescript|javascript|c\+\+|compiler|crate|npm|pypi|stack|exception|bug|error|api|sdk)\b/.test(low)) return 'code';
-    if (/\b(nfl|nba|mlb|nhl|game|score|kickoff|weather|forecast|bitcoin|btc|eth|solana|stock|news|today|tonight)\b/.test(low)) return 'live-news';
+    if (/\b(news|headlines?|top stories|trending|u\.?s\.?|breaking|latest|nfl|nba|mlb|nhl|game|score|kickoff|weather|forecast|bitcoin|btc|eth|solana|stock|stocks|market|markets|today|tonight)\b/.test(low)) return 'live-news';
     return 'general';
   }
 
@@ -42,7 +42,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ items: items.slice(0, 12), ttl_s: 0 }),
-      }).catch(() => {});
+      }).catch(() => { });
     } catch (_e) { /* ignore when bridge offline */ }
   }
 
@@ -298,17 +298,67 @@
       }
     },
     openalex: {
-      name: 'Research',
+      name: 'Research Abstracts',
       proto: 'live://research',
       group: ['web', 'academic'],
+      weight: 2.0,
       async run(q) {
-        const d = await fetchJsonWithTimeout(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=5`);
-        return (d.results || []).map((w) => ({
-          title: w.title || 'Untitled paper',
-          url: w.doi ? (w.doi.startsWith('http') ? w.doi : `https://doi.org/${w.doi}`) : (w.id || ''),
-          snippet: `${w.publication_year || ''} · cited by ${w.cited_by_count || 0}${w.primary_location?.source?.display_name ? ' · ' + w.primary_location.source.display_name : ''}`,
-          source: 'Research'
-        })).filter((x) => x.url);
+        const d = await fetchJsonWithTimeout(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=5&select=id,doi,title,publication_year,cited_by_count,abstract_inverted_index,primary_location&mailto=research@theaicollective.art`);
+        return (d.results || []).map((w) => {
+          let abs = '';
+          const inv = w.abstract_inverted_index;
+          if (inv && typeof inv === 'object') {
+            const words = [];
+            for (const [word, positions] of Object.entries(inv)) {
+              if (!Array.isArray(positions)) continue;
+              for (const p of positions) {
+                if (Number.isInteger(p) && p >= 0 && p < 160) words[p] = word;
+              }
+            }
+            abs = words.filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 260);
+          }
+          const meta = `${w.publication_year || ''} · cited ${w.cited_by_count || 0}${w.primary_location?.source?.display_name ? ' · ' + w.primary_location.source.display_name : ''}`;
+          return {
+            title: w.title || 'Untitled paper',
+            url: w.doi ? (w.doi.startsWith('http') ? w.doi : `https://doi.org/${w.doi}`) : (w.id || ''),
+            snippet: abs ? `${meta} — ${abs}` : meta,
+            source: 'Research Abstracts'
+          };
+        }).filter((x) => x.url);
+      }
+    },
+    entityFacts: {
+      name: 'Entity Facts',
+      proto: 'live://entities',
+      group: ['web', 'academic'],
+      weight: 1.7,
+      async run(q) {
+        const d = await fetchJsonWithTimeout(`https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(q.slice(0, 72))}&language=en&limit=4&format=json&origin=*`, 3200);
+        return (d?.search || []).filter((x) => x.label && x.description).map((x) => ({
+          title: x.label,
+          url: String(x.concepturi || x.url || '').replace(/^\/\//, 'https://'),
+          snippet: x.description,
+          source: 'Entity Facts'
+        }));
+      }
+    },
+    lifeSciences: {
+      name: 'Life Sciences',
+      proto: 'live://bio',
+      group: ['web', 'academic'],
+      weight: 1.9,
+      async run(q) {
+        if (!/\b(gene|protein|dna|rna|enzyme|cell|receptor|antibody|virus|bacteri|species|clinical|disease|syndrome|cancer|molecule|acid|catalyst|synthesis|chemistry|biology|medicine|pathway|neuron|mutation)\b/i.test(q)) {
+          return [];
+        }
+        const d = await fetchJsonWithTimeout(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=${encodeURIComponent(q.slice(0, 96))}&format=json&resultType=core&pageSize=3`, 3600);
+        const rows = d?.resultList?.result || [];
+        return rows.map((r) => ({
+          title: stripHtml(r.title || ''),
+          url: r.doi ? `https://doi.org/${r.doi}` : (r.pmid ? `https://europepmc.org/article/MED/${r.pmid}` : 'https://europepmc.org'),
+          snippet: stripHtml(r.abstractText || '').slice(0, 260),
+          source: 'Life Sciences'
+        })).filter((x) => x.title);
       }
     },
     mdn: {
@@ -402,7 +452,7 @@
                 });
               }
             }
-          } catch (_e) {}
+          } catch (_e) { }
         }
         return out;
       }
@@ -532,7 +582,8 @@
       if (intent === 'ml-research' && ['Model Hub', 'Preprints', 'Open Code'].includes(run.name)) weight *= 1.4;
       if (intent === 'datasets' && ['ML Benchmarks', 'Model Hub', 'Preprints'].includes(run.name)) weight *= 1.45;
       if (intent === 'code' && ['Open Code', 'Dev Q&A', 'Web Docs', 'Rust Crates', 'JS Packages', 'Py Packages'].includes(run.name)) weight *= 1.3;
-      if (intent === 'live-news' && ['Live Sports', 'Live Markets', 'Live News'].includes(run.name)) weight *= 1.35;
+      if (intent === 'live-news' && run.name === 'Live News') weight *= 2.2;
+      else if (intent === 'live-news' && ['Live Sports', 'Live Markets'].includes(run.name)) weight *= 1.35;
       run.items.forEach((item, idx) => {
         const key = normUrl(item.url);
         if (!key) return;
@@ -543,6 +594,7 @@
         if (entities.some((e) => hay.includes(e))) delta *= 1.2;
         if (qLow.length >= 3 && `${item.title} ${item.snippet}`.toLowerCase().includes(qLow)) delta += 0.015 * weight;
         if (item.source === 'Live Sports' || item.source === 'Live Weather' || item.source === 'Live Markets') delta += 0.18;
+        else if (item.source === 'Live News' && intent === 'live-news') delta += 0.16;
         else if (item.source === 'Live News' || item.source === 'Local Brain') delta += 0.09;
         entry.rrf += delta;
         if (!entry.sources.includes(item.source)) entry.sources.push(item.source);
@@ -603,8 +655,15 @@
     });
 
     // Soft-deadline early cutoff: return promptly once SOFT_DEADLINE_MS elapses if we already have hits
+    const intentHint = classifyIntent(q);
     const deadline = new Promise((resolve) => setTimeout(resolve, SOFT_DEADLINE_MS));
     await Promise.race([Promise.all(promises), deadline]);
+    if (intentHint === 'live-news' && !completed.some((r) => r.name === 'Live News')) {
+      const liveChPromise = promises[selected.findIndex((c) => c.name === 'Live News')];
+      if (liveChPromise) {
+        await Promise.race([liveChPromise, new Promise((resolve) => setTimeout(resolve, 1500))]);
+      }
+    }
     const hasEarlyHits = completed.some((r) => r.ok && r.items && r.items.length > 0);
     if (!hasEarlyHits) {
       await Promise.all(promises);
@@ -642,6 +701,30 @@
     const base = bridgeUrl || 'http://127.0.0.1:8766';
     const qs = `q=${encodeURIComponent(q || '')}&id=${encodeURIComponent(id || '')}`;
     return (await fetchFirstJson([`${base}/web/arxiv?${qs}`, `http://127.0.0.1:8080/v1/web/arxiv?${qs}`], 5000)) || { ok: false, error: 'Preprints lookup unavailable', results: [] };
+  }
+
+  async function optionSearch(question, options, opts = {}) {
+    const base = bridgeUrl || 'http://127.0.0.1:8766';
+    const body = JSON.stringify({
+      question: String(question || ''),
+      options: Array.isArray(options) ? options : null,
+      max_chars: Number(opts.maxChars || 1750),
+      allow_se: opts.allowSe !== false,
+    });
+    for (const url of [`${base}/web/option_rag`, 'http://127.0.0.1:8080/v1/web/option_rag']) {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 3200);
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ctrl.signal });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && d.ok) return d;
+        }
+      } catch (_e) { /* fall through */ } finally {
+        clearTimeout(tid);
+      }
+    }
+    return { ok: false, evidence_confidence: 'low', candidate_options: [], passages: [], prompt_pack: '' };
   }
 
   /* 3. GROUNDED CITATION DIGEST (REAL SNIPPETS ONLY — ZERO HALLUCINATION) */
@@ -780,12 +863,13 @@
   }
 
   const api = {
-    version: '2.0.0',
+    version: '2.1.0',
     RRF_K,
     classifyIntent,
     setBridgeUrl,
     channelNames: () => Object.values(CHANNELS).map((c) => c.name),
     search,
+    optionSearch,
     fetchPage,
     inspectGithub,
     inspectHf,

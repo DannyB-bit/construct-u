@@ -56,6 +56,7 @@ pub struct SimpleBPE {
     bpe_ranks: HashMap<(String, String), usize>,
     b2u: [char; 256],
     u2b: HashMap<char, u8>,
+    special_set: std::collections::HashSet<String>,
     special_re: Option<Regex>,
     pre_re: Regex,
     word_cache: std::sync::Mutex<HashMap<String, Vec<i32>>>,
@@ -117,11 +118,31 @@ impl SimpleBPE {
             }
         }
 
-        let mut specials: Vec<String> = vocab
+        let mut special_set: std::collections::HashSet<String> = vocab
             .keys()
             .filter(|t| t.starts_with("<|") && t.ends_with("|>"))
             .cloned()
             .collect();
+        if let Some(added) = d.get("added_tokens").and_then(|v| v.as_array()) {
+            for at in added {
+                if let Some(tok_s) = at.get("content").and_then(|v| v.as_str()) {
+                    let is_spec = at.get("special").and_then(|v| v.as_bool()).unwrap_or(false)
+                        || matches!(
+                            tok_s,
+                            "<tool_call>"
+                                | "</tool_call>"
+                                | "<tool_response>"
+                                | "</tool_response>"
+                                | "<think>"
+                                | "</think>"
+                        );
+                    if is_spec && vocab.contains_key(tok_s) {
+                        special_set.insert(tok_s.to_string());
+                    }
+                }
+            }
+        }
+        let mut specials: Vec<String> = special_set.into_iter().collect();
         specials.sort_by(|a, b| b.len().cmp(&a.len()));
         let special_re = if specials.is_empty() {
             None
@@ -155,6 +176,7 @@ impl SimpleBPE {
             bpe_ranks,
             b2u,
             u2b,
+            special_set,
             special_re,
             pre_re,
             word_cache: std::sync::Mutex::new(HashMap::new()),
@@ -293,7 +315,7 @@ impl SimpleBPE {
             let Some(t) = self.id_to_tok.get(id) else {
                 continue;
             };
-            if t.starts_with("<|") && t.ends_with("|>") {
+            if self.special_set.contains(t) {
                 if !bytes.is_empty() {
                     out.push_str(&String::from_utf8_lossy(&bytes));
                     bytes.clear();
@@ -323,7 +345,7 @@ impl SimpleBPE {
         let Some(t) = self.id_to_tok.get(&id) else {
             return;
         };
-        if t.starts_with("<|") && t.ends_with("|>") {
+        if self.special_set.contains(t) {
             if !out_bytes.is_empty() {
                 out_text.push_str(&String::from_utf8_lossy(out_bytes));
                 out_bytes.clear();
@@ -376,6 +398,28 @@ fn escape_mg_special(val: &str) -> String {
         .replace("<video>", "< video>")
 }
 
+fn extract_mg_tool_name(body: &str) -> String {
+    if let Some(idx) = body.find("<atem:invoke") {
+        let rest = &body[idx..];
+        if let Some(nidx) = rest.find("name=\"") {
+            let after = &rest[nidx + 6..];
+            if let Some(end) = after.find('"') {
+                return after[..end].to_string();
+            }
+        }
+    }
+    if let Some(idx) = body.find("<tool_output") {
+        let rest = &body[idx..];
+        if let Some(nidx) = rest.find("name=\"") {
+            let after = &rest[nidx + 6..];
+            if let Some(end) = after.find('"') {
+                return after[..end].to_string();
+            }
+        }
+    }
+    "web_search".to_string()
+}
+
 pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> String {
     let mut system_extra: Vec<String> = Vec::new();
     let mut history: Vec<(&str, &str)> = Vec::new();
@@ -389,6 +433,9 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
             history.push((role.trim(), content.as_str()));
         }
     }
+    let has_tools = system_extra
+        .iter()
+        .any(|s| s.contains("<atem:function_calls>") || s.contains("// Function schemas"));
 
     let mut sys_parts: Vec<String> = Vec::new();
     sys_parts.push(
@@ -399,22 +446,37 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
     sys_parts.extend(system_extra);
     // Trained Meta reasoning_effort buckets: low=8, medium=32, high=256, xhigh=512
     sys_parts.push(format!("Reasoning strength: {}.", if think { 256 } else { 8 }));
-    sys_parts.push(
-        "Use the appropriate recipient for each message:\n\n\
-        - \"self\": private reasoning and tool planning.\n\
-        - \"commentary\": user-visible intermediate updates while the assistant will continue working, \
-        including messages sent to the user before or between tool calls.\n\
-        - \"user\": messages that end the assistant turn, such as a completed response or clarification \
-        question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n\
-        # Valid recipients: \"self\", \"commentary\", \"user\"."
-            .to_string(),
-    );
+    if has_tools {
+        sys_parts.push(
+            "Use the appropriate recipient for each message:\n\n\
+            - \"self\": private reasoning and tool planning.\n\
+            - \"commentary\": user-visible intermediate updates while the assistant will continue working, \
+            including messages sent to the user before or between tool calls.\n\
+            - \"tool\" or \"[tool name]\": the name of the tool to call.\n\
+            - \"user\": messages that end the assistant turn, such as a completed response or clarification \
+            question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n\
+            # Valid recipients: \"self\", \"commentary\", \"[func_name] (e.g., web_search)\", \"user\"."
+                .to_string(),
+        );
+    } else {
+        sys_parts.push(
+            "Use the appropriate recipient for each message:\n\n\
+            - \"self\": private reasoning and tool planning.\n\
+            - \"commentary\": user-visible intermediate updates while the assistant will continue working, \
+            including messages sent to the user before or between tool calls.\n\
+            - \"user\": messages that end the assistant turn, such as a completed response or clarification \
+            question that waits for the user's reply; do not use for pre-tool updates or partial responses.\n\n\
+            # Valid recipients: \"self\", \"commentary\", \"user\"."
+                .to_string(),
+        );
+    }
 
     let mut out = String::new();
     out.push_str("<|begin_of_text|><|start|>system<|message|>");
     out.push_str(&sys_parts.join("\n\n"));
     out.push_str("<|eot|>");
 
+    let mut last_tool_name = "web_search".to_string();
     for (role, content) in history {
         let r = role.to_ascii_lowercase();
         let body = escape_mg_special(content);
@@ -423,9 +485,27 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
             out.push_str(&body);
             out.push_str("<|eot|>");
         } else if r == "assistant" {
-            out.push_str("<|start|>assistant to=user<|message|>");
-            out.push_str(&body);
-            out.push_str("<|eot|>");
+            if body.contains("<atem:function_calls>") {
+                let tn = extract_mg_tool_name(&body);
+                last_tool_name = tn.clone();
+                out.push_str(&format!("<|start|>assistant to={}<|message|>{}<|eot|>", tn, body));
+            } else {
+                out.push_str("<|start|>assistant to=user<|message|>");
+                out.push_str(&body);
+                out.push_str("<|eot|>");
+            }
+        } else if r == "tool" {
+            let tn = if body.contains("<tool_output") {
+                extract_mg_tool_name(&body)
+            } else {
+                last_tool_name.clone()
+            };
+            let inner = if body.contains("<tool_output") {
+                body
+            } else {
+                format!("<tool_output name=\"{}\">\n{}\n</tool_output>", tn, body)
+            };
+            out.push_str(&format!("<|start|>tool {}<|message|>{}<|eot|>", tn, inner));
         } else {
             out.push_str("<|start|>");
             out.push_str(&r);
@@ -436,6 +516,8 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
     }
     if think {
         out.push_str("<|start|>assistant");
+    } else if has_tools {
+        out.push_str("<|start|>assistant to=");
     } else {
         out.push_str("<|start|>assistant to=user<|message|>");
     }
@@ -455,18 +537,45 @@ pub fn build_qwen4_prompt_ids(
     messages: &[(String, String)],
     think: bool,
 ) -> Vec<i32> {
-    let mut ids = Vec::new();
+    let effort = if think { "high" } else { "off" };
+    let effort_hdr = format!("Reasoning effort is set to {}.", effort);
+    let mut sys_parts: Vec<String> = Vec::new();
+    let mut rest: Vec<(&str, &str)> = Vec::new();
     for (role, content) in messages {
-        let r = role.trim().to_ascii_lowercase();
-        let seg = format!("<|im_start|>{}\n{}<|im_end|>\n", r, content);
-        ids.extend(tok.encode(&seg));
+        let r = role.trim();
+        if r.eq_ignore_ascii_case("system") || r.eq_ignore_ascii_case("developer") {
+            let trimmed = content.trim();
+            if !trimmed.is_empty() {
+                sys_parts.push(trimmed.to_string());
+            }
+        } else {
+            rest.push((r, content.as_str()));
+        }
+    }
+    let full_sys = if sys_parts.is_empty() {
+        effort_hdr
+    } else {
+        let joined = sys_parts.join("\n\n");
+        if joined.starts_with("Reasoning effort is set to ") {
+            joined
+        } else {
+            format!("{}\n\n{}", effort_hdr, joined)
+        }
+    };
+    let mut ids = Vec::new();
+    ids.extend(tok.encode(&format!("<|im_start|>system\n{}<|im_end|>\n", full_sys)));
+    for (r, content) in rest {
+        let r_low = r.to_ascii_lowercase();
+        if r_low == "tool" {
+            ids.extend(tok.encode(&format!("<|im_start|>tool\n{}\n<|im_end|>\n", content)));
+        } else {
+            ids.extend(tok.encode(&format!("<|im_start|>{}\n{}<|im_end|>\n", r_low, content)));
+        }
     }
     ids.extend(tok.encode("<|im_start|>assistant\n"));
+    ids.push(Q4_THINK_OPEN);
     if !think {
-        ids.push(Q4_THINK_OPEN);
-        ids.push(271);
         ids.push(Q4_THINK_CLOSE);
-        ids.push(271);
     }
     ids
 }
@@ -489,7 +598,13 @@ pub fn split_muse_glimmer_output(raw: &str) -> (String, String) {
     }
 
     let user_marker = "to=user<|message|>";
-    let mut content = if let Some(pos) = raw.rfind(user_marker) {
+    let mut content = if let Some(start_idx) = raw.find("<atem:function_calls>") {
+        if let Some(end_rel) = raw[start_idx..].find("</atem:function_calls>") {
+            &raw[start_idx..start_idx + end_rel + "</atem:function_calls>".len()]
+        } else {
+            &raw[start_idx..]
+        }
+    } else if let Some(pos) = raw.rfind(user_marker) {
         &raw[pos + user_marker.len()..]
     } else if let Some(pos) = raw.find(open_self) {
         if !raw[pos + open_self.len()..].contains("<|eom|>") {
@@ -547,10 +662,14 @@ impl MuseStreamFilter {
     const TOKENS: &'static [&'static str] = &[
         "<|start|>assistant to=self<|message|>",
         "<|start|>assistant to=commentary<|message|>",
+        "<|start|>assistant to=web_search<|message|>",
+        "<|start|>assistant to=trinity_super_search<|message|>",
         "<|start|>assistant to=user<|message|>",
         "<|start|>assistant",
         "to=self<|message|>",
         "to=commentary<|message|>",
+        "to=web_search<|message|>",
+        "to=trinity_super_search<|message|>",
         "to=user<|message|>",
         "<|eom|>",
         "<|eot|>",
@@ -589,7 +708,34 @@ impl MuseStreamFilter {
                 }
             }
 
-            // 1. Check exact match at start of buffer (longest first).
+            // 1. Strip arbitrary tool recipient headers like `web_search<|message|>` or `to=web_search<|message|>`
+            if let Some(mpos) = self.buf.find("<|message|>") {
+                let prefix = &self.buf[..mpos];
+                let clean_pfx = prefix.trim_start_matches("<|start|>assistant").trim();
+                let is_valid_recip = clean_pfx.starts_with("to=")
+                    || (!clean_pfx.is_empty()
+                        && clean_pfx.len() <= 40
+                        && clean_pfx.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')));
+                if is_valid_recip {
+                    let is_self = clean_pfx == "self" || clean_pfx == "to=self";
+                    let drain_end = mpos + "<|message|>".len();
+                    self.buf.drain(..drain_end);
+                    self.trim_leading_ws = true;
+                    self.seen_channel = true;
+                    if is_self {
+                        if !self.in_think {
+                            out.push_str("<think>");
+                            self.in_think = true;
+                        }
+                    } else if self.in_think {
+                        out.push_str("</think>\n");
+                        self.in_think = false;
+                    }
+                    continue;
+                }
+            }
+
+            // 2. Check exact match at start of buffer (longest first).
             let mut matched: Option<&'static str> = None;
             for &tok in Self::TOKENS {
                 if self.buf.starts_with(tok) {
@@ -880,7 +1026,7 @@ mod tests {
         let tok = mini_tokenizer();
         let msgs = vec![("user".to_string(), "Hello".to_string())];
         let ids = build_qwen4_prompt_ids(&tok, &msgs, false);
-        assert!(ids.ends_with(&[Q4_THINK_OPEN, 271, Q4_THINK_CLOSE, 271]));
+        assert!(ids.ends_with(&[Q4_THINK_OPEN, Q4_THINK_CLOSE]));
     }
 
     #[test]

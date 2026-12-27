@@ -370,7 +370,7 @@
     }
 
     function renderToolTags(target, text) {
-      const toolRe = new RegExp(`<tool\\s+name=["'](${TOOL_NAMES_PAT})["'](?:\\s+[^>]*)?(?:\\/>|>([\\s\\S]*?)(?:<\\/tool>|$))|<tool_call>([\\s\\S]*?)(?:<\\/tool_call>|$)`, 'gi');
+      const toolRe = new RegExp(`<tool\\s+name=["'](${TOOL_NAMES_PAT})["'](?:\\s+[^>]*)?(?:\\/>|>([\\s\\S]*?)(?:<\\/tool>|$))|<tool_call>([\\s\\S]*?)(?:<\\/tool_call>|$)|<atem:function_calls>([\\s\\S]*?)(?:<\\/atem:function_calls>|$)`, 'gi');
       let cursor = 0;
       let m;
       while ((m = toolRe.exec(text)) !== null) {
@@ -378,7 +378,16 @@
         let kind = (m[1] || '').toLowerCase();
         const tagHead = m[0].slice(0, Math.max(0, m[0].indexOf('>') + 1));
         if (!kind && m[3]) {
-          try { kind = String(JSON.parse(m[3].trim()).name || 'tool').toLowerCase(); } catch (_e) { kind = 'tool'; }
+          const inner = m[3].trim();
+          const fnM = inner.match(/<function=([a-zA-Z0-9_]+)>/i);
+          if (fnM) {
+            kind = fnM[1].toLowerCase();
+          } else {
+            try { kind = String(JSON.parse(inner).name || 'tool').toLowerCase(); } catch (_e) { kind = 'tool'; }
+          }
+        } else if (!kind && m[4]) {
+          const invM = m[4].match(/<atem:invoke\s+name=["']([a-zA-Z0-9_.-]+)["']/i);
+          kind = invM ? invM[1].split('.').pop().toLowerCase() : 'tool';
         }
         const langM = tagHead.match(/\blang=["']([^"']+)["']/i);
         const skillM = tagHead.match(/\bskill=["']([^"']+)["']/i);
@@ -392,7 +401,7 @@
         const organName = organM ? organM[1] : '';
         const aiName = aiM ? aiM[1] : '';
         const dbId = dbIdM ? dbIdM[1] : '';
-        const closed = /<\/tool(?:_call)?>$/i.test(m[0]) || m[0].endsWith('/>');
+        const closed = /<\/(?:tool|tool_call|atem:function_calls)>$/i.test(m[0]) || m[0].endsWith('/>');
         const pill = document.createElement('span');
         pill.className = 'cu-tool-pill';
         const label = kind === 'web_search' ? 'Web Search'
@@ -516,12 +525,54 @@
           calls.push(item);
         }
       }
-      // Also support native Qwen4 / Hermes JSON <tool_call>{"name":"...","arguments":{...}}</tool_call>
+      // Also support native Qwen4 XML <tool_call><function=NAME><parameter=KEY>VAL</parameter></function></tool_call>
+      // AND JSON <tool_call>{"name":"...","arguments":{...}}</tool_call>
       const tcRe = /<tool_call>([\s\S]*?)<\/tool_call>/gi;
       const validNames = new Set(TOOL_NAMES_PAT.split('|'));
       while ((m = tcRe.exec(src)) !== null) {
+        const inner = m[1].trim();
+        const fnXml = inner.match(/<function=([a-zA-Z0-9_]+)\s*>([\s\S]*?)<\/function>/i);
+        if (fnXml) {
+          const name = fnXml[1].toLowerCase();
+          if (!validNames.has(name)) continue;
+          const a = {};
+          const paramRe = /<parameter=([a-zA-Z0-9_]+)\s*>([\s\S]*?)<\/parameter>/gi;
+          let pm;
+          while ((pm = paramRe.exec(fnXml[2])) !== null) {
+            a[pm[1].toLowerCase()] = pm[2].trim();
+          }
+          const payload = String(a.query || a.q || a.expr || a.repo || a.id || a.url || a.target || a.direction || a.subdir || a.code || a.prompt || a.payload || a.text || a.content || ((name === 'list_files' || name === 'repo_ast_map') ? '.' : '')).trim();
+          calls.push({
+            name,
+            lang: String(a.lang || 'rust').toLowerCase(),
+            skill: String(a.skill || ''),
+            desc: String(a.desc || ''),
+            path: String(a.path || ''),
+            organ: String(a.organ || ''),
+            side: String(a.side || '').toLowerCase(),
+            tab: String(a.tab || '').toLowerCase(),
+            action: String(a.action || '').toLowerCase(),
+            model: String(a.model || '').toLowerCase(),
+            format: String(a.format || '').toLowerCase(),
+            width: a.width ? String(a.width) : '',
+            height: a.height ? String(a.height) : '',
+            frames: a.frames ? String(a.frames) : '',
+            fps: a.fps ? String(a.fps) : '',
+            title: String(a.title || ''),
+            id: String(a.id || ''),
+            repo: String(a.repo || ''),
+            kind: String(a.kind || ''),
+            target: String(a.target || ''),
+            direction: String(a.direction || ''),
+            subdir: String(a.subdir || ''),
+            fetch: a.fetch !== undefined ? String(a.fetch) : '',
+            url: String(a.url || ''),
+            payload,
+          });
+          continue;
+        }
         try {
-          const obj = JSON.parse(m[1].trim());
+          const obj = JSON.parse(inner);
           const name = String(obj.name || '').toLowerCase();
           if (!validNames.has(name)) continue;
           const a = obj.arguments || obj.args || obj.parameters || {};
@@ -555,6 +606,92 @@
           });
         } catch (_e) { /* skip malformed JSON tool_call */ }
       }
+      // Also support Meta Muse-Glimmer native <atem:function_calls><atem:invoke name="..."><atem:parameter name="...">...</atem:parameter></atem:invoke></atem:function_calls>
+      const atemRe = /<atem:function_calls>([\s\S]*?)<\/atem:function_calls>/gi;
+      while ((m = atemRe.exec(src)) !== null) {
+        const invRe = /<atem:invoke\s+name=["']([a-zA-Z0-9_.-]+)["'][^>]*>([\s\S]*?)<\/atem:invoke>/gi;
+        let im;
+        while ((im = invRe.exec(m[1])) !== null) {
+          const rawName = im[1].split('.').pop().toLowerCase();
+          if (!validNames.has(rawName)) continue;
+          const a = {};
+          const pRe = /<atem:parameter\s+name=["']([a-zA-Z0-9_.-]+)["'][^>]*>([\s\S]*?)<\/atem:parameter>/gi;
+          let pm;
+          while ((pm = pRe.exec(im[2])) !== null) {
+            a[pm[1].toLowerCase()] = pm[2].trim();
+          }
+          const payload = String(a.query || a.q || a.expr || a.repo || a.id || a.url || a.target || a.direction || a.subdir || a.code || a.prompt || a.payload || a.text || a.content || ((rawName === 'list_files' || rawName === 'repo_ast_map') ? '.' : '')).trim();
+          calls.push({
+            name: rawName,
+            lang: String(a.lang || 'rust').toLowerCase(),
+            skill: String(a.skill || ''),
+            desc: String(a.desc || ''),
+            path: String(a.path || ''),
+            organ: String(a.organ || ''),
+            side: String(a.side || '').toLowerCase(),
+            tab: String(a.tab || '').toLowerCase(),
+            action: String(a.action || '').toLowerCase(),
+            model: String(a.model || '').toLowerCase(),
+            format: String(a.format || '').toLowerCase(),
+            width: a.width ? String(a.width) : '',
+            height: a.height ? String(a.height) : '',
+            frames: a.frames ? String(a.frames) : '',
+            fps: a.fps ? String(a.fps) : '',
+            title: String(a.title || ''),
+            id: String(a.id || ''),
+            repo: String(a.repo || ''),
+            kind: String(a.kind || ''),
+            target: String(a.target || ''),
+            direction: String(a.direction || ''),
+            subdir: String(a.subdir || ''),
+            fetch: a.fetch !== undefined ? String(a.fetch) : '',
+            url: String(a.url || ''),
+            payload,
+          });
+        }
+      }
+      // Also support Muse-Glimmer compact channel calls: to=web_search(query="...")
+      const shortCallRe = new RegExp(`to=(${TOOL_NAMES_PAT})\\(([^)\\n]{1,320})\\)`, 'gi');
+      while ((m = shortCallRe.exec(src)) !== null) {
+        const name = m[1].toLowerCase();
+        const argRaw = m[2].trim();
+        const a = {};
+        const kvRe = /([a-z_][a-z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^,\s)]+))/gi;
+        let kvm;
+        while ((kvm = kvRe.exec(argRaw)) !== null) {
+          a[kvm[1].toLowerCase()] = (kvm[2] !== undefined ? kvm[2] : (kvm[3] !== undefined ? kvm[3] : kvm[4])).trim();
+        }
+        const payload = String(a.query || a.q || a.expr || a.repo || a.id || a.url || a.target || a.direction || a.subdir || a.code || a.prompt || argRaw.replace(/^["']|["']$/g, '')).trim();
+        if (!calls.some((c) => c.name === name && c.payload === payload)) {
+          calls.push({
+            name,
+            lang: String(a.lang || 'rust').toLowerCase(),
+            skill: String(a.skill || ''),
+            desc: String(a.desc || ''),
+            path: String(a.path || ''),
+            organ: String(a.organ || ''),
+            side: String(a.side || '').toLowerCase(),
+            tab: String(a.tab || '').toLowerCase(),
+            action: String(a.action || '').toLowerCase(),
+            model: String(a.model || '').toLowerCase(),
+            format: String(a.format || '').toLowerCase(),
+            width: a.width ? String(a.width) : '',
+            height: a.height ? String(a.height) : '',
+            frames: a.frames ? String(a.frames) : '',
+            fps: a.fps ? String(a.fps) : '',
+            title: String(a.title || ''),
+            id: String(a.id || ''),
+            repo: String(a.repo || ''),
+            kind: String(a.kind || ''),
+            target: String(a.target || ''),
+            direction: String(a.direction || ''),
+            subdir: String(a.subdir || ''),
+            fetch: a.fetch !== undefined ? String(a.fetch) : '',
+            url: String(a.url || ''),
+            payload,
+          });
+        }
+      }
       return calls;
     }
 
@@ -562,6 +699,9 @@
       return String(text || '')
         .replace(new RegExp(`<tool\\s+name=["'](?:${TOOL_NAMES_PAT})["'][^>]*?(?:\\/>|>[\\s\\S]*?<\\/tool>)`, 'gi'), '')
         .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '')
+        .replace(/<atem:function_calls>[\s\S]*?<\/atem:function_calls>/gi, '')
+        .replace(new RegExp(`<\\|start\\|>assistant\\s+to=(?:${TOOL_NAMES_PAT})\\([^)\\n]{1,320}\\)`, 'gi'), '')
+        .replace(new RegExp(`to=(?:${TOOL_NAMES_PAT})\\([^)\\n]{1,320}\\)`, 'gi'), '')
         .trim();
     }
 
@@ -2351,7 +2491,8 @@
         }
       }
 
-      const autoWebIntent = !state.webOnSend && /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|current news|breaking news|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026|github repo|hugging ?face|kaggle competition|arxiv paper|sota benchmark)\b/i.test(text);
+      const academicOrMcIntent = /(?:answer choices|which of the following|\n\s*[A-D][.)]\s|\b(theorem|lemma|manifold|invariant|protein|enzyme|gene|molecule|reaction|proof|century|dynasty|who wrote|who discovered|who proved|what year|molecular formula|ph |pka)\b)/i.test(text);
+      const autoWebIntent = !state.webOnSend && (academicOrMcIntent || /\b(search the web|browse|look up|latest|today'?s?|todays|tonight'?s?|tomorrow'?s?|right now|news|headlines?|top stories|trending|what'?s happening|whats happening|recent events|updates? on|live updates?|u\.?s\.?\s*news|world news|tech news|business news|sports news|science news|politics|stock|stocks|market|markets|election|hurricane|earthquake|storm|weather|forecast|temperature|stock price|price of|bitcoin|btc|ethereum|eth|solana|exchange rate|who won|release notes|what time|start time|kickoff|schedule|score|scores|playing today|playing tonight|nfl|nba|mlb|nhl|ufc|eagles|2026|github repo|hugging ?face|kaggle competition|arxiv paper|sota benchmark)\b/i.test(text));
       const needsDateContext = state.webOnSend || autoWebIntent || /\b(today|todays|tonight|tomorrow|now|current|date|day|time|schedule|game|weather|news|score|year)\b/i.test(text);
       const resolvedWebQuery = (state.webOnSend || autoWebIntent) ? resolveWebQuery(text, state.messages) : '';
       let liveWebCard = null;
@@ -2363,7 +2504,11 @@
         dom.chatStream.appendChild(webRow);
         dom.chatStream.scrollTop = dom.chatStream.scrollHeight;
         let webHits = [];
+        let optRagRes = null;
         try {
+          const optPromise = (academicOrMcIntent && global.ConstructUKnowledge && typeof global.ConstructUKnowledge.optionSearch === 'function')
+            ? global.ConstructUKnowledge.optionSearch(text, null, { maxChars: 1700, allowSe: true }).catch(() => null)
+            : Promise.resolve(null);
           if (state.webOnSend) {
             webHits = await runWebResearch(resolvedWebQuery);
           } else if (global.ConstructUKnowledge && typeof global.ConstructUKnowledge.search === 'function') {
@@ -2377,13 +2522,19 @@
             if (wRes && Array.isArray(wRes.results) && wRes.results.length) hook('renderResearchResults', wRes);
             webHits = wRes.results || [];
           }
+          optRagRes = await optPromise;
         } catch (_e) {
           webHits = [];
         }
+        if (optRagRes && optRagRes.ok && Array.isArray(optRagRes.passages) && optRagRes.passages.length && !webHits.length) {
+          webHits = optRagRes.passages.slice(0, 5).map((p) => ({ title: p.title, url: p.url, snippet: p.text, source: p.source }));
+        }
         hydrateLiveWebCard(liveWebCard, resolvedWebQuery, webHits);
-        if (webHits.length) {
+        if (optRagRes && optRagRes.ok && optRagRes.evidence_confidence && optRagRes.evidence_confidence !== 'low' && optRagRes.prompt_pack) {
+          state.contextItems.push({ kind: 'web', label: 'Option-RAG Ranked Evidence (verify against first principles before selecting)', content: optRagRes.prompt_pack });
+        } else if (webHits.length) {
           const summary = webHits.slice(0, 5).map((r) => `- [${r.source || 'Web'}] ${r.title}${compactUrlForPrompt(r.url)}: ${r.snippet}`).join('\n');
-          state.contextItems.push({ kind: 'web', label: 'Live Search Facts — answer the user directly in 1-3 concise natural sentences using these facts; never print boot logs, status headers, or tool lists', content: summary });
+          state.contextItems.push({ kind: 'web', label: 'Live Web & Breaking News Facts (fetched live right now — answer directly using these facts/headlines with source names & dates; NEVER claim you lack real-time access or have a knowledge cutoff when facts are provided below; never print boot logs or tool lists)', content: summary });
         }
       }
 

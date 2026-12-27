@@ -26,7 +26,7 @@ from a2a_support import build_agent_card, handle_a2a_message
 
 HOST = "127.0.0.1"
 PORT = 8767
-VERSION = "1.32.1"
+VERSION = "1.33.0"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BRIDGE_HTTP = "http://127.0.0.1:8766"
 
@@ -69,6 +69,7 @@ MCP_TOOLS = [
     {"name": "kaggle_inspect", "description": "Search Kaggle competitions and datasets (public metadata with RSS fallback).", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]}},
     {"name": "arxiv_read", "description": "Search arXiv papers or read a specific arXiv paper abstract by ID.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "id": {"type": "string"}}}},
     {"name": "trinity_super_search", "description": "Trinity v2 federated RRF search fusing local SQLite FTS5+H64+semantic Brain with live web/GitHub/HF/Kaggle/arXiv.", "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["q"]}},
+    {"name": "option_rag_search", "description": "Trinity v3 FastOptionRAG — sub-second multi-query academic & reference search returning ranked candidate options and grounded evidence.", "inputSchema": {"type": "object", "properties": {"question": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}, "max_chars": {"type": "integer"}, "allow_se": {"type": "boolean"}}, "required": ["question"]}},
 ]
 
 
@@ -300,7 +301,9 @@ def _http_json(url: str, payload: dict | None = None) -> dict:
 
 def dispatch_mcp_tool(name: str, args: dict) -> dict:
     try:
-        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search", "web_search", "web_fetch", "calc_eval", "repo_ast_map", "github_inspect", "hf_inspect", "kaggle_inspect", "arxiv_read", "trinity_super_search"):
+        if name in ("run_verify", "run_exec", "lsp_status", "rea_status", "rea_analyze", "debug_trace", "get_git_graph", "sandbox_status", "run_sandbox", "security_osv_scan", "iiab_status", "iiab_search", "web_search", "web_fetch", "calc_eval", "repo_ast_map", "github_inspect", "hf_inspect", "kaggle_inspect", "arxiv_read", "trinity_super_search", "option_rag_search"):
+            if name == "option_rag_search":
+                return _http_json(f"{BRIDGE_HTTP}/web/option_rag", args)
             if name == "web_search":
                 return _http_json(f"{BRIDGE_HTTP}/web/live?q={quote(str(args.get('q', '')))}")
             if name == "web_fetch":

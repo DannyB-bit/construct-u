@@ -36,6 +36,7 @@ from toolchain_installer import get_catalog as get_toolchain_catalog, install_to
 from updater import check_all as check_updates, apply_update
 from body_engine import BodyStore, ImmuneSystemBackend
 from brain_runtime import BrainDatabase, HeartbeatDaemon, WorkspaceSandbox, resurrect_feq_daemon
+from option_rag import FastOptionRAG
 from knowledge_merkle import (
     BLUEPRINT_JSON as KNOWLEDGE_BP_JSON,
     BLUEPRINT_MD as KNOWLEDGE_BP_MD,
@@ -48,11 +49,12 @@ from knowledge_merkle import (
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.32.1"
+VERSION = "1.33.0"
 
 BODY_STORE = BodyStore()
 IMMUNE = ImmuneSystemBackend(BODY_STORE)
 BRAIN_DB = BrainDatabase(BODY_STORE.root / "brain.sqlite")
+OPTION_RAG = FastOptionRAG(brain_db=BRAIN_DB)
 WORKSPACE = WorkspaceSandbox(BODY_STORE, Path(__file__).resolve().parent)
 HEARTBEAT_DAEMON = HeartbeatDaemon(BODY_STORE, IMMUNE, WORKSPACE)
 
@@ -894,6 +896,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             self._send(200, live_arxiv_search_or_read(qs.get("q", [""])[0], qs.get("id", [""])[0]))
             return
+        if parsed.path == "/web/option_rag":
+            qs = parse_qs(parsed.query)
+            q = qs.get("q", [""])[0]
+            max_chars = max(400, min(4000, int(qs.get("max_chars", ["1750"])[0] or "1750")))
+            allow_se = qs.get("allow_se", ["1"])[0] not in ("0", "false", "False")
+            self._send(200, OPTION_RAG.search(q, allow_se=allow_se, max_chars=max_chars))
+            return
         if parsed.path == "/brain/trinity_federated":
             qs = parse_qs(parsed.query)
             q = qs.get("q", [""])[0]
@@ -1010,7 +1019,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/brain/memories/upsert", "/brain/memories/delete",
             "/brain/skills/upsert", "/brain/skills/delete", "/brain/web_cache/upsert",
             "/workspace/list", "/workspace/read", "/workspace/search", "/workspace/patch", "/workspace/ast_map",
-            "/calc",
+            "/calc", "/web/option_rag",
             "/immune/scan", "/immune/heal",
             "/knowledge/fetch",
         ):
@@ -1095,6 +1104,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/calc":
             self._send(200, safe_calc_eval(str(data.get("expr") or data.get("expression") or "")))
+            return
+        if self.path == "/web/option_rag":
+            q = str(data.get("question") or data.get("q") or "").strip()
+            opts = data.get("options") if isinstance(data.get("options"), list) else None
+            max_chars = max(400, min(4000, int(data.get("max_chars") or 1750)))
+            allow_se = data.get("allow_se") is not False
+            self._send(200, OPTION_RAG.search(q, options=opts, allow_se=allow_se, max_chars=max_chars))
             return
         if self.path == "/workspace/list":
             self._send(200, WORKSPACE.list_files(str(data.get("subdir", "")), int(data.get("maxEntries", 120))))
@@ -1266,7 +1282,10 @@ def _self_test() -> int:
     assert not c_bad["ok"], c_bad
     am = WORKSPACE.ast_map(max_files=5, max_chars=800)
     assert am["ok"] and am["fileCount"] >= 1, am
-    print(f"TRINITY_V2_TOOLS_TEST: PASS (calc=321.0, safe-reject, ast_files={am['fileCount']})")
+    from option_rag import extract_mc_options, is_contaminated
+    _, _opts = extract_mc_options("Test?\n\nAnswer Choices:\nA. Alpha\nB. Beta")
+    assert len(_opts) == 2 and is_contaminated("cais/hle") and not is_contaminated("Poincare conjecture")
+    print(f"TRINITY_V2_TOOLS_TEST: PASS (calc=321.0, safe-reject, ast_files={am['fileCount']}, option_rag_unit=ok)")
     print("BRIDGE_SELF_TEST: PASS")
     return 0
 
@@ -1375,7 +1394,7 @@ def _classify_search_intent(q: str) -> str:
         return "ml-research"
     if re.search(r"\b(github|repo|rust|python|typescript|javascript|c\+\+|compiler|crate|npm|pypi|stack|exception|bug|error|api|sdk)\b", low):
         return "code"
-    if re.search(r"\b(news|today|tonight|weather|score|kickoff|game|price|bitcoin|btc|eth|stock)\b", low):
+    if re.search(r"\b(news|headlines?|top stories|u\.?s\.?\s*news|world news|today|tonight|weather|score|kickoff|game|price|bitcoin|btc|eth|stock)\b", low):
         return "live-news"
     return "general"
 
@@ -1671,11 +1690,54 @@ def live_arxiv_search_or_read(q: str = "", arxiv_id: str = "") -> dict:
         return {"ok": False, "query": q or aid, "results": [], "error": str(exc)}
 
 
+def _news_rss_url_for_query(q: str) -> str:
+    norm = re.sub(r"\s+", " ", str(q or "")).strip().lower()
+    clean = re.sub(r"[^a-z0-9\s]", " ", norm)
+    toks = [t for t in clean.split() if t]
+    generic_words = {
+        "top", "latest", "breaking", "today", "todays", "current", "daily", "main", "major",
+        "live", "news", "headline", "headlines", "story", "stories", "update", "updates",
+        "u", "s", "us", "usa", "america", "american", "national", "world", "global",
+        "international", "tech", "technology", "ai", "business", "economy", "finance",
+        "market", "markets", "sports", "sport", "science", "health", "entertainment",
+        "in", "the", "of", "for", "and", "whats", "what", "is", "happening", "right", "now",
+    }
+    has_news_word = any(t in ("news", "headline", "headlines", "stories", "happening") for t in toks)
+    is_generic_headline_req = has_news_word and all(t in generic_words for t in toks)
+    if is_generic_headline_req or not norm:
+        tset = set(toks)
+        if tset & {"u", "us", "usa", "america", "american", "national"} or re.search(r"\bu\.?\s*s\.?\b", norm):
+            return "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-US&gl=US&ceid=US:en"
+        if tset & {"world", "global", "international"}:
+            return "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en"
+        if tset & {"tech", "technology", "ai"}:
+            return "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en"
+        if tset & {"business", "economy", "finance", "market", "markets"}:
+            return "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en"
+        if tset & {"sports", "sport"}:
+            return "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en"
+        if "science" in tset:
+            return "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en"
+        if "health" in tset:
+            return "https://news.google.com/rss/headlines/section/topic/HEALTH?hl=en-US&gl=US&ceid=US:en"
+        return "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
+    return f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
+
+
 def _live_news_rss(q: str) -> list[dict]:
-    rss_url = f"https://news.google.com/rss/search?q={quote(q)}&hl=en-US&gl=US&ceid=US:en"
-    with urlopen(Request(rss_url, headers={"User-Agent": f"Mozilla/5.0 ConstructU/{VERSION}"}), timeout=4.0) as r:
-        xml_bytes = r.read(250_000)
-    root = ET.fromstring(xml_bytes)
+    rss_url = _news_rss_url_for_query(q)
+    fallback_url = "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
+    xml_bytes = b""
+    for url in (rss_url, fallback_url):
+        try:
+            with urlopen(Request(url, headers={"User-Agent": f"Mozilla/5.0 ConstructU/{VERSION}"}), timeout=4.5) as r:
+                xml_bytes = r.read(1_000_000)
+            root = ET.fromstring(xml_bytes)
+            break
+        except Exception:
+            root = None
+    if root is None:
+        return []
     out = []
     for item in root.findall("./channel/item")[:6]:
         title = html.unescape((item.findtext("title") or "").strip())
@@ -1741,6 +1803,17 @@ def trinity_federated_search(query: str, limit: int = 6) -> dict:
     q = str(query or "").strip()
     local_res = BRAIN_DB.search_trinity(q, limit=limit)
     live_res = live_web_search(q)
+    intent = live_res.get("intent", "general")
+    opt_res = None
+    if intent in ("ml-research", "datasets") or re.search(
+        r"\b(theorem|lemma|equation|manifold|invariant|protein|gene|enzyme|molecule|reaction|proof|century|dynasty|who wrote|which of the following|answer choices)\b",
+        q,
+        re.I,
+    ):
+        try:
+            opt_res = OPTION_RAG.search(q, allow_se=True, max_chars=1750, soft_deadline_s=1.1, hard_deadline_s=1.8)
+        except Exception:
+            opt_res = None
     fused: dict[str, dict] = {}
     for rank, h in enumerate(local_res.get("hits") or []):
         key = str(h.get("url") or f"{h.get('kind')}:{h.get('id')}")
@@ -1755,14 +1828,35 @@ def trinity_federated_search(query: str, limit: int = 6) -> dict:
                 "kind": "web", "id": key, "title": r.get("title"), "excerpt": r.get("snippet", ""),
                 "url": r.get("url"), "source": r.get("source", "Live Web"), "freshness": "LIVE", "rrf": score_add,
             }
+    if opt_res and opt_res.get("passages"):
+        for rank, p in enumerate(opt_res["passages"][:6]):
+            key = str(p.get("url") or p.get("title"))
+            score_add = 1.15 / (60.0 + rank + 1.0)
+            if key in fused:
+                fused[key]["rrf"] += score_add
+            else:
+                fused[key] = {
+                    "kind": "academic", "id": key, "title": p.get("title"), "excerpt": p.get("text", ""),
+                    "url": p.get("url"), "source": p.get("source", "Research Abstracts"), "freshness": "LIVE", "rrf": score_add,
+                }
     hits = sorted(fused.values(), key=lambda x: -x["rrf"])[:max(1, limit)]
     for h in hits:
         h["score"] = round(h["rrf"], 4)
     return {
-        "ok": True, "query": q, "intent": live_res.get("intent", "general"),
+        "ok": True, "query": q, "intent": intent,
         "tier": "STRONG" if hits else "MISS", "hits": hits,
         "localCount": len(local_res.get("hits") or []),
         "liveCount": len(live_res.get("results") or []),
+        "optionRag": (
+            {
+                "confidence": opt_res.get("evidence_confidence"),
+                "candidates": (opt_res.get("candidate_options") or [])[:5],
+                "promptPack": opt_res.get("prompt_pack", ""),
+                "latencyMs": opt_res.get("latency_ms", 0),
+            }
+            if opt_res
+            else None
+        ),
     }
 
 
