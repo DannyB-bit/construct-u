@@ -324,7 +324,7 @@
       }
     }
 
-    const TOOL_NAMES_PAT = 'web_search|fetch_url|lookup_db|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening';
+    const TOOL_NAMES_PAT = 'web_search|web_navigate|web_click|web_scroll|web_find|fetch_url|browse_page|lookup_db|trinity_super_search|github_inspect|hf_inspect|kaggle_inspect|arxiv_read|calc_eval|repo_ast_map|run_code|render_media|generate_image|remember|learn_skill|search_library|immune_check|list_files|read_file|search_files|patch_file|update_organ|open_panel|ask_subagent|save_soul|complete_awakening';
 
     function compactUrlForPrompt(url) {
       const u = String(url || '').trim();
@@ -403,6 +403,11 @@
           : kind === 'hf_inspect' ? 'Model Hub Inspect'
           : kind === 'kaggle_inspect' ? 'Benchmarks Inspect'
           : kind === 'arxiv_read' ? 'Preprint Read'
+          : kind === 'web_navigate' ? 'Navigate'
+          : kind === 'web_click' ? 'Click Link'
+          : kind === 'web_scroll' ? 'Scroll Page'
+          : kind === 'web_find' ? 'Find on Page'
+          : kind === 'browse_page' ? 'Browse Page'
           : kind === 'fetch_url' ? 'Read Webpage'
           : kind === 'lookup_db' ? `DB Lookup${dbId ? ` · ${dbId}` : ''}`
             : kind === 'run_code' ? `Run ${lang || 'code'}`
@@ -469,8 +474,8 @@
         const name = m[1].toLowerCase();
         const attrs = m[2] || '';
         const bodyPayload = (m[3] || '').trim();
-        const attrPayload = attr(attrs, 'query') || attr(attrs, 'q') || attr(attrs, 'url') || attr(attrs, 'arg') || attr(attrs, 'code') || attr(attrs, 'prompt') || '';
-        const payload = bodyPayload || attrPayload || (name === 'list_files' ? '.' : '');
+        const attrPayload = attr(attrs, 'query') || attr(attrs, 'q') || attr(attrs, 'expr') || attr(attrs, 'repo') || attr(attrs, 'id') || attr(attrs, 'url') || attr(attrs, 'target') || attr(attrs, 'direction') || attr(attrs, 'subdir') || attr(attrs, 'arg') || attr(attrs, 'code') || attr(attrs, 'prompt') || '';
+        const payload = bodyPayload || attrPayload || ((name === 'list_files' || name === 'repo_ast_map') ? '.' : '');
         const item = {
           name,
           lang: (attr(attrs, 'lang') || 'rust').toLowerCase(),
@@ -497,12 +502,17 @@
           persistence: attr(attrs, 'persistence'),
           enabled: attr(attrs, 'enabled'),
           id: attr(attrs, 'id'),
+          repo: attr(attrs, 'repo'),
+          kind: attr(attrs, 'kind'),
+          target: attr(attrs, 'target'),
+          direction: attr(attrs, 'direction'),
+          subdir: attr(attrs, 'subdir'),
           fetch: attr(attrs, 'fetch'),
           intent: attr(attrs, 'intent'),
           url: attr(attrs, 'url'),
           payload,
         };
-        if (payload || name === 'list_files' || name === 'open_panel' || name === 'save_soul' || name === 'complete_awakening' || (name === 'lookup_db' && item.id)) {
+        if (payload || name === 'list_files' || name === 'repo_ast_map' || name === 'open_panel' || name === 'save_soul' || name === 'complete_awakening' || item.repo || item.id) {
           calls.push(item);
         }
       }
@@ -515,7 +525,7 @@
           const name = String(obj.name || '').toLowerCase();
           if (!validNames.has(name)) continue;
           const a = obj.arguments || obj.args || obj.parameters || {};
-          const payload = String(a.query || a.q || a.url || a.code || a.prompt || a.payload || a.text || a.content || (name === 'list_files' ? '.' : '')).trim();
+          const payload = String(a.query || a.q || a.expr || a.repo || a.id || a.url || a.target || a.direction || a.subdir || a.code || a.prompt || a.payload || a.text || a.content || ((name === 'list_files' || name === 'repo_ast_map') ? '.' : '')).trim();
           calls.push({
             name,
             lang: String(a.lang || 'rust').toLowerCase(),
@@ -534,6 +544,11 @@
             fps: a.fps ? String(a.fps) : '',
             title: String(a.title || ''),
             id: String(a.id || ''),
+            repo: String(a.repo || ''),
+            kind: String(a.kind || ''),
+            target: String(a.target || ''),
+            direction: String(a.direction || ''),
+            subdir: String(a.subdir || ''),
             fetch: a.fetch !== undefined ? String(a.fetch) : '',
             url: String(a.url || ''),
             payload,
@@ -3154,7 +3169,7 @@
   }
 
   global.ConstructUChatModule = {
-    VERSION: '1.32.0',
+    VERSION: '1.32.1',
     create,
   };
 })(window);

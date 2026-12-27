@@ -48,7 +48,7 @@ from knowledge_merkle import (
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.32.0"
+VERSION = "1.32.1"
 
 BODY_STORE = BodyStore()
 IMMUNE = ImmuneSystemBackend(BODY_STORE)
@@ -1457,37 +1457,42 @@ def live_github_search_or_inspect(q: str = "", repo: str = "") -> dict:
     repo = str(repo or "").strip().strip("/")
     q = str(q or "").strip()
     if repo and re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
+        def _gh_meta():
+            return _http_get_json(f"https://api.github.com/repos/{repo}", timeout=4.0)
+        def _gh_readme():
+            rd = _http_get_json(f"https://api.github.com/repos/{repo}/readme", timeout=3.5)
+            if rd.get("encoding") == "base64" and rd.get("content"):
+                return base64.b64decode(rd["content"]).decode("utf-8", errors="ignore")[:3500]
+            return ""
+        def _gh_issues():
+            iss = _http_get_json(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=5", timeout=3.5)
+            if isinstance(iss, list):
+                return [{"number": it.get("number"), "title": it.get("title"), "url": it.get("html_url")} for it in iss[:5] if "pull_request" not in it]
+            return []
+        def _gh_rel():
+            rel = _http_get_json(f"https://api.github.com/repos/{repo}/releases/latest", timeout=3.0)
+            if isinstance(rel, dict) and rel.get("tag_name"):
+                return {"tag": rel.get("tag_name"), "name": rel.get("name"), "url": rel.get("html_url")}
+            return None
         try:
-            meta = _http_get_json(f"https://api.github.com/repos/{repo}", timeout=4.0)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                f_meta = pool.submit(_gh_meta)
+                f_rd = pool.submit(_gh_readme)
+                f_iss = pool.submit(_gh_issues)
+                f_rel = pool.submit(_gh_rel)
+                meta = f_meta.result(timeout=4.5)
+                try: readme_txt = f_rd.result(timeout=4.0)
+                except Exception: readme_txt = ""
+                try: issues = f_iss.result(timeout=4.0)
+                except Exception: issues = []
+                try: latest_rel = f_rel.result(timeout=3.5)
+                except Exception: latest_rel = None
             out_items = [{
                 "title": f"{meta.get('full_name', repo)} (★ {meta.get('stargazers_count', 0)})",
                 "url": meta.get("html_url") or f"https://github.com/{repo}",
                 "snippet": f"{meta.get('language') or 'multi'} · forks {meta.get('forks_count', 0)} · open issues {meta.get('open_issues_count', 0)} · {meta.get('description') or ''}",
                 "source": "Open Code",
             }]
-            readme_txt = ""
-            try:
-                rd = _http_get_json(f"https://api.github.com/repos/{repo}/readme", timeout=3.5)
-                if rd.get("encoding") == "base64" and rd.get("content"):
-                    readme_txt = base64.b64decode(rd["content"]).decode("utf-8", errors="ignore")[:3500]
-            except Exception:
-                pass
-            issues = []
-            try:
-                iss = _http_get_json(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=5", timeout=3.5)
-                if isinstance(iss, list):
-                    for it in iss[:5]:
-                        if "pull_request" not in it:
-                            issues.append({"number": it.get("number"), "title": it.get("title"), "url": it.get("html_url")})
-            except Exception:
-                pass
-            latest_rel = None
-            try:
-                rel = _http_get_json(f"https://api.github.com/repos/{repo}/releases/latest", timeout=3.0)
-                if isinstance(rel, dict) and rel.get("tag_name"):
-                    latest_rel = {"tag": rel.get("tag_name"), "name": rel.get("name"), "url": rel.get("html_url")}
-            except Exception:
-                pass
             return {"ok": True, "repo": repo, "results": out_items, "latestRelease": latest_rel, "issues": issues, "readme": readme_txt}
         except Exception as exc:
             return {"ok": False, "repo": repo, "results": [], "error": str(exc)}
@@ -1513,21 +1518,26 @@ def live_hf_search_or_inspect(q: str = "", repo: str = "", kind: str = "models")
     q = str(q or "").strip()
     kind_norm = "datasets" if str(kind or "").lower().startswith("data") else "models"
     if repo and re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
+        def _hf_meta():
+            return _http_get_json(f"https://huggingface.co/api/{kind_norm}/{repo}", timeout=4.0)
+        def _hf_cfg():
+            if kind_norm != "models":
+                return None
+            return _http_get_json(f"https://huggingface.co/{repo}/resolve/main/config.json", timeout=3.0)
+        def _hf_readme():
+            base_path = f"datasets/{repo}" if kind_norm == "datasets" else repo
+            with urlopen(Request(f"https://huggingface.co/{base_path}/resolve/main/README.md", headers={"User-Agent": f"ConstructU/{VERSION}"}), timeout=3.5) as r:
+                return r.read(12_000).decode("utf-8", errors="ignore")[:3500]
         try:
-            meta = _http_get_json(f"https://huggingface.co/api/{kind_norm}/{repo}", timeout=4.0)
-            cfg = None
-            readme = ""
-            if kind_norm == "models":
-                try:
-                    cfg = _http_get_json(f"https://huggingface.co/{repo}/resolve/main/config.json", timeout=3.0)
-                except Exception:
-                    cfg = None
-            try:
-                base_path = f"datasets/{repo}" if kind_norm == "datasets" else repo
-                with urlopen(Request(f"https://huggingface.co/{base_path}/resolve/main/README.md", headers={"User-Agent": f"ConstructU/{VERSION}"}), timeout=3.5) as r:
-                    readme = r.read(12_000).decode("utf-8", errors="ignore")[:3500]
-            except Exception:
-                pass
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                f_meta = pool.submit(_hf_meta)
+                f_cfg = pool.submit(_hf_cfg)
+                f_rd = pool.submit(_hf_readme)
+                meta = f_meta.result(timeout=4.5)
+                try: cfg = f_cfg.result(timeout=3.5)
+                except Exception: cfg = None
+                try: readme = f_rd.result(timeout=4.0)
+                except Exception: readme = ""
             item = {
                 "title": f"{repo} ({meta.get('pipeline_tag') or kind_norm})",
                 "url": f"https://huggingface.co/{'datasets/' if kind_norm == 'datasets' else ''}{repo}",

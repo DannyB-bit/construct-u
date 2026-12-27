@@ -434,7 +434,11 @@ pub fn build_muse_glimmer_prompt(messages: &[(String, String)], think: bool) -> 
             out.push_str("<|eot|>");
         }
     }
-    out.push_str("<|start|>assistant");
+    if think {
+        out.push_str("<|start|>assistant");
+    } else {
+        out.push_str("<|start|>assistant to=user<|message|>");
+    }
     out
 }
 
@@ -487,6 +491,21 @@ pub fn split_muse_glimmer_output(raw: &str) -> (String, String) {
     let user_marker = "to=user<|message|>";
     let mut content = if let Some(pos) = raw.rfind(user_marker) {
         &raw[pos + user_marker.len()..]
+    } else if let Some(pos) = raw.find(open_self) {
+        if !raw[pos + open_self.len()..].contains("<|eom|>") {
+            let mut rem = raw[pos + open_self.len()..].to_string();
+            for sp in ["<|eot|>", "<|eom|>", "<|end_of_text|>", "<|begin_of_text|>"] {
+                rem = rem.replace(sp, "");
+            }
+            if !rem.trim().is_empty() {
+                reasoning_parts.push(rem.trim().to_string());
+            }
+            &raw[..pos]
+        } else if let Some(mpos) = raw.rfind("<|message|>") {
+            &raw[mpos + "<|message|>".len()..]
+        } else {
+            raw
+        }
     } else if let Some(pos) = raw.rfind("<|message|>") {
         &raw[pos + "<|message|>".len()..]
     } else {
@@ -805,7 +824,9 @@ mod tests {
         assert!(p.contains("Reasoning strength: 8."));
         assert!(p.contains("# Valid recipients: \"self\", \"commentary\", \"user\"."));
         assert!(p.contains("<|start|>user<|message|>Hi there<|eot|>"));
-        assert!(p.ends_with("<|start|>assistant"));
+        assert!(p.ends_with("<|start|>assistant to=user<|message|>"));
+        let p_think = build_muse_glimmer_prompt(&msgs, true);
+        assert!(p_think.ends_with("<|start|>assistant"));
     }
 
     #[test]

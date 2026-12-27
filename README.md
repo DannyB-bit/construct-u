@@ -1,15 +1,15 @@
 <div align="center" style="background:#0a0a0c; border-radius:16px; padding:34px 24px 28px 24px; border:1px solid #1f2937;">
   <img src="https://cdn.jsdelivr.net/gh/DannyB-bit/construct-u@main/construct-u-collective-signature-1024.png" alt="Construct U by TheAiCollective.art" width="200" />
-  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.32.0)</h1>
+  <h1 style="color:#ffffff; margin:16px 0 8px 0; font-size:2.3em;">Construct U (v1.32.1)</h1>
   <p style="color:#d1d5db; font-size:1.1em; margin:0 0 8px 0;">
     <strong>By <a href="https://TheAiCollective.art" style="color:#a78bfa;">TheAiCollective.art</a></strong> · <em>The Universal AI Operating Room Harness</em>
   </p>
   <p style="color:#9ca3af; font-size:1.0em; margin:0 0 18px 0;">
-    A private, local-first 3-column AI studio for <strong>phones, laptops &amp; desktops</strong> — with built-in <strong>FEQ v4.7.0 (<code>Qwen4-35B-A3B</code> + 27L Vision &amp; <code>Muse-Glimmer-1.5-30B-Anywhere</code>)</strong>, live web search, media creation &amp; an 81-language code editor.
+    A private, local-first 3-column AI studio for <strong>phones, laptops &amp; desktops</strong> — with built-in <strong>FEQ v4.7.1 (<code>Qwen4-35B-A3B</code> + 27L Vision &amp; <code>Muse-Glimmer-1.5-30B-Anywhere</code>)</strong>, live web search, media creation &amp; an 81-language code editor.
   </p>
   <p>
-    <a href="https://github.com/DannyB-bit/construct-u/releases/tag/v1.32.0"><img src="https://img.shields.io/badge/Release-v1.32.0-a855f7?style=flat-square" alt="v1.32.0" /></a>
-    <img src="https://img.shields.io/badge/Built--In%20Engine-FEQ%20v4.6.2%20%7C%20Qwen4%20%2B%20Muse--Glimmer-0ea5e9?style=flat-square" alt="FEQ v4.7.0" />
+    <a href="https://github.com/DannyB-bit/construct-u/releases/tag/v1.32.1"><img src="https://img.shields.io/badge/Release-v1.32.1-a855f7?style=flat-square" alt="v1.32.1" /></a>
+    <img src="https://img.shields.io/badge/Built--In%20Engine-FEQ%20v4.6.2%20%7C%20Qwen4%20%2B%20Muse--Glimmer-0ea5e9?style=flat-square" alt="FEQ v4.7.1" />
     <img src="https://img.shields.io/badge/Zero%20Termux-Android%20APK%20Native-22c55e?style=flat-square" alt="Zero Termux Android APK" />
     <img src="https://img.shields.io/badge/Live%20Web-Sports%20%7C%20News%20%7C%20Weather%20%7C%20Markets-10b981?style=flat-square" alt="Live Web Search" />
     <img src="https://img.shields.io/badge/Code%20IDE-81%20Languages%20%2B%20Preview-f97316?style=flat-square" alt="81 Languages" />
@@ -31,7 +31,7 @@ Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook
 - **Left Panel — WebGL2 Live Web Browser, `apt`-Style Telemetry &amp; Living Body:**
   - **WebGL2 Live Web Browser:** Watch 6 generic live channels (**Live Sports**, **Live News**, **Markets**, **Reference**, **Dev Docs**, **Research**) stream into the pulsing **`RRF k=60`** Fresnel core, or flip into the **Live Browser Overview** with an animated AI cursor clicking links &amp; scanning pages.
   - **Real Telemetry Scroll (`apt update`-style):** Color-coded **`Hit:` / `Get:` / `Nav:` / `Click:` / `Find:` / `Ign:`** lines with real latency (`ms`), payload size (`kB`), throughput (`kB/s`), and live progress bar — plus **`Live Page`** with clickable links, in-page find highlights, and a strict **SSRF-SAFE** guard.
-  - **Media &amp; Body:** View generated **photorealistic AI images, animated GIFs &amp; 27L Vision**, and switch **`FEQ v4.7` speed modes (`Turbo · Auto · CANP · Exact`)**.
+  - **Media &amp; Body:** View generated **photorealistic AI images, animated GIFs &amp; 27L Vision**, and switch **`FEQ v4.7.1` speed modes (`Turbo · Auto · CANP · Exact`)**.
 - **Right Panel — Code IDE &amp; Live Sandboxed Preview:** Watch `scoreboard.html` coded progressively with syntax highlighting across **81 languages**, then click **Run** to render a **live ticking countdown &amp; canvas spectrum visualizer** right beside your chat — without cluttering the conversation.
 - **4 One-Tap Themes:** Switch cleanly between **`White`**, **`Grey`**, **`Dark`**, and **`Color`** (TheAiCollective.art edition) on both desktop and mobile.
 
@@ -41,13 +41,13 @@ Everything in this recording is running **live on an ordinary 2017 8 GiB MacBook
 
 Just click the button for your phone or computer below — **no terminal, no Termux, and no coding skills required.**
 
-| Your Device | Direct Download (v1.32.0) | How to Start |
+| Your Device | Direct Download (v1.32.1) | How to Start |
 | :--- | :--- | :--- |
-| **Android Phone or Tablet** *(Zero Termux)* | **[Download Android App (`.apk`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct-U-android-arm64.apk)** | 1. Tap the download.<br/>2. Open the `.apk` to install *(uninstall any older version first)*.<br/>3. Open **Construct U** → tap **Download Local AI** (or switch to free Google Gemini in the model pill). |
-| **Mac — Apple Silicon (M1 / M2 / M3 / M4)** | **[Download Mac M-Series (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct.U_1.32.0_aarch64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
-| **Mac — Intel** | **[Download Mac Intel (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct.U_1.32.0_x64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
-| **Windows 10 / 11** *(Recommended)* | **[Download Windows Installer (`.exe`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct.U_1.32.0_x64-setup.exe)** · **[`.msi`](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct.U_1.32.0_x64_en-US.msi)** | Double-click the `.exe` (or `.msi`), follow the installer prompts, and launch **Construct U**. |
-| **Linux / SteamOS / Raspberry Pi** | **[Download `.AppImage`](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct.U_1.32.0_amd64.AppImage)** · **[`.deb`](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.0/Construct.U_1.32.0_amd64.deb)** | **`.AppImage`:** right-click → *Properties → Allow executing* → double-click.<br/>**`.deb`:** double-click to install (Ubuntu/Debian/Mint). |
+| **Android Phone or Tablet** *(Zero Termux)* | **[Download Android App (`.apk`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct-U-android-arm64.apk)** | 1. Tap the download.<br/>2. Open the `.apk` to install *(uninstall any older version first)*.<br/>3. Open **Construct U** → tap **Download Local AI** (or switch to free Google Gemini in the model pill). |
+| **Mac — Apple Silicon (M1 / M2 / M3 / M4)** | **[Download Mac M-Series (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct.U_1.32.1_aarch64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
+| **Mac — Intel** | **[Download Mac Intel (`.dmg`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct.U_1.32.1_x64.dmg)** | Open the `.dmg`, drag **Construct U** into **Applications**, and launch. |
+| **Windows 10 / 11** *(Recommended)* | **[Download Windows Installer (`.exe`)](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct.U_1.32.1_x64-setup.exe)** · **[`.msi`](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct.U_1.32.1_x64_en-US.msi)** | Double-click the `.exe` (or `.msi`), follow the installer prompts, and launch **Construct U**. |
+| **Linux / SteamOS / Raspberry Pi** | **[Download `.AppImage`](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct.U_1.32.1_amd64.AppImage)** · **[`.deb`](https://github.com/DannyB-bit/construct-u/releases/download/v1.32.1/Construct.U_1.32.1_amd64.deb)** | **`.AppImage`:** right-click → *Properties → Allow executing* → double-click.<br/>**`.deb`:** double-click to install (Ubuntu/Debian/Mint). |
 | **iPhone &amp; iPad** *(Web App)* | **[Open Latest Release Page](https://github.com/DannyB-bit/construct-u/releases/latest)** | Open Construct U in **Safari** → tap **Share** → **Add to Home Screen**. |
 
 > **Need the full release page with all files &amp; notes?** → **[github.com/DannyB-bit/construct-u/releases/latest](https://github.com/DannyB-bit/construct-u/releases/latest)**
@@ -86,9 +86,9 @@ feq --help
 
 ---
 
-## Highlights (v1.32.0)
+## Highlights (v1.32.1)
 
-- **100% Gen-AI Intelligence Parity (`FEQ v4.7.0`):** Fixed all 5 parity bugs uncovered during live BF16 logit &amp; stress audits: exact Unicode **BPE pre-tokenizers** for both **`Muse-Glimmer-1.5-30B-Anywhere`** (`o200k`: `=user`/`=self` single tokens, 1–3 digit numbers) and **`Qwen4-35B-A3B`** (`0/6` drift), official **Meta chat template** (`Knowledge cutoff: 2026-02-28.`, trained reasoning buckets `256`/`8`, `# Valid recipients: "self", "commentary", "user".`, `to=commentary` streaming filter), deduplicated **generated-only repeat penalty** + entropy RNG in `qmxy_muse_glimmer_30b.c`, and **model-exact sampling defaults** (`top_k=64` Muse-Glimmer / `20` Qwen4, `top_p=0.95`, `repeat_penalty=1.02`).
+- **100% Gen-AI Intelligence Parity (`FEQ v4.7.1`):** Fixed all 5 parity bugs uncovered during live BF16 logit &amp; stress audits: exact Unicode **BPE pre-tokenizers** for both **`Muse-Glimmer-1.5-30B-Anywhere`** (`o200k`: `=user`/`=self` single tokens, 1–3 digit numbers) and **`Qwen4-35B-A3B`** (`0/6` drift), official **Meta chat template** (`Knowledge cutoff: 2026-02-28.`, trained reasoning buckets `256`/`8`, `# Valid recipients: "self", "commentary", "user".`, `to=commentary` streaming filter), deduplicated **generated-only repeat penalty** + entropy RNG in `qmxy_muse_glimmer_30b.c`, and **model-exact sampling defaults** (`top_k=64` Muse-Glimmer / `20` Qwen4, `top_p=0.95`, `repeat_penalty=1.02`).
 - **Forensic Code IDE Perfection (`White · Grey · Dark · Color`):** Eliminated double-vision ghost text across **all 4 themes**, added HTML/XML/SVG &amp; CSS highlighting, fixed macOS **`Cmd`** shortcuts + **`Cmd/Ctrl+Enter`** preview, eliminated first-keystroke cursor jump, fixed rename sync, added **live SVG &amp; CSS previews**, and upgraded preview resizing to **Pointer Events**.
 - **Native Android Mic &amp; Streaming TTS (`ConstructUNativeVoice` + `ConstructUVoice v2.1.0`):** Native Kotlin `SpeechRecognizer` + `TextToSpeech` + `<queries>` + runtime `RECORD_AUDIO` prompt directly inside the **Android APK**, Chrome Android 15s keep-alive, iOS Safari unlock on Enter/tap, and clean toast fallback.
 
@@ -151,7 +151,7 @@ FEQ automatically probes CPU SIMD (`AVX2/FMA/F16C`, `ARM64 NEON`), physical core
 - **Center Column (Chat — stays intact):** Minimal `Construct U` header &amp; transparent **Signature Edition crest** (`construct-u-collective-signature-transparent-1024.png`, `clamp(230px, 46vh, 370px)`). Features the **Door Icon (`FrontEnd`)** next to the Settings gear that warps into the **`FrontEnd` A2A Spatial Hub** (`Feed`, `Profiles`, `3D Spaces`, `GUI Studio`, and `A2A Hub`). Supports native/Python FEQ SSE streaming, Ollama NDJSON streaming, OpenAI-compatible SSE endpoints, optional WebLLM, Live Talk (`SpeechRecognition` / `speechSynthesis`), and fenced code blocks with `Copy` &amp; `Edit in IDE →`.
 - **Left Slide-In Panel (`Ctrl+B`):**
   - **Files:** upload or drag-and-drop local files, preview, attach to chat context, or send to the IDE.
-  - **Body:** 6 Living Body `.md` tools, **FEQ v4.7 Speed &amp; Routing** switcher (`Turbo` · `Auto` · `CANP` · `Exact`), Personal Library, Heartbeat, and Immune System.
+  - **Body:** 6 Living Body `.md` tools, **FEQ v4.7.1 Speed &amp; Routing** switcher (`Turbo` · `Auto` · `CANP` · `Exact`), Personal Library, Heartbeat, and Immune System.
   - **Web (Real-Time Multi-Source RRF `k=60`):** live parallel search across **ESPN Live**, **Live News**, **Live Weather**, **Live Markets**, **Wikipedia**, **DuckDuckGo**, **HackerNews**, **StackOverflow**, **GitHub**, **OpenAlex**, **MDN Docs**, **crates.io**, **npm**, and optional **IIAB Offline**, plus **Grounded Answer Digest** with citations.
   - **Media:** AI-generated photorealistic images, animated GIFs, PNGs, SVGs &amp; **27L Vision** gallery with 1-click download &amp; inspect.
   - **History &amp; Cross-Chat Memory (`chat-memory.js`):** searchable saved chats, **`Evaluate All Chats`** local memory extractor, editable memory notes, `ON/OFF` toggle, `Export JSON`, and automatic context injection.

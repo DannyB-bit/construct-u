@@ -5,6 +5,7 @@ Workspace-Sandboxed Arms & Legs, and Active FEQ Resurrection (stdlib only).
 from __future__ import annotations
 
 import difflib
+import functools
 import hashlib
 import json
 import math
@@ -88,22 +89,53 @@ def h64_resonance(a: tuple[int, int], b: tuple[int, int]) -> float:
 
 _SEM_SYNONYMS: dict[str, str] = {}
 for _canon, _words in (
-    ("sem_ram", ("ram", "memory", "oom", "vram", "heap", "allocation", "alloc", "mem")),
+    ("sem_ram", ("ram", "memory", "oom", "vram", "heap", "allocation", "alloc", "mem", "kv")),
     ("sem_mobile", ("phone", "android", "mobile", "ios", "apk", "device", "smartphone", "handset")),
-    ("sem_speed", ("speed", "latency", "fast", "faster", "tps", "throughput", "slow", "perf", "performance", "accelerate")),
-    ("sem_model", ("model", "llm", "weights", "quant", "quantized", "quantization", "bpw", "transformer", "moe")),
+    ("sem_speed", ("speed", "latency", "fast", "faster", "tps", "throughput", "slow", "perf", "performance", "accelerate", "accelerates")),
+    ("sem_quant", ("quant", "quantized", "quantization", "bpw", "int8", "int4", "nvq2f", "rvq92", "rvq", "gguf", "feq", "bits", "bit", "small", "compact", "lightweight", "tiny")),
+    ("sem_model", ("model", "llm", "llms", "weights", "transformer", "transformers", "moe", "qwen", "qwen4", "glimmer", "muse")),
     ("sem_code", ("code", "bug", "compile", "compiler", "error", "crash", "fix", "patch", "syntax", "panic")),
     ("sem_paper", ("paper", "arxiv", "research", "benchmark", "benchmarks", "study", "preprint", "abstract", "sota")),
     ("sem_data", ("dataset", "datasets", "kaggle", "competition", "competitions", "leaderboard", "eval", "metric")),
     ("sem_search", ("search", "rag", "retrieval", "trinity", "index", "scrape", "browse", "web", "lookup")),
-    ("sem_voice", ("voice", "mic", "microphone", "speech", "tts", "stt", "audio", "talk")),
+    ("sem_voice", ("voice", "mic", "microphone", "speech", "tts", "stt", "audio", "talk", "speechrecognizer", "texttospeech")),
     ("sem_image", ("image", "photo", "picture", "art", "render", "gif", "svg", "vision")),
     ("sem_kv", ("cache", "prefix", "kv", "reuse", "warm", "prefill")),
-    ("sem_spec", ("speculative", "draft", "drafter", "ngram", "pld", "mtp", "verify")),
+    ("sem_spec", ("speculative", "draft", "drafting", "drafter", "ngram", "pld", "mtp", "verify")),
     ("sem_usage", ("usage", "reduce", "lower", "shrink", "save", "optimize", "optimization", "limit", "footprint")),
 ):
     for _w in _words:
         _SEM_SYNONYMS[_w] = _canon
+
+_CONCEPT_SUBSTRINGS = (
+    ("nvq2f", "sem_quant"),
+    ("rvq92", "sem_quant"),
+    ("int8", "sem_quant"),
+    ("int4", "sem_quant"),
+    ("quant", "sem_quant"),
+    ("gguf", "sem_quant"),
+    ("speechrecogn", "sem_voice"),
+    ("texttospeech", "sem_voice"),
+    ("speculativ", "sem_spec"),
+    ("acceler", "sem_speed"),
+)
+
+
+@functools.lru_cache(maxsize=1024)
+def _extract_concepts_cached(low: str) -> frozenset[str]:
+    out: set[str] = set()
+    for t in _tokenize(low):
+        can = _SEM_SYNONYMS.get(t)
+        if can:
+            out.add(can)
+        for sub, cname in _CONCEPT_SUBSTRINGS:
+            if sub in t:
+                out.add(cname)
+    return frozenset(out)
+
+
+def extract_concepts(text: str) -> frozenset[str]:
+    return _extract_concepts_cached(str(text or "").lower())
 
 
 def project_semantic_vec_i8(text: str) -> bytes:
@@ -574,7 +606,7 @@ class BrainDatabase:
                             "h64": (r["h64_lo"], r["h64_hi"]), "url": "", "source": "Library", "freshness": "LOCAL",
                         }
             if (not allowed or "web" in allowed):
-                for r in conn.execute("SELECT url, source, title, snippet, body, fetched_at, ttl_s, h64_lo, h64_hi, vec_blob FROM web_cache ORDER BY fetched_at DESC LIMIT 160"):
+                for r in conn.execute("SELECT url, source, title, snippet, fetched_at, ttl_s, h64_lo, h64_hi, vec_blob FROM web_cache ORDER BY fetched_at DESC LIMIT 80"):
                     age = now_ts - float(r["fetched_at"] or 0.0)
                     key = ("web", r["url"])
                     if age > float(r["ttl_s"] or 86400):
@@ -591,12 +623,13 @@ class BrainDatabase:
                     else:
                         pool[key] = {
                             "kind": "web", "id": r["url"], "title": r["title"],
-                            "body": r["snippet"] or r["body"][:420], "bm25n": 0.0,
+                            "body": r["snippet"] or "", "bm25n": 0.0,
                             "vec": vb, "h64": (r["h64_lo"], r["h64_hi"]),
                             "url": r["url"], "source": r["source"] or "Web", "freshness": fresh,
                         }
 
-        # Score all 4 channels per item
+        # Score all 4 channels per item (with orthogonal concept-overlap semantic boost)
+        q_conc = extract_concepts(q_raw)
         scored = []
         for item in pool.values():
             title = item["title"]
@@ -608,12 +641,20 @@ class BrainDatabase:
             gcos = inter / math.sqrt(len(qgrams) * len(bgrams)) if qgrams and bgrams else 0.0
             gcon = inter / max(1, len(qgrams))
             charn = min(1.0, 0.45 * gcos + 0.55 * gcon)
+            if item["bm25n"] == 0.0 and symn == 0.0 and charn < 0.24:
+                charn = 0.0
             h_vec = item["h64"] if item["h64"] is not None else project_h64_u64(f"{title} {body[:300]}")
             h64n = max(0.0, (h64_resonance(qh64, h_vec) - 0.30) / 0.70)
             s_vec = item["vec"] if item["vec"] else project_semantic_vec_i8(f"{title} {body[:400]}")
-            semn = semantic_cosine_i8(qvec, s_vec)
+            sem_cos = semantic_cosine_i8(qvec, s_vec)
+            d_conc = extract_concepts(f"{title} {body[:400]}")
+            c_inter = len(q_conc & d_conc)
+            concept_sim = (c_inter / math.sqrt(len(q_conc) * len(d_conc))) if (q_conc and d_conc) else 0.0
+            if c_inter >= 2:
+                concept_sim = min(1.0, concept_sim + 0.15)
+            semn = max(sem_cos, concept_sim)
             lex = 0.38 * item["bm25n"] + 0.22 * symn + 0.28 * charn
-            fused = min(1.0, 0.70 * lex + 0.12 * h64n + 0.28 * semn)
+            fused = min(1.0, 0.52 * lex + 0.10 * h64n + 0.42 * semn)
             scored.append({
                 "kind": item["kind"], "id": item["id"], "title": title,
                 "excerpt": body[:420], "bm25n": item["bm25n"], "charn": charn + symn,
@@ -646,9 +687,9 @@ class BrainDatabase:
 
         candidates.sort(key=lambda x: -x["score"])
         top = candidates[0] if candidates else None
-        # Allow strong lexical hits OR strong semantic synonym hits (0 shared words!)
+        # Allow strong lexical hits OR strong semantic/concept hits (0 shared words!)
         strong_lex = top is not None and top["score"] >= 0.302 and top["lex"] >= 0.080
-        strong_sem = top is not None and top["sem"] >= 0.36
+        strong_sem = top is not None and max((c["sem"] for c in candidates), default=0.0) >= 0.38
         if strong_sem and not strong_lex:
             candidates.sort(key=lambda x: -(x["sem"] * 0.8 + x["score"] * 0.2))
             top = candidates[0]
@@ -828,26 +869,30 @@ class WorkspaceSandbox:
                     raw = fp.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     continue
+                max_syms = max(3, min(7, max_chars // max(1, max_files * 36)))
                 file_syms: list[str] = []
+                total_syms = 0
                 for idx, ln in enumerate(raw.splitlines(), 1):
                     s = ln.strip()
                     if not s or s.startswith(("#", "//", "/*", "*")):
                         continue
-                    if sym_re.match(ln):
-                        sig = re.sub(r"\s+", " ", s.split("{")[0].rstrip(";:")).strip()[:76]
-                        file_syms.append(f"L{idx}: {sig}")
-                        if len(file_syms) >= 12:
-                            break
+                    m_sym = sym_re.match(ln)
+                    if m_sym:
+                        total_syms += 1
+                        if len(file_syms) < max_syms:
+                            head = re.sub(r"\s+", " ", s.split("{")[0].split("(")[0].rstrip(";:=")).strip()[:28]
+                            file_syms.append(f"{head}@{idx}")
                 if not file_syms:
                     continue
                 rel = fp.relative_to(self.root).as_posix()
-                block = f"{rel}\n  " + "\n  ".join(file_syms)
+                extra = f" (+{total_syms - len(file_syms)})" if total_syms > len(file_syms) else ""
+                block = f"{rel}: {', '.join(file_syms)}{extra}"
                 if total_len + len(block) > max_chars:
                     break
                 lines_out.append(block)
                 total_len += len(block) + 1
                 file_count += 1
-                sym_count += len(file_syms)
+                sym_count += total_syms
             if file_count >= max_files or total_len >= max_chars:
                 break
         return {
@@ -1093,7 +1138,7 @@ def _self_test() -> int:
         lf = ws.list_files()
         assert lf["ok"] and [f["path"] for f in lf["files"]] == ["main.rs"], lf
         am = ws.ast_map()
-        assert am["ok"] and am["fileCount"] == 1 and "fn main()" in am["mapText"], am
+        assert am["ok"] and am["fileCount"] == 1 and "fn main@1" in am["mapText"], am
         rd = ws.read_file("main.rs")
         assert rd["ok"] and "hello" in rd["content"], rd
         sf = ws.search_files("println")
