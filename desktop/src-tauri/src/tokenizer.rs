@@ -142,7 +142,7 @@ impl SimpleBPE {
                 }
             }
         }
-        let mut specials: Vec<String> = special_set.into_iter().collect();
+        let mut specials: Vec<String> = special_set.iter().cloned().collect();
         specials.sort_by(|a, b| b.len().cmp(&a.len()));
         let special_re = if specials.is_empty() {
             None
