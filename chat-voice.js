@@ -1,8 +1,10 @@
-/* Construct U — Voice/TTS Module (extracted from chat-module.js) */
-(function(global) {
+/* Construct U — Unified Voice Module (TTS Streaming, VoiceStudio, Native Bridge & SpeechRecognition) */
+(function (global) {
   'use strict';
 
-  // Voice/TTS state
+  const VOICE_TTS_KEY = 'construct_u_tts_enabled';
+  const VOICE_AUTOSEND_KEY = 'construct_u_voice_autosend';
+
   let voiceAudioCtx = null;
   let voiceAnalyser = null;
   let voiceMediaStream = null;
@@ -12,6 +14,7 @@
   let voiceSpeakWatchdog = null;
   let voiceResumeTimer = null;
   let voiceNativeUtterId = null;
+  let voiceNativeListenActive = false;
   let voicePrimed = false;
   let voiceQueue = [];
   let voiceSpeaking = false;
@@ -20,45 +23,43 @@
   let voiceGenerationId = 0;
   let voiceLastTurnSpoke = false;
 
-  // Voice DOM elements (set by init)
+  let dom = null;
+  let state = null;
   let voiceAutoSendBtn = null;
   let voiceSendBtn = null;
   let voiceWaveEl = null;
-  let dom = null;
-  let state = null;
+  let onAutoResizeInput = null;
+  let onSendMessage = null;
 
-  // Constants
-  const VOICE_TTS_KEY = 'construct_u_tts_enabled';
-  const VOICE_AUTOSEND_KEY = 'construct_u_voice_autosend';
-
-  // --- Native Voice Bridge ---
   function getNativeVoice() {
     const nv = global.ConstructUNativeVoice;
     return (nv && typeof nv.speak === 'function') ? nv : null;
   }
 
-  // --- Voice Button Sync ---
   function syncVoiceButtons() {
     if (dom && dom.ttsToggle) {
-      dom.ttsToggle.classList.toggle('active', Boolean(state && state.ttsEnabled));
-      dom.ttsToggle.setAttribute('aria-pressed', String(Boolean(state && state.ttsEnabled)));
+      const ttsOn = Boolean(state && state.ttsEnabled);
+      dom.ttsToggle.classList.toggle('active', ttsOn);
+      dom.ttsToggle.setAttribute('aria-pressed', String(ttsOn));
       dom.ttsToggle.classList.toggle('speaking', Boolean(voiceSpeaking));
     }
     if (dom && dom.micBtn) {
-      dom.micBtn.classList.toggle('active', Boolean(state && state.isListening));
-      dom.micBtn.setAttribute('aria-pressed', String(Boolean(state && state.isListening)));
+      const listening = Boolean(state && state.isListening);
+      dom.micBtn.classList.toggle('active', listening);
+      dom.micBtn.setAttribute('aria-pressed', String(listening));
     }
     if (voiceAutoSendBtn) {
-      voiceAutoSendBtn.classList.toggle('active', Boolean(state && state.voiceAutoSend));
-      voiceAutoSendBtn.setAttribute('aria-pressed', String(Boolean(state && state.voiceAutoSend)));
+      const autoOn = Boolean(state && state.voiceAutoSend);
+      voiceAutoSendBtn.classList.toggle('active', autoOn);
+      voiceAutoSendBtn.setAttribute('aria-pressed', String(autoOn));
     }
     if (voiceSendBtn) {
       const hasText = Boolean(dom && dom.chatInput && dom.chatInput.value.trim().length > 0);
-      voiceSendBtn.classList.toggle('hidden', !hasText || !(state && state.isListening));
+      const listening = Boolean(state && state.isListening);
+      voiceSendBtn.classList.toggle('hidden', !hasText || !listening);
     }
   }
 
-  // --- Text Processing for Speech ---
   function extractSpeakablePrefix(raw) {
     let s = String(raw || '');
     s = s.replace(/<think>[\s\S]*?<\/think>/gi, ' ');
@@ -142,15 +143,12 @@
     if (voiceLastTurnSpoke && state && state.handsFreeArmed && state.ttsEnabled && !state.isListening && !state.isStreaming) {
       setTimeout(() => {
         if (state && state.handsFreeArmed && state.ttsEnabled && !state.isListening && !state.isStreaming) {
-          if (typeof global.startVoiceInput === 'function') {
-            global.startVoiceInput();
-          }
+          startVoiceInput();
         }
       }, 280);
     }
   }
 
-  // --- Talk Streamer ---
   const talkStreamer = {
     beginRound() {
       voiceSpokenOffset = 0;
@@ -258,6 +256,7 @@
           utter.onerror = advance;
           clearSpeakWatchdog();
           voiceSpeakWatchdog = setTimeout(advance, Math.max(12000, chunk.length * 140));
+          // Chrome Android/Desktop 15-second silent pause workaround
           voiceResumeTimer = setInterval(() => {
             if (myGen !== voiceGenerationId || !voiceSpeaking) {
               clearInterval(voiceResumeTimer);
@@ -372,65 +371,388 @@
     queueLength: () => voiceQueue.length,
   };
 
-  // --- Public API ---
   function speakText(text) {
     if (!state || !state.ttsEnabled) return;
     talkStreamer.reset();
     talkStreamer.flush(text);
   }
 
+  function clearVoiceSilenceTimer() {
+    if (voiceSilenceTimer) {
+      clearTimeout(voiceSilenceTimer);
+      voiceSilenceTimer = null;
+    }
+  }
+
+  function stopMicMeter() {
+    if (voiceMeterRaf !== null) {
+      try { global.cancelAnimationFrame(voiceMeterRaf); } catch (_e) { }
+      voiceMeterRaf = null;
+    }
+    if (voiceWaveEl) {
+      voiceWaveEl.classList.remove('live');
+      voiceWaveEl.querySelectorAll('i').forEach((bar) => { bar.style.height = ''; });
+    }
+    if (voiceMediaStream) {
+      try { voiceMediaStream.getTracks().forEach((t) => t.stop()); } catch (_e) { }
+      voiceMediaStream = null;
+    }
+    if (voiceAudioCtx) {
+      try { voiceAudioCtx.close().catch(() => { }); } catch (_e) { }
+      voiceAudioCtx = null;
+    }
+    voiceAnalyser = null;
+  }
+
+  async function startMicMeter() {
+    if (!voiceWaveEl || !global.navigator || !global.navigator.mediaDevices || typeof global.navigator.mediaDevices.getUserMedia !== 'function') {
+      return;
+    }
+    try {
+      const stream = await global.navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!state || !state.isListening) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      voiceMediaStream = stream;
+      voiceAudioCtx = new AC();
+      const src = voiceAudioCtx.createMediaStreamSource(stream);
+      voiceAnalyser = voiceAudioCtx.createAnalyser();
+      voiceAnalyser.fftSize = 64;
+      src.connect(voiceAnalyser);
+      const bars = Array.from(voiceWaveEl.querySelectorAll('i'));
+      const data = new Uint8Array(voiceAnalyser.frequencyBinCount);
+      voiceWaveEl.classList.add('live');
+      const pump = () => {
+        if (!state || !state.isListening || !voiceAnalyser) return;
+        voiceAnalyser.getByteFrequencyData(data);
+        const bins = [1, 3, 6, 10, 14];
+        bars.forEach((bar, idx) => {
+          const val = (data[bins[idx] % data.length] || 0) / 255;
+          bar.style.height = `${Math.round(4 + val * 11)}px`;
+        });
+        voiceMeterRaf = global.requestAnimationFrame(pump);
+      };
+      pump();
+    } catch (_e) {
+      // Gracefully stay on subtle CSS wave if getUserMedia is unavailable or denied
+    }
+  }
+
+  function voiceErrorMessage(code) {
+    switch (code) {
+      case 'not-allowed':
+      case 'service-not-allowed':
+        return 'Microphone permission denied — allow mic access in System Settings / Browser.';
+      case 'audio-capture':
+        return 'No microphone detected — check your audio input device.';
+      case 'network':
+        return 'Speech recognition network error — check internet or use typing.';
+      case 'no-speech':
+        return 'No speech heard — tap mic and speak closer.';
+      case 'aborted':
+        return '';
+      default:
+        return `Mic error: ${code || 'unknown'}`;
+    }
+  }
+
+  function startVoiceInput() {
+    if (!dom || !state) return;
+    talkStreamer.prime();
+    if (state.isListening) {
+      state.handsFreeArmed = false;
+      stopVoiceInput(true);
+      return;
+    }
+    // Barge-in: silence AI speech immediately when user speaks
+    talkStreamer.reset();
+    state.handsFreeArmed = Boolean(state.voiceAutoSend && state.ttsEnabled);
+
+    const nv = getNativeVoice();
+    if (nv && typeof nv.startListen === 'function' && (!nv.canListen || nv.canListen())) {
+      const baseText = dom.chatInput ? dom.chatInput.value.trim() : '';
+      voiceNativeListenActive = true;
+      state.isListening = true;
+      if (dom.voiceIndicator) dom.voiceIndicator.classList.remove('hidden');
+      if (dom.voiceStatus) dom.voiceStatus.textContent = 'Listening...';
+      syncVoiceButtons();
+      global.__cuNativeSttReady = () => {
+        if (!voiceNativeListenActive) return;
+        if (voiceWaveEl) voiceWaveEl.classList.add('live');
+        if (dom.voiceStatus) dom.voiceStatus.textContent = 'Listening...';
+      };
+      global.__cuNativeSttLevel = (level) => {
+        if (!voiceNativeListenActive || !voiceWaveEl) return;
+        const lvl = Math.max(0, Math.min(1, Number(level) || 0));
+        const bars = Array.from(voiceWaveEl.querySelectorAll('i'));
+        const weights = [0.55, 0.85, 1.0, 0.8, 0.5];
+        bars.forEach((bar, idx) => {
+          bar.style.height = `${Math.round(4 + lvl * 11 * weights[idx % weights.length])}px`;
+        });
+      };
+      global.__cuNativeSttInterim = (interim) => {
+        if (!voiceNativeListenActive) return;
+        const txt = String(interim || '').trim();
+        if (dom.chatInput) dom.chatInput.value = baseText ? `${baseText} ${txt}`.trim() : txt;
+        if (typeof onAutoResizeInput === 'function') onAutoResizeInput();
+        if (dom.voiceStatus) dom.voiceStatus.textContent = txt ? `Hearing: "${txt.slice(0, 38)}"` : 'Listening...';
+      };
+      global.__cuNativeSttFinal = (finalChunk) => {
+        if (!voiceNativeListenActive) return;
+        const txt = String(finalChunk || '').trim();
+        if (txt && dom.chatInput) {
+          dom.chatInput.value = baseText ? `${baseText} ${txt}`.trim() : txt;
+          if (typeof onAutoResizeInput === 'function') onAutoResizeInput();
+        }
+        const spoken = dom.chatInput ? dom.chatInput.value.trim() : '';
+        const keepHandsFree = Boolean(state.voiceAutoSend && state.ttsEnabled && spoken);
+        stopVoiceInput(!keepHandsFree);
+        if (state.voiceAutoSend && spoken && typeof onSendMessage === 'function') {
+          state.handsFreeArmed = keepHandsFree;
+          onSendMessage(spoken);
+        }
+      };
+      global.__cuNativeSttError = (code) => {
+        if (!voiceNativeListenActive) return;
+        const msg = voiceErrorMessage(String(code || ''));
+        if (msg) {
+          if (dom.voiceStatus) dom.voiceStatus.textContent = msg;
+          if (global.ConstructUToast) global.ConstructUToast(msg, code === 'no-speech' ? 'info' : 'warn');
+        }
+        state.handsFreeArmed = false;
+        stopVoiceInput(true);
+      };
+      try {
+        const lang = (global.navigator && global.navigator.language) || 'en-US';
+        nv.startListen(lang);
+      } catch (err) {
+        const msg = `Could not start native mic: ${err.message || err}`;
+        if (global.ConstructUToast) global.ConstructUToast(msg, 'warn');
+        state.handsFreeArmed = false;
+        stopVoiceInput(true);
+      }
+      return;
+    }
+
+    const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
+    if (!SR) {
+      state.handsFreeArmed = false;
+      if (global.ConstructUToast) {
+        global.ConstructUToast("Voice dictation isn't built into this browser — tap your keyboard mic or use Chrome/Safari/Construct U App", 'warn');
+      }
+      try { if (dom.chatInput) dom.chatInput.focus(); } catch (_e) { }
+      return;
+    }
+
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = (global.navigator && global.navigator.language) || 'en-US';
+    let finalText = dom.chatInput ? dom.chatInput.value : '';
+    let capturedNewSpeech = false;
+
+    rec.onstart = () => {
+      state.isListening = true;
+      if (dom.voiceIndicator) dom.voiceIndicator.classList.remove('hidden');
+      if (dom.voiceStatus) dom.voiceStatus.textContent = 'Listening...';
+      syncVoiceButtons();
+      startMicMeter();
+    };
+    rec.onresult = (e) => {
+      clearVoiceSilenceTimer();
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const chunk = e.results[i][0].transcript;
+        if (e.results[i].isFinal) {
+          finalText += (finalText ? ' ' : '') + chunk.trim();
+          capturedNewSpeech = true;
+        } else {
+          interim += chunk;
+        }
+      }
+      if (dom.chatInput) dom.chatInput.value = finalText + (interim ? `${finalText ? ' ' : ''}${interim}` : '');
+      if (typeof onAutoResizeInput === 'function') onAutoResizeInput();
+      if (dom.voiceStatus) dom.voiceStatus.textContent = interim ? `Hearing: "${interim.slice(0, 38)}"` : 'Listening...';
+      if (state.voiceAutoSend && capturedNewSpeech && !interim && dom.chatInput && dom.chatInput.value.trim()) {
+        voiceSilenceTimer = setTimeout(() => {
+          const spoken = dom.chatInput ? dom.chatInput.value.trim() : '';
+          if (!spoken) return;
+          const keepHandsFree = Boolean(state.voiceAutoSend && state.ttsEnabled);
+          stopVoiceInput(!keepHandsFree);
+          state.handsFreeArmed = keepHandsFree;
+          if (typeof onSendMessage === 'function') onSendMessage(spoken);
+        }, 1600);
+      }
+    };
+    rec.onerror = (e) => {
+      const msg = voiceErrorMessage(e && e.error);
+      if (msg) {
+        if (dom.voiceStatus) dom.voiceStatus.textContent = msg;
+        if (global.ConstructUToast) global.ConstructUToast(msg, e.error === 'no-speech' ? 'info' : 'warn');
+      }
+      if (e && e.error !== 'no-speech') {
+        state.handsFreeArmed = false;
+        stopVoiceInput(true);
+      }
+    };
+    rec.onend = () => {
+      if (!state.isListening) return;
+      const spoken = dom.chatInput ? dom.chatInput.value.trim() : '';
+      if (state.voiceAutoSend && capturedNewSpeech && spoken && typeof onSendMessage === 'function') {
+        const keepHandsFree = Boolean(state.voiceAutoSend && state.ttsEnabled);
+        stopVoiceInput(!keepHandsFree);
+        state.handsFreeArmed = keepHandsFree;
+        onSendMessage(spoken);
+      } else {
+        stopVoiceInput(false);
+      }
+    };
+    state.recognition = rec;
+    try {
+      rec.start();
+    } catch (err) {
+      const msg = `Could not start mic: ${err.message || err}`;
+      if (global.ConstructUToast) global.ConstructUToast(msg, 'warn');
+      state.handsFreeArmed = false;
+      stopVoiceInput(true);
+    }
+  }
+
+  function stopVoiceInput(disarmHandsFree) {
+    clearVoiceSilenceTimer();
+    stopMicMeter();
+    if (disarmHandsFree && state) state.handsFreeArmed = false;
+    if (voiceNativeListenActive) {
+      voiceNativeListenActive = false;
+      const nv = getNativeVoice();
+      if (nv && typeof nv.stopListen === 'function') {
+        try { nv.stopListen(); } catch (_e) { }
+      }
+      global.__cuNativeSttReady = null;
+      global.__cuNativeSttLevel = null;
+      global.__cuNativeSttInterim = null;
+      global.__cuNativeSttFinal = null;
+      global.__cuNativeSttError = null;
+    }
+    if (state && state.recognition) {
+      const old = state.recognition;
+      state.recognition = null;
+      try { old.onend = null; old.stop(); } catch (err) { console.debug(err); }
+    }
+    if (state) state.isListening = false;
+    if (dom && dom.voiceIndicator) dom.voiceIndicator.classList.add('hidden');
+    syncVoiceButtons();
+  }
+
+  function bindVoiceEvents() {
+    syncVoiceButtons();
+    if ('speechSynthesis' in global && typeof global.speechSynthesis.addEventListener === 'function') {
+      global.speechSynthesis.addEventListener('voiceschanged', () => pickBestVoice());
+    }
+    if (dom && dom.ttsToggle) {
+      dom.ttsToggle.addEventListener('click', () => {
+        if (!state) return;
+        state.ttsEnabled = !state.ttsEnabled;
+        try { localStorage.setItem(VOICE_TTS_KEY, state.ttsEnabled ? '1' : '0'); } catch (_e) { }
+        if (state.ttsEnabled) {
+          talkStreamer.prime();
+          try {
+            if (localStorage.getItem(VOICE_AUTOSEND_KEY) === null) state.voiceAutoSend = true;
+          } catch (_e) { }
+        } else {
+          state.handsFreeArmed = false;
+          talkStreamer.reset();
+        }
+        syncVoiceButtons();
+        if (global.ConstructUToast) global.ConstructUToast(`Live Talk Voice ${state.ttsEnabled ? 'ON (streams sentence-by-sentence)' : 'OFF'}`, state.ttsEnabled ? 'ok' : 'info');
+      });
+    }
+    if (voiceAutoSendBtn) {
+      voiceAutoSendBtn.addEventListener('click', () => {
+        if (!state) return;
+        state.voiceAutoSend = !state.voiceAutoSend;
+        try { localStorage.setItem(VOICE_AUTOSEND_KEY, state.voiceAutoSend ? '1' : '0'); } catch (_e) { }
+        state.handsFreeArmed = Boolean(state.voiceAutoSend && state.ttsEnabled && state.isListening);
+        syncVoiceButtons();
+        if (global.ConstructUToast) global.ConstructUToast(`Hands-Free Auto-Send ${state.voiceAutoSend ? 'ON' : 'OFF'}`, state.voiceAutoSend ? 'ok' : 'info');
+      });
+    }
+    if (voiceSendBtn) {
+      voiceSendBtn.addEventListener('click', () => {
+        const spoken = dom && dom.chatInput ? dom.chatInput.value.trim() : '';
+        if (!spoken || !state) return;
+        const keepHandsFree = Boolean(state.voiceAutoSend && state.ttsEnabled);
+        stopVoiceInput(!keepHandsFree);
+        state.handsFreeArmed = keepHandsFree;
+        talkStreamer.prime();
+        if (typeof onSendMessage === 'function') onSendMessage(spoken);
+      });
+    }
+    if (dom && dom.micBtn) dom.micBtn.addEventListener('click', startVoiceInput);
+    if (dom && dom.voiceStop) dom.voiceStop.addEventListener('click', () => stopVoiceInput(true));
+  }
+
+  function getState() {
+    return {
+      ttsEnabled: Boolean(state && state.ttsEnabled),
+      isListening: Boolean(state && state.isListening),
+      voiceAutoSend: Boolean(state && state.voiceAutoSend),
+      handsFreeArmed: Boolean(state && state.handsFreeArmed),
+      speaking: talkStreamer.isSpeaking(),
+      queueLen: talkStreamer.queueLength(),
+      hasNativeBridge: Boolean(getNativeVoice()),
+    };
+  }
+
   function initVoice(config) {
-    dom = config.dom;
-    state = config.state;
-    voiceAutoSendBtn = config.voiceAutoSendBtn;
-    voiceSendBtn = config.voiceSendBtn;
-    voiceWaveEl = config.voiceWaveEl;
+    const cfg = config || {};
+    const resolveEl = (id) => (typeof cfg.getEl === 'function' ? cfg.getEl(id) : null);
+    dom = cfg.dom || null;
+    state = cfg.state || null;
+    voiceAutoSendBtn = cfg.voiceAutoSendBtn || resolveEl('voice-autosend-btn') || null;
+    voiceSendBtn = cfg.voiceSendBtn || resolveEl('voice-send-btn') || null;
+    voiceWaveEl = cfg.voiceWaveEl || resolveEl('voice-wave') || null;
+    onAutoResizeInput = typeof cfg.autoResizeInput === 'function' ? cfg.autoResizeInput : null;
+    onSendMessage = typeof cfg.sendMessage === 'function' ? cfg.sendMessage : null;
 
-    // Load persisted settings
-    try {
-      const savedTts = localStorage.getItem(VOICE_TTS_KEY);
-      if (savedTts !== null) state.ttsEnabled = savedTts === '1';
-      const savedAuto = localStorage.getItem(VOICE_AUTOSEND_KEY);
-      state.voiceAutoSend = savedAuto !== null ? savedAuto === '1' : Boolean(state.ttsEnabled);
-    } catch (_e) {
-      state.voiceAutoSend = Boolean(state.ttsEnabled);
+    if (voiceSpeaking || voiceQueue.length || voiceActiveAudio) talkStreamer.reset();
+    if (voiceNativeListenActive || (state && state.recognition)) stopVoiceInput(true);
+
+    if (state) {
+      try {
+        const savedTts = localStorage.getItem(VOICE_TTS_KEY);
+        if (savedTts !== null) state.ttsEnabled = savedTts === '1';
+        const savedAuto = localStorage.getItem(VOICE_AUTOSEND_KEY);
+        state.voiceAutoSend = savedAuto !== null ? savedAuto === '1' : Boolean(state.ttsEnabled);
+      } catch (_e) {
+        state.voiceAutoSend = Boolean(state.ttsEnabled);
+      }
+      state.handsFreeArmed = false;
     }
-    state.handsFreeArmed = false;
+
+    return global.ConstructUVoice;
   }
 
-  function loadVoiceSettings() {
-    try {
-      const savedTts = localStorage.getItem(VOICE_TTS_KEY);
-      if (savedTts !== null) state.ttsEnabled = savedTts === '1';
-      const savedAuto = localStorage.getItem(VOICE_AUTOSEND_KEY);
-      state.voiceAutoSend = savedAuto !== null ? savedAuto === '1' : Boolean(state.ttsEnabled);
-    } catch (_e) {
-      state.voiceAutoSend = Boolean(state.ttsEnabled);
-    }
-    state.handsFreeArmed = false;
-  }
-
-  // Expose to global
   global.ConstructUVoice = {
+    VERSION: '2.1.0',
+    initVoice,
+    bindVoiceEvents,
+    sanitizeForSpeech,
+    extractSpeakablePrefix,
+    splitLongSpeechChunk,
+    pickBestVoice,
     talkStreamer,
     speakText,
-    initVoice,
-    loadVoiceSettings,
+    startVoiceInput,
+    stopVoiceInput,
     syncVoiceButtons,
     getNativeVoice,
-    // State getters
-    get voiceSpeaking() { return voiceSpeaking; },
-    get voiceQueue() { return voiceQueue; },
-    get voiceGenerationId() { return voiceGenerationId; },
-    get voiceStreamFinished() { return voiceStreamFinished; },
-    get voiceSpokenOffset() { return voiceSpokenOffset; },
-    get voiceLastTurnSpoke() { return voiceLastTurnSpoke; },
-    // State setters (for external coordination)
-    set voiceSpeaking(v) { voiceSpeaking = v; },
-    set voiceGenerationId(v) { voiceGenerationId = v; },
-    set voiceStreamFinished(v) { voiceStreamFinished = v; },
-    set voiceSpokenOffset(v) { voiceSpokenOffset = v; },
-    set voiceLastTurnSpoke(v) { voiceLastTurnSpoke = v; },
+    getState,
   };
-
 })(typeof window !== 'undefined' ? window : global);
