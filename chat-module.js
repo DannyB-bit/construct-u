@@ -2134,33 +2134,40 @@
         global.ConstructUModelHub.startTelemetryPolling();
       }
 
-      const detectRepetitionLoop = (txt) => {
-        if (txt.length < 120) return false;
+      const detectRepetitionLoopFallback = (txt) => {
+        if (txt.length < 120) return null;
         const tail = txt.slice(-560);
         for (let len = 40; len <= 180; len++) {
           if (tail.length < len * 3) break;
           const a = tail.slice(tail.length - len);
           const b = tail.slice(tail.length - len * 2, tail.length - len);
           const c = tail.slice(tail.length - len * 3, tail.length - len * 2);
-          if (a === b && b === c && a.trim().length >= 30) return len;
+          if (a === b && b === c && a.trim().length >= 30) {
+            return { tripped: true, reason: 'contig_fallback', periodChars: len, trimChars: len * 2, sample: a.trim().slice(0, 80) };
+          }
         }
-        return false;
+        return null;
       };
 
       const streamOnce = async (msgs, targetBubble) => {
         let roundText = '';
         let loopTripped = false;
+        const streamBreaker = (global.ConstructUImmuneSystem && typeof global.ConstructUImmuneSystem.createStreamLoopBreaker === 'function')
+          ? global.ConstructUImmuneSystem.createStreamLoopBreaker()
+          : null;
         talkStreamer.beginRound();
         const onToken = (tok) => {
           if (loopTripped) return;
           roundText += tok;
           fullReply = roundText;
-          const repLen = detectRepetitionLoop(roundText);
-          if (repLen) {
+          const trip = streamBreaker ? streamBreaker.push(tok) : detectRepetitionLoopFallback(roundText);
+          if (trip) {
             loopTripped = true;
-            roundText = roundText.slice(0, roundText.length - repLen * 2).trimEnd();
+            if (trip.trimChars > 0 && roundText.length > trip.trimChars) {
+              roundText = roundText.slice(0, roundText.length - trip.trimChars).trimEnd();
+            }
             if (roundText.includes('<think>') && !roundText.includes('</think>')) roundText += '</think>';
-            roundText += '\n\n*[Stopped a repetition loop — toggle Think OFF or rephrase if you want a deeper answer.]*';
+            roundText += `\n\n*[Stopped a repetition loop (${trip.reason}) — toggle Think OFF or rephrase if you want a deeper answer.]*`;
             fullReply = roundText;
             renderRichText(targetBubble, roundText);
             dom.chatStream.scrollTop = dom.chatStream.scrollHeight;

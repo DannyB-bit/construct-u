@@ -4,6 +4,7 @@
 
 mod downloader;
 mod engine;
+mod loop_guard;
 mod server;
 mod tokenizer;
 

@@ -60,6 +60,13 @@ CATALOG: list[dict] = [
         "linux": ["snap", "install", "zig", "--classic"],
     },
     {
+        "id": "blood", "rank": 9, "tier": "on-demand", "name": "Blood (blood pre-alpha)", "bins": ["blood"],
+        "sizeHint": "~90 MB", "source": "https://blood-lang.org (anomalyco/blood, Windows experimental)",
+        "win": None,
+        "mac": ["sh", "-c", "curl -fsSL https://blood-lang.org/install.sh | sh"],
+        "linux": ["sh", "-c", "curl -fsSL https://blood-lang.org/install.sh | sh"],
+    },
+    {
         "id": "java", "rank": 10, "tier": "on-demand", "name": "Java JDK 21", "bins": ["javac", "java"],
         "sizeHint": "~320 MB", "source": "EclipseAdoptium.Temurin.21.JDK",
         "win": ["winget", "install", "--id", "EclipseAdoptium.Temurin.21.JDK", "-e", "--accept-source-agreements", "--accept-package-agreements"],

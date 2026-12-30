@@ -26,7 +26,7 @@ USER_AGENT = "ConstructU/1.33 (+https://TheAiCollective.art; mailto:research@the
 
 # Strict anti-contamination patterns: never retrieve HLE itself or its mirrors.
 CONTAMINATION_RE = re.compile(
-    r"(?:cais/hle|humanity['’`]?s\s+last\s+exam|humanitys?_last_exam|hle[-_](?:diamond|rolling)|hle:3r2s:|scale\.com/leaderboard/humanity)",
+    r"(?:cais/hle|humanity['’`]?s\s+last\s+exam|humanitys?_last_exam|hle[-_](?:diamond|rolling)|hle:3r2s:|scale\.com/leaderboard/humanity|openfrontier[-_]?10k|aimar00/openfrontier)",
     re.I,
 )
 

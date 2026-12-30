@@ -1,5 +1,5 @@
 /* Construct U — Per-Language RAG Pack Engine (window.ConstructULangRAG)
- * Dedicated, scoped RAG knowledge packs for all 81 built-in languages + pluggable custom languages.
+ * Dedicated, scoped RAG knowledge packs for all 82 built-in languages + pluggable custom languages.
  * Integrates with ConstructULangs (registry) and ConstructUOR (Trinity BM25 + TF-IDF Cosine + Symbol + RRF k=60).
  */
 (function (root) {
@@ -141,7 +141,7 @@
     }
   };
 
-  /* Official docs & registry map for the remaining built-in languages (complete 81/81 coverage) */
+  /* Official docs & registry map for the remaining built-in languages (complete 82/82 coverage) */
   const DOCS_MAP = {
     html:    ['https://developer.mozilla.org/en-US/docs/Web/HTML', 'https://www.npmjs.com/', 'Semantic landmarks, accessible ARIA labels, CSP headers, and valid nesting.'],
     css:     ['https://developer.mozilla.org/en-US/docs/Web/CSS', 'https://www.npmjs.com/', 'CSS custom properties, grid/flex layouts, prefers-reduced-motion, WCAG AA contrast >= 4.5:1.'],
@@ -160,6 +160,7 @@
     r:       ['https://cran.r-project.org/manuals.html', 'https://cran.r-project.org/', 'Vectorize operations over row loops, pin versions with renv, and check NA propagation explicitly.'],
     julia:   ['https://docs.julialang.org/', 'https://juliahub.com/', 'Write type-stable functions inside modules (never benchmark globals) and verify with @code_warntype.'],
     tcl:     ['https://www.tcl-lang.org/doc/', 'https://core.tcl-lang.org/', 'Brace expr { ... } expressions to prevent double substitution and improve bytecode speed.'],
+    blood:   ['https://blood-lang.org/', 'https://github.com/anomalyco/blood', 'Early pre-alpha (v0.0.27): use pub/priv, capability effects (needs/provide), std.Tape property tests, and blood check + blood lint. Note: std.crypto/TLS are unaudited; do not use in production.'],
     odin:    ['https://odin-lang.org/docs/', 'https://pkg.odin-lang.org/', 'Manage temp allocations with context.temp_allocator and free explicit heap allocations with defer.'],
     nim:     ['https://nim-lang.org/docs/', 'https://nimble.directory/', 'Use ORC memory management, explicit types on public procs, and strict nil/effect checks.'],
     d:       ['https://dlang.org/documentation.html', 'https://code.dlang.org/', 'Annotate functions @safe pure nothrow @nogc where possible and validate array bounds.'],
@@ -290,6 +291,7 @@
     gleam: ['gleam test', 'gleam format --check'],
     lean: ['lake build', 'lake env lean --json'],
     zig: ['zig build test', 'zig fmt --check .'],
+    blood: ['blood test', 'blood check', 'blood lint'],
     odin: ['odin test .', 'odin check .'],
     nim: ['nimble test', 'nim check src/main.nim'],
     d: ['dub test', 'dmd -w -de -c source/*.d'],

@@ -161,6 +161,31 @@
     return { ...created, updated: false };
   }
 
+  function importSkillPack(pack, opts) {
+    const o = opts || {};
+    const respectPinned = o.respectPinned !== false;
+    const items = Array.isArray(pack) ? pack : (pack && Array.isArray(pack.skills) ? pack.skills : []);
+    const defaultSource = (pack && !Array.isArray(pack) && pack.source) ? String(pack.source) : 'skill-pack';
+    let imported = 0, updated = 0, skipped = 0;
+    for (const raw of items) {
+      if (!raw || !raw.instructions || !String(raw.instructions).trim()) { skipped += 1; continue; }
+      const key = slugify(raw.name || raw.title || raw.instructions);
+      const existing = skills.find((s) => s.name === key);
+      if (existing && respectPinned && existing.pinned) { skipped += 1; continue; }
+      const res = learnSkill({
+        name: key,
+        description: clampDescription(raw.description || raw.desc, raw.instructions),
+        instructions: raw.instructions,
+        tags: raw.tags,
+        source: raw.source || defaultSource,
+        pinned: existing ? existing.pinned : Boolean(raw.pinned),
+      });
+      if (res.updated) updated += 1;
+      else imported += 1;
+    }
+    return { ok: true, imported, updated, skipped };
+  }
+
   function deleteSkill(name) {
     const key = slugify(name);
     const target = skills.find((s) => s.name === key);
@@ -349,6 +374,7 @@
   global.ConstructURsiEngine = {
     VERSION: '1.0.0',
     learnSkill,
+    importSkillPack,
     listSkills: () => skills.map((s) => ({ ...s })),
     getSkill: (name) => {
       const k = slugify(name);

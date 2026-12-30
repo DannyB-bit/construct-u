@@ -35,6 +35,7 @@
     { id: 'rs',      name: 'Rust',          label: 'RS',    color: '#e06c4e', ext: ['.rs'], aliases: ['rust'], runner: 'none', comment: '//', priority: 1, tier: 'core', starter: 'fn main() {\n    println!("Construct U // Rust ready");\n}\n' },
     { id: 'go',      name: 'Go',            label: 'GO',    color: '#4dd0e1', ext: ['.go'], filenames: ['go.mod','go.sum'], aliases: ['golang'], runner: 'none', comment: '//', priority: 6, tier: 'core', starter: 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Construct U // Go ready")\n}\n' },
     { id: 'zig',     name: 'Zig',           label: 'ZIG',   color: '#f2a64b', ext: ['.zig','.zon'], aliases: ['ziglang'], runner: 'none', comment: '//', priority: 8, tier: 'systems' },
+    { id: 'blood',   name: 'Blood',         label: 'BLD',   color: '#dc2626', ext: ['.blood'], aliases: ['bloodlang','blood-lang'], runner: 'bridge', comment: '//', priority: 9, tier: 'systems', starter: 'pub fn main() -> () needs { std.sys.Stdio } {\n    std.sys.Stdio.write_out("Construct U // Blood v0.0.27 ready\\n")?\n}\n\ntest "basic arithmetic" {\n    assert 2 + 2 == 4\n}\n' },
     { id: 'odin',    name: 'Odin',          label: 'ODIN',  color: '#5ca7e8', ext: ['.odin'], aliases: [], runner: 'none', comment: '//' },
     { id: 'nim',     name: 'Nim',           label: 'NIM',   color: '#e8c55a', ext: ['.nim','.nims'], aliases: [], runner: 'none', comment: '#' },
     { id: 'd',       name: 'D',             label: 'D',     color: '#e06767', ext: ['.d','.di'], aliases: ['dlang'], runner: 'none', comment: '//' },

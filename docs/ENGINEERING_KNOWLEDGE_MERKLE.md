@@ -1,26 +1,26 @@
 # Construct U — Engineering Knowledge Merkle Tree Blueprint
 
-> **Global Merkle Root (`SHA-256`):** `7461915623970a224587c388baaf32b9abf53f78437203647b4fdf0137826e86`  
-> **Databases:** `76` verified leaves · **`8` domains** · **`21` live APIs** · **`5` offline/local fallbacks**  
+> **Global Merkle Root (`SHA-256`):** `8f5829b58a034f8cc3ac0fdb0e5d377623dcd277ea6bbf5a4e8c29cf9b743685`  
+> **Databases:** `77` verified leaves · **`8` domains** · **`21` live APIs** · **`5` offline/local fallbacks**  
 > **Integrity Law:** Odd-aware binary SHA-256 fold (`zchain-core` parity). Tampering with **1 byte** of any URL, API endpoint, or trust tier breaks the Global Merkle Root.
 
 ## 1. Merkle Tree Architecture
 
 ```mermaid
 flowchart TD
-  ROOT["GLOBAL ROOT<br/>7461915623970a…"]
-  ROOT --> code_and_deps["Code & Dependencies<br/>e601e9fa1a45…"]
+  ROOT["GLOBAL ROOT<br/>8f5829b58a034f…"]
+  ROOT --> code_and_deps["Code & Dependencies<br/>3dfb02a6610f…"]
   ROOT --> debug_and_security["Debug & White-Hat Security<br/>da739826a0fd…"]
   ROOT --> systems_and_ai["Systems & AI Research<br/>4d346c1957ee…"]
-  ROOT --> verify_and_offline["Verify & Offline Resilience<br/>ab00ba12ba80…"]
-  code_and_deps --> languages_specs["Languages & Core Specifications (16)<br/>7acd43731502…"]
+  ROOT --> verify_and_offline["Verify & Offline Resilience<br/>69e994b27dc5…"]
+  code_and_deps --> languages_specs["Languages & Core Specifications (17)<br/>bcd1418b1cc5…"]
   code_and_deps --> package_registries["Package & Dependency Registries (10)<br/>8c8625e61318…"]
   debug_and_security --> debugging_qa["Debugging, Error Codes & Q&A (12)<br/>69401462d95b…"]
   debug_and_security --> security_whitehat["White-Hat Security, CVEs & Standards (9)<br/>6745b090c904…"]
   systems_and_ai --> systems_cloud_os["OS, Kernel, Networking & Cloud Specs (9)<br/>0a25f218cb78…"]
   systems_and_ai --> ai_ml_inference["AI, ML, Inference & Agent Protocols (10)<br/>2161dd4ce5ad…"]
   verify_and_offline --> testing_benchmarks["Verification, Fuzzing & Profiling (4)<br/>1c3d7cdf51af…"]
-  verify_and_offline --> offline_local_fallbacks["Offline / Local & Zero-Internet Fallbacks (6)<br/>bb5c11154ad9…"]
+  verify_and_offline --> offline_local_fallbacks["Offline / Local & Zero-Internet Fallbacks (6)<br/>3a1511853b91…"]
 ```
 
 ## 2. Deterministic Routing & Escalation Playbooks
@@ -33,27 +33,28 @@ flowchart TD
 | **White-Hat Security & CVEs** | `osv-dev` / `nvd-cve` / `rustsec` / `ghsa` / `owasp-cheatsheets` / `cwe-mitre` | `sei-cert` → `mitre-attack-def` → `zchain-ledger` |
 | **Systems, OS & Protocols** | `kernel-docs` / `rfc-editor` / `docker-docs` / `k8s-docs` / `apple-dev` / `rpi-docs` | `man7-pages` → `freebsd-handbook` |
 | **AI, ML & Agent Research** | `huggingface-api` / `arxiv-api` / `openalex` / `semantic-scholar` / `mcp-spec` / `a2a-spec` | `wikipedia` → `duckduckgo` → `iiab-offline` |
-| **Offline / Air-Gapped** | `local-brain-sqlite` (FTS5 + H64) → `local-lang-rag` (81 packs) → `iiab-offline` | `local-rustdoc` → `devdocs-io` |
+| **Offline / Air-Gapped** | `local-brain-sqlite` (FTS5 + H64) → `local-lang-rag` (82 packs) → `iiab-offline` | `local-rustdoc` → `devdocs-io` |
 
 ## 3. Domain Subtree Root Manifest
 
 | Group | Domain ID | Label | Leaves | Subtree Merkle Root |
 | :--- | :--- | :--- | :---: | :--- |
-| Code & Dependencies | `languages_specs` | Languages & Core Specifications | 16 | `7acd437315020db6779a2388b1a2741b09d6b33d5b468a6e2863c6c1def0bacc` |
+| Code & Dependencies | `languages_specs` | Languages & Core Specifications | 17 | `bcd1418b1cc5fe87d633d16bc89d4b9c5b87f32047915473e99fd55413b4462b` |
 | Code & Dependencies | `package_registries` | Package & Dependency Registries | 10 | `8c8625e61318aa134c82fc4361833b176f7b198d0f61f363a99e35c944bd455b` |
 | Debug & White-Hat Security | `debugging_qa` | Debugging, Error Codes & Q&A | 12 | `69401462d95bea912b391b8b1ba98bae12238d049226fefad34c38d7444cf10a` |
 | Debug & White-Hat Security | `security_whitehat` | White-Hat Security, CVEs & Standards | 9 | `6745b090c9042a00ff4b7a025dd8f4a89465d931ffce5b6e34bfd9a8a8208a90` |
 | Systems & AI Research | `systems_cloud_os` | OS, Kernel, Networking & Cloud Specs | 9 | `0a25f218cb78da50d3455c310565fac33d15f611da7b831c0926a733296511a2` |
 | Systems & AI Research | `ai_ml_inference` | AI, ML, Inference & Agent Protocols | 10 | `2161dd4ce5add459701afbb296d6ba9d81941a6f0f5ae94063888e894236dd30` |
 | Verify & Offline Resilience | `testing_benchmarks` | Verification, Fuzzing & Profiling | 4 | `1c3d7cdf51af275d8f268014ecd67e7b53f5e9168dd86686c957478d2c69cb91` |
-| Verify & Offline Resilience | `offline_local_fallbacks` | Offline / Local & Zero-Internet Fallbacks | 6 | `bb5c11154ad99f843abc99cbeb723f2f590601464f39fe548ffc01d296f481d0` |
+| Verify & Offline Resilience | `offline_local_fallbacks` | Offline / Local & Zero-Internet Fallbacks | 6 | `3a1511853b9188b567a573dc9a12844f85234409255e6b5084ea410f0ddca69b` |
 
 ## 4. Complete Verified Leaf Database Registry
 
-### Languages & Core Specifications (`languages_specs` — root `7acd437315020db6…`)
+### Languages & Core Specifications (`languages_specs` — root `bcd1418b1cc5fe87…`)
 
 | ID | Name | Mode | Trust | URL / Query API | Leaf Hash |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| `blood-lang` | Blood Language & Compiler (pre-alpha) | `docs` | `T1-primary` | `https://blood-lang.org/` | `2a2239cf3622…` |
 | `cppreference` | cppreference (C & C++) | `docs` | `T1-primary` | `https://en.cppreference.com/w/` | `46baf33e8f7a…` |
 | `go-docs` | Go Language & Spec | `docs` | `T1-primary` | `https://go.dev/doc/` | `1ebd6d00e1cd…` |
 | `java-se-docs` | Java SE API Docs | `docs` | `T1-primary` | `https://docs.oracle.com/en/java/javase/` | `20387dcfb4a8…` |
@@ -155,14 +156,14 @@ flowchart TD
 | `oss-fuzz` | OSS-Fuzz & Fuzzing Docs | `docs` | `T1-primary` | `https://google.github.io/oss-fuzz/` | `3aff00c268a4…` |
 | `playwright-docs` | Playwright E2E Docs | `docs` | `T1-primary` | `https://playwright.dev/docs/intro` | `85809cff1e80…` |
 
-### Offline / Local & Zero-Internet Fallbacks (`offline_local_fallbacks` — root `bb5c11154ad99f84…`)
+### Offline / Local & Zero-Internet Fallbacks (`offline_local_fallbacks` — root `3a1511853b9188b5…`)
 
 | ID | Name | Mode | Trust | URL / Query API | Leaf Hash |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `devdocs-io` | DevDocs Unified Docs (Offline PWA) | `docs` | `T1-primary` | `https://devdocs.io/` | `47b9c4926697…` |
 | `iiab-offline` | IIAB / Kiwix Offline ZIM Catalog | `offline-local` | `T3-local` | `http://127.0.0.1:8766/iiab/search?q={q}&limit=5` | `b1856b6ce4de…` |
 | `local-brain-sqlite` | Construct U Brain SQLite FTS5 + H64 | `offline-local` | `T3-local` | `http://127.0.0.1:8766/brain/search?q={q}&limit=5` | `0b35643e972d…` |
-| `local-lang-rag` | Construct U 81-Language Local RAG | `offline-local` | `T3-local` | `local://lang-rag.js` | `bfb2f87ffbed…` |
+| `local-lang-rag` | Construct U 82-Language Local RAG | `offline-local` | `T3-local` | `local://lang-rag.js` | `ad421e5d798d…` |
 | `local-rustdoc` | Local rustup doc (Offline) | `offline-local` | `T3-local` | `local://rustup-doc` | `7594dea1ebaa…` |
 | `zchain-ledger` | Construct U ZChain Verified Ledger | `offline-local` | `T3-local` | `http://127.0.0.1:8766/immune/audit` | `0c0cddb60513…` |
 

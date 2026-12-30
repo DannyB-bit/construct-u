@@ -4,6 +4,7 @@
 //! Copyright (c) 2026 TheAiCollective.art — Apache-2.0 License
 
 use crate::downloader::{find_spec, resolve_tokenizer_path, resolve_weights_dir};
+use crate::loop_guard::{sanitize_loop_tail, LoopTrip, StreamLoopBreaker};
 use crate::tokenizer::{
     split_muse_glimmer_output, split_qwen4_output, trim_messages_to_budget, MuseStreamFilter,
     SimpleBPE, MG_EOS_0, MG_EOS_1, Q4_EOS, Q4_IM_END,
@@ -178,8 +179,18 @@ struct CallbackCtx<'a> {
     raw_bytes: Vec<u8>,
     full_raw: String,
     muse_filter: MuseStreamFilter,
+    loop_guard_enabled: bool,
+    loop_breaker: StreamLoopBreaker,
+    loop_trip: Option<LoopTrip>,
     tx: Option<Sender<String>>,
     stats: Arc<Mutex<LiveStats>>,
+}
+
+pub struct GenerateOutcome {
+    pub content: String,
+    pub reasoning: String,
+    pub finish_reason: &'static str,
+    pub loop_trip: Option<LoopTrip>,
 }
 
 extern "C" fn on_token_trampoline(token_id: c_int, ctx: *mut c_void) -> c_int {
@@ -196,6 +207,23 @@ extern "C" fn on_token_trampoline(token_id: c_int, ctx: *mut c_void) -> c_int {
     cb.tok.decode_token_bytes(token_id, &mut cb.raw_bytes, &mut delta);
     if !delta.is_empty() {
         cb.full_raw.push_str(&delta);
+        if cb.loop_guard_enabled {
+            if let Some(trip) = cb.loop_breaker.push(&delta) {
+                cb.loop_trip = Some(trip);
+                if let Some(tx) = &cb.tx {
+                    let close_tag = if cb.full_raw.contains("<think>") && !cb.full_raw.contains("</think>") {
+                        "</think>"
+                    } else {
+                        ""
+                    };
+                    let _ = tx.send(format!(
+                        "{}\n\n*[Stopped a repetition loop — toggle Think OFF or rephrase.]*",
+                        close_tag
+                    ));
+                }
+                return 1; // Halt C11 FEQ generation immediately
+            }
+        }
         if let Some(tx) = &cb.tx {
             let emit_chunk = if cb.is_muse {
                 cb.muse_filter.push(&delta)
@@ -397,6 +425,24 @@ impl EmbeddedEngine {
         seed: u64,
         stream_tx: Option<Sender<String>>,
     ) -> Result<(String, String), String> {
+        let out = self.generate_with_options(messages, think, max_tokens, temp, top_p, top_k, rep_pen, seed, true, stream_tx)?;
+        Ok((out.content, out.reasoning))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_with_options(
+        &self,
+        messages: &[(String, String)],
+        think: bool,
+        max_tokens: i32,
+        temp: f32,
+        top_p: f32,
+        top_k: i32,
+        rep_pen: f32,
+        seed: u64,
+        loop_guard: bool,
+        stream_tx: Option<Sender<String>>,
+    ) -> Result<GenerateOutcome, String> {
         let mode = self.get_meta().mode;
         let moe_top_k = if mode == "exact" { 8 } else { 6 };
 
@@ -410,10 +456,7 @@ impl EmbeddedEngine {
             .as_ref()
             .ok_or_else(|| "Tokenizer not loaded".to_string())?;
         let reserve = max_tokens.clamp(64, 512) as usize;
-        let mut prompt_budget = inner.max_ctx.saturating_sub(reserve).max(256);
-        if !is_muse {
-            prompt_budget = prompt_budget.min(2040);
-        }
+        let prompt_budget = inner.max_ctx.saturating_sub(reserve).max(256);
         let prompt_ids = trim_messages_to_budget(tok, is_muse, messages, think, prompt_budget);
         if prompt_ids.is_empty() {
             return Err("Empty prompt".to_string());
@@ -425,6 +468,9 @@ impl EmbeddedEngine {
             raw_bytes: Vec::new(),
             full_raw: String::new(),
             muse_filter: MuseStreamFilter::new(),
+            loop_guard_enabled: loop_guard,
+            loop_breaker: StreamLoopBreaker::new(),
+            loop_trip: None,
             tx: stream_tx,
             stats: self.stats.clone(),
         };
@@ -475,11 +521,22 @@ impl EmbeddedEngine {
             return Err(format!("Native engine turn failed (code {})", rc));
         }
 
-        if is_muse {
-            Ok(split_muse_glimmer_output(&cb_ctx.full_raw))
+        let finish_reason = if cb_ctx.loop_trip.is_some() { "loop_guard" } else { "stop" };
+        let sanitized_raw = match &cb_ctx.loop_trip {
+            Some(trip) => sanitize_loop_tail(&cb_ctx.full_raw, trip),
+            None => cb_ctx.full_raw.clone(),
+        };
+        let (content, reasoning) = if is_muse {
+            split_muse_glimmer_output(&sanitized_raw)
         } else {
-            Ok(split_qwen4_output(&cb_ctx.full_raw))
-        }
+            split_qwen4_output(&sanitized_raw)
+        };
+        Ok(GenerateOutcome {
+            content,
+            reasoning,
+            finish_reason,
+            loop_trip: cb_ctx.loop_trip,
+        })
     }
 
     pub fn warm(&self, messages: &[(String, String)], think: bool) -> Result<serde_json::Value, String> {
@@ -501,10 +558,7 @@ impl EmbeddedEngine {
             Some(t) => t,
             None => return Ok(serde_json::json!({ "ok": true, "skipped": "no_tokenizer" })),
         };
-        let mut prompt_budget = inner.max_ctx.saturating_sub(256).max(256);
-        if !is_muse {
-            prompt_budget = prompt_budget.min(2040);
-        }
+        let prompt_budget = inner.max_ctx.saturating_sub(256).max(256);
         let prompt_ids = trim_messages_to_budget(tok, is_muse, messages, think, prompt_budget);
         if prompt_ids.is_empty() {
             return Ok(serde_json::json!({ "ok": true, "skipped": "empty_ids" }));

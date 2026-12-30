@@ -429,6 +429,33 @@ class BrainDatabase:
             self._fts_upsert(conn, "skill", name, f"{name} {' '.join(tags)}", f"{desc}\n{instr[:1000]}")
         return {"ok": True, "name": name}
 
+    def import_skill_pack(self, pack: dict | list, *, respect_pinned: bool = True) -> dict:
+        items = pack.get("skills", []) if isinstance(pack, dict) else (pack if isinstance(pack, list) else [])
+        default_src = str(pack.get("source") or "skill-pack") if isinstance(pack, dict) else "skill-pack"
+        existing = {s["name"]: s for s in self.list_skills().get("skills", [])}
+        imported = updated = skipped = 0
+        for raw in items:
+            if not isinstance(raw, dict):
+                skipped += 1
+                continue
+            name = re.sub(r"[^a-z0-9\-]+", "-", str(raw.get("name") or "").lower()).strip("-")[:64]
+            if not name or not str(raw.get("instructions") or "").strip():
+                skipped += 1
+                continue
+            prev = existing.get(name)
+            if prev and respect_pinned and prev.get("pinned"):
+                skipped += 1
+                continue
+            desc = str(raw.get("description") or "")[:60]
+            res = self.upsert_skill({**raw, "name": name, "description": desc, "source": str(raw.get("source") or default_src)})
+            if not res.get("ok"):
+                skipped += 1
+            elif prev:
+                updated += 1
+            else:
+                imported += 1
+        return {"ok": True, "imported": imported, "updated": updated, "skipped": skipped}
+
     def list_skills(self) -> dict:
         with self._lock, self._connect() as conn:
             rows = conn.execute(
@@ -556,10 +583,14 @@ class BrainDatabase:
                     if allowed and k not in allowed:
                         continue
                     rid = r["ref_id"]
+                    btoks = set(_tokenize(f"{r['title'] or ''} {r['body'] or ''}"))
+                    n_hit = len(btoks & qset)
+                    tok_cov = n_hit / max(1, min(len(qset), 4))
                     bm_raw = float(r["rank"]) if r["rank"] is not None else 0.0
-                    bm25n = (-bm_raw / (0.8 - bm_raw)) if bm_raw < 0 else (
-                        len(set(_tokenize(r["body"] or "")) & qset) / max(1, len(qset))
+                    bm25n_raw = (-bm_raw / (0.8 - bm_raw)) if bm_raw < 0 else (
+                        n_hit / max(1, len(qset))
                     )
+                    bm25n = bm25n_raw * (min(1.0, tok_cov) if len(qset) >= 4 else 1.0)
                     pool[(k, rid)] = {
                         "kind": k, "id": rid, "title": r["title"] or "",
                         "body": r["body"] or "", "bm25n": bm25n, "vec": None,
@@ -655,10 +686,13 @@ class BrainDatabase:
             semn = max(sem_cos, concept_sim)
             lex = 0.38 * item["bm25n"] + 0.22 * symn + 0.28 * charn
             fused = min(1.0, 0.52 * lex + 0.10 * h64n + 0.42 * semn)
+            b_hit = len(set(_tokenize(f"{title} {body[:400]}")) & qset)
+            lex_cov = (b_hit / max(1, len(qset))) if qset else 0.0
             scored.append({
                 "kind": item["kind"], "id": item["id"], "title": title,
                 "excerpt": body[:420], "bm25n": item["bm25n"], "charn": charn + symn,
                 "h64n": h64n, "semn": semn, "lex": lex, "fused": fused,
+                "tok_hits": b_hit, "lex_cov": lex_cov,
                 "url": item["url"], "source": item["source"], "freshness": item["freshness"],
             })
 
@@ -671,11 +705,12 @@ class BrainDatabase:
         candidates = []
         for x in scored:
             rrf_norm = min(1.0, x.get("rrf", 0.0) / (4.0 / 61.0))
-            final_score = max(x["fused"], 0.55 * x["fused"] + 0.45 * rrf_norm)
+            final_score = max(x["fused"], 0.55 * x["fused"] + 0.45 * rrf_norm) if x["fused"] >= 0.18 else x["fused"]
             cand = {
                 "kind": x["kind"], "id": x["id"], "title": x["title"],
                 "excerpt": x["excerpt"], "score": round(final_score, 4),
                 "lex": round(x["lex"], 4), "sem": round(x["semn"], 4),
+                "_tok_hits": x["tok_hits"], "_lex_cov": x["lex_cov"],
             }
             if x["url"]:
                 cand["url"] = x["url"]
@@ -687,12 +722,16 @@ class BrainDatabase:
 
         candidates.sort(key=lambda x: -x["score"])
         top = candidates[0] if candidates else None
-        # Allow strong lexical hits OR strong semantic/concept hits (0 shared words!)
-        strong_lex = top is not None and top["score"] >= 0.302 and top["lex"] >= 0.080
+        # Require either strong lexical coverage (prevents 1-word English noise clearing STRONG) or strong semantic/concept match
+        min_hits_ok = top is not None and (len(qset) < 4 or top["_tok_hits"] >= 2)
+        strong_lex = top is not None and min_hits_ok and top["score"] >= 0.302 and top["lex"] >= 0.080
         strong_sem = top is not None and max((c["sem"] for c in candidates), default=0.0) >= 0.38
         if strong_sem and not strong_lex:
             candidates.sort(key=lambda x: -(x["sem"] * 0.8 + x["score"] * 0.2))
             top = candidates[0]
+        for c in candidates:
+            c.pop("_tok_hits", None)
+            c.pop("_lex_cov", None)
         if not (strong_lex or strong_sem):
             return {
                 "ok": True, "tier": "MISS", "hits": [],

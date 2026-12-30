@@ -34,7 +34,7 @@ from security_sandbox import detect_monty, detect_osv_scanner, run_monty_sandbox
 from iiab_offline import detect_iiab, search_kiwix
 from toolchain_installer import get_catalog as get_toolchain_catalog, install_toolchain
 from updater import check_all as check_updates, apply_update
-from body_engine import BodyStore, ImmuneSystemBackend
+from body_engine import BodyStore, ImmuneSystemBackend, detect_repetition_loop
 from brain_runtime import BrainDatabase, HeartbeatDaemon, WorkspaceSandbox, resurrect_feq_daemon
 from option_rag import FastOptionRAG
 from knowledge_merkle import (
@@ -49,7 +49,7 @@ from knowledge_merkle import (
 
 HOST = "127.0.0.1"
 PORT = 8766
-VERSION = "1.35.0"
+VERSION = "1.36.0"
 
 BODY_STORE = BodyStore()
 IMMUNE = ImmuneSystemBackend(BODY_STORE)
@@ -174,6 +174,7 @@ LSP_SPECS = {
     "js": {"cmd": ["typescript-language-server", "--stdio"], "install": "npm i -g typescript-language-server typescript"},
     "react": {"cmd": ["typescript-language-server", "--stdio"], "install": "npm i -g typescript-language-server typescript"},
     "go": {"cmd": ["gopls"], "install": "go install golang.org/x/tools/gopls@latest"},
+    "blood": {"cmd": ["blood", "lsp"], "install": "curl -fsSL https://blood-lang.org/install.sh | sh"},
     "py": {"cmd": ["pyright-langserver", "--stdio"], "install": "npm i -g pyright"},
     "java": {"cmd": ["jdtls"], "install": "winget install EclipseAdoptium.Temurin.21.JDK"},
 }
@@ -189,6 +190,7 @@ TOOLCHAIN_INSTALL = {
     "java": "winget install EclipseAdoptium.Temurin.21.JDK",
     "swift": "winget install Swift.Toolchain",
     "kt": "sdk install kotlin  # or IntelliJ/Gradle",
+    "blood": "curl -fsSL https://blood-lang.org/install.sh | sh  # Windows experimental",
 }
 
 TOOLCHAINS = {
@@ -202,6 +204,7 @@ TOOLCHAINS = {
     "java": "javac",
     "swift": "swiftc",
     "kt": "kotlinc",
+    "blood": "blood",
 }
 
 
@@ -715,6 +718,10 @@ def execute_code(lang: str, filename: str, code: str) -> dict:
             if cc:
                 compile_cmd = [cc, "-O2", str(src), "-o", str(exe)]
                 run_cmd = [str(exe)]
+        elif lang == "blood":
+            bl = _pick_cmd("blood")
+            if bl:
+                run_cmd = [bl, "test", str(src)] if 'test "' in code else [bl, "run", str(src)]
         elif lang == "go":
             go = _pick_cmd("go")
             if go:
@@ -1020,7 +1027,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/brain/skills/upsert", "/brain/skills/delete", "/brain/web_cache/upsert",
             "/workspace/list", "/workspace/read", "/workspace/search", "/workspace/patch", "/workspace/ast_map",
             "/calc", "/web/option_rag",
-            "/immune/scan", "/immune/heal",
+            "/immune/scan", "/immune/heal", "/immune/loop-check",
             "/knowledge/fetch",
         ):
             self._send(404, {"ok": False, "error": "Not found"})
@@ -1140,6 +1147,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/immune/scan":
             self._send(200, IMMUNE.scan(str(data.get("text", "")), str(data.get("command", ""))))
+            return
+        if self.path == "/immune/loop-check":
+            self._send(200, {"ok": True, **detect_repetition_loop(str(data.get("text", "")))})
             return
         if self.path == "/immune/heal":
             res = IMMUNE.self_heal(data.get("issue"))

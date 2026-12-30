@@ -34,7 +34,7 @@ impl AppState {
         json!({
             "ok": meta.ready,
             "embedded": true,
-            "engine": "feq-v4.7.4-native",
+            "engine": "feq-v4.7.5-native",
             "active_model": meta.active_model,
             "loading_model": meta.loading_model,
             "arch": meta.arch,
@@ -140,7 +140,7 @@ pub fn spawn_embedded_server(state: AppState) {
                 return;
             }
         };
-        eprintln!("[feq_embedded] Native FEQ v4.7.4 HTTP server listening on http://127.0.0.1:8080");
+        eprintln!("[feq_embedded] Native FEQ v4.7.5 HTTP server listening on http://127.0.0.1:8080");
         for stream in listener.incoming() {
             if let Ok(s) = stream {
                 let st = state.clone();
@@ -464,6 +464,7 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 .and_then(|v| v.as_f64())
                 .unwrap_or(if temp > 0.0 { 1.02 } else { 1.0 }) as f32;
             let seed = req.get("seed").and_then(|v| v.as_u64()).unwrap_or(0);
+            let loop_guard = req.get("loop_guard").and_then(|v| v.as_bool()).unwrap_or(true);
             let created = unix_ts();
             let cid = format!("chatcmpl-{}", created);
             let model_name = req
@@ -474,25 +475,30 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 .unwrap_or_else(|| "muse-glimmer-1.5-30b".to_string());
 
             if !stream {
-                match state.engine.generate(&messages, think, max_tokens, temp, top_p, top_k, rep_pen, seed, None) {
-                    Ok((content, reasoning)) => {
-                        let mut msg = json!({ "role": "assistant", "content": content });
-                        if !reasoning.is_empty() {
-                            msg["reasoning_content"] = Value::String(reasoning);
+                match state.engine.generate_with_options(&messages, think, max_tokens, temp, top_p, top_k, rep_pen, seed, loop_guard, None) {
+                    Ok(out) => {
+                        let mut msg = json!({ "role": "assistant", "content": out.content });
+                        if !out.reasoning.is_empty() {
+                            msg["reasoning_content"] = Value::String(out.reasoning);
                         }
-                        write_json(
-                            &mut writer,
-                            200,
-                            "OK",
-                            &json!({
-                                "id": cid,
-                                "object": "chat.completion",
-                                "created": created,
-                                "model": model_name,
-                                "choices": [{ "index": 0, "message": msg, "finish_reason": "stop" }],
-                                "feq_stats": state.engine.get_stats()
-                            }),
-                        )
+                        let mut body = json!({
+                            "id": cid,
+                            "object": "chat.completion",
+                            "created": created,
+                            "model": model_name,
+                            "choices": [{ "index": 0, "message": msg, "finish_reason": out.finish_reason }],
+                            "feq_stats": state.engine.get_stats()
+                        });
+                        if let Some(lt) = out.loop_trip {
+                            body["loop_guard"] = json!({
+                                "tripped": true,
+                                "reason": lt.reason,
+                                "period_chars": lt.period_chars,
+                                "trim_chars": lt.trim_chars,
+                                "sample": lt.sample
+                            });
+                        }
+                        write_json(&mut writer, 200, "OK", &body)
                     }
                     Err(e) => write_json(
                         &mut writer,
@@ -512,7 +518,7 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                 let (tx, rx) = mpsc::channel::<String>();
                 let eng = state.engine.clone();
                 let worker = thread::spawn(move || {
-                    eng.generate(&messages, think, max_tokens, temp, top_p, top_k, rep_pen, seed, Some(tx))
+                    eng.generate_with_options(&messages, think, max_tokens, temp, top_p, top_k, rep_pen, seed, loop_guard, Some(tx))
                 });
 
                 for delta in rx {
@@ -529,15 +535,31 @@ fn handle_connection(stream: TcpStream, state: AppState) -> std::io::Result<()> 
                         break;
                     }
                 }
-                let _ = worker.join();
-                let done = json!({
+                let mut finish_reason = "stop";
+                let mut lg_val = Value::Null;
+                if let Ok(Ok(out)) = worker.join() {
+                    finish_reason = out.finish_reason;
+                    if let Some(lt) = out.loop_trip {
+                        lg_val = json!({
+                            "tripped": true,
+                            "reason": lt.reason,
+                            "period_chars": lt.period_chars,
+                            "trim_chars": lt.trim_chars,
+                            "sample": lt.sample
+                        });
+                    }
+                }
+                let mut done = json!({
                     "id": cid,
                     "object": "chat.completion.chunk",
                     "created": created,
                     "model": model_name,
-                    "choices": [{ "index": 0, "delta": {}, "finish_reason": "stop" }],
+                    "choices": [{ "index": 0, "delta": {}, "finish_reason": finish_reason }],
                     "feq_stats": state.engine.get_stats()
                 });
+                if !lg_val.is_null() {
+                    done["loop_guard"] = lg_val;
+                }
                 let _ = writer.write_all(format!("data: {}\n\ndata: [DONE]\n\n", done).as_bytes());
                 writer.flush()
             }

@@ -171,6 +171,8 @@ def canonical_catalog() -> list[dict[str, Any]]:
                use_for=("coding", "debugging"), keywords=("go", "golang", "goroutine", "channel", "context", "race", "mod"), fallbacks=("pkg-go-dev", "local-lang-rag")),
         _entry("zig-ref", "Zig Language Reference", "languages_specs", "https://ziglang.org/documentation/master/",
                use_for=("coding",), keywords=("zig", "comptime", "allocator", "build.zig"), fallbacks=("local-lang-rag",)),
+        _entry("blood-lang", "Blood Language & Compiler (pre-alpha)", "languages_specs", "https://blood-lang.org/",
+               use_for=("coding",), keywords=("blood", "needs", "provide", "wasm", "anomalyco", "blood-lang"), fallbacks=("local-lang-rag",)),
         _entry("java-se-docs", "Java SE API Docs", "languages_specs", "https://docs.oracle.com/en/java/javase/",
                use_for=("coding",), keywords=("java", "jvm", "gradle", "maven", "spring", "javadoc"), fallbacks=("maven-central",)),
         _entry("swift-docs", "Swift Documentation", "languages_specs", "https://docs.swift.org/swift-book/",
@@ -325,7 +327,7 @@ def canonical_catalog() -> list[dict[str, Any]]:
                use_for=("debugging", "systems"), keywords=("perf", "profile", "latency", "cpu", "flamegraph", "benchmark", "cache"), fallbacks=("kernel-docs",)),
 
         # --- 8. OFFLINE / LOCAL & ZERO-INTERNET FALLBACKS ---
-        _entry("local-lang-rag", "Construct U 81-Language Local RAG", "offline_local_fallbacks", "local://lang-rag.js",
+        _entry("local-lang-rag", "Construct U 82-Language Local RAG", "offline_local_fallbacks", "local://lang-rag.js",
                mode="offline-local", auth="local", use_for=("offline", "coding", "debugging"), keywords=("offline", "local", "rag", "idiom", "rust", "cpp", "js", "python", "go"), trust="T3-local"),
         _entry("local-brain-sqlite", "Construct U Brain SQLite FTS5 + H64", "offline_local_fallbacks", "http://127.0.0.1:8766/brain/search",
                api="http://127.0.0.1:8766/brain/search?q={q}&limit=5", mode="offline-local", auth="local",
@@ -639,7 +641,7 @@ def render_markdown(bp: dict[str, Any]) -> str:
         "| **White-Hat Security & CVEs** | `osv-dev` / `nvd-cve` / `rustsec` / `ghsa` / `owasp-cheatsheets` / `cwe-mitre` | `sei-cert` → `mitre-attack-def` → `zchain-ledger` |",
         "| **Systems, OS & Protocols** | `kernel-docs` / `rfc-editor` / `docker-docs` / `k8s-docs` / `apple-dev` / `rpi-docs` | `man7-pages` → `freebsd-handbook` |",
         "| **AI, ML & Agent Research** | `huggingface-api` / `arxiv-api` / `openalex` / `semantic-scholar` / `mcp-spec` / `a2a-spec` | `wikipedia` → `duckduckgo` → `iiab-offline` |",
-        "| **Offline / Air-Gapped** | `local-brain-sqlite` (FTS5 + H64) → `local-lang-rag` (81 packs) → `iiab-offline` | `local-rustdoc` → `devdocs-io` |",
+        "| **Offline / Air-Gapped** | `local-brain-sqlite` (FTS5 + H64) → `local-lang-rag` (82 packs) → `iiab-offline` | `local-rustdoc` → `devdocs-io` |",
         "",
         "## 3. Domain Subtree Root Manifest",
         "",

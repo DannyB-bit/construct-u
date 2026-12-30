@@ -1,4 +1,4 @@
-# Construct U + FEQ v4.7.4 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) — 1-Click Launcher (Windows PowerShell)
+# Construct U + FEQ v4.7.5 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) — 1-Click Launcher (Windows PowerShell)
 param(
   [ValidateSet("qwen4-35b-a3b", "qwen4", "muse-glimmer-1.5-30b", "muse-glimmer", "muse")]
   [string]$Model = $(if ($env:FEQ_MODEL) { $env:FEQ_MODEL } else { "qwen4-35b-a3b" }),
@@ -75,7 +75,7 @@ if (-not $FeqExe) {
     $FeqPy = $VenvPy
     & $FeqPy -c "import feq" 2>$null
     if ($LASTEXITCODE -ne 0) {
-      Write-Host "[Construct U] Installing FEQ v4.7.4 library..."
+      Write-Host "[Construct U] Installing FEQ v4.7.5 library..."
       & $FeqPy -m pip install --upgrade pip setuptools wheel
       & $FeqPy -m pip install $FeqRepoSpec
     }

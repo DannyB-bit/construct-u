@@ -2426,7 +2426,7 @@
       dom.ideStatus.textContent = `${agentName} proposed patch for ${filename}`;
     });
     OR.onChange(() => { renderOrNurses(); renderOrMcp(); renderOrAgents(); renderOrLog(); });
-    OR.log.add('construct-u', 'or-ready', `81 langs · 29 OS · 9 live knowledge sources · self-aware deps`);
+    OR.log.add('construct-u', 'or-ready', `82 langs · 29 OS · 9 live knowledge sources · self-aware deps`);
     renderOrDeps();
     hooks.renderOrLspMatrix = renderOrLspMatrix;
     hooks.renderOrRea = renderOrRea;
@@ -2712,7 +2712,7 @@
         localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       },
     });
-    // Auto-migrate untouched legacy Ollama default to FEQ v4.7.4 when FEQ server responds live.
+    // Auto-migrate untouched legacy Ollama default to FEQ v4.7.5 when FEQ server responds live.
     if (
       state.settings.provider === 'ollama' &&
       state.settings.model === 'smollm2:135m' &&

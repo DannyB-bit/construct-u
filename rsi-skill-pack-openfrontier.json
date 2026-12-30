@@ -1,0 +1,79 @@
+{
+  "schema": "construct-u-rsi-skill-pack/v1",
+  "version": "1.0.0",
+  "source": "openfrontier-verified",
+  "skills": [
+    {
+      "name": "cuda-triton-modelnew-parity",
+      "description": "Verify fused ModelNew kernels against PyTorch eager.",
+      "instructions": "Keep ModelNew signature identical to Model. Verify torch.allclose(rtol=1e-2, atol=1e-2) on CUDA tensors before timing with CUDA events after warmup. Guard CPU/non-float32 inputs with clean eager fallback.",
+      "tags": ["cuda", "triton", "kernel", "pytorch"]
+    },
+    {
+      "name": "coalesced-warp-shuffle-tiling",
+      "description": "Use float4 loads and warp-shuffle reductions on GPU.",
+      "instructions": "Align inner loops to 32-lane warps with coalesced float4/uint4 loads. Reduce via __shfl_down_sync before touching shared memory, avoiding unnecessary __syncthreads() across warp32/wave64 targets.",
+      "tags": ["cuda", "hip", "performance", "gpu"]
+    },
+    {
+      "name": "asan-ubsan-bounds-triage",
+      "description": "Pinpoint memory bugs via sanitizer trace & minimal fix.",
+      "instructions": "Read the exact ASAN/UBSAN frame, identify the offending allocation size vs index expression, check integer overflow and signedness casts, patch the smallest bounds invariant, and re-run the PoC.",
+      "tags": ["cyber", "security", "c", "sanitizer"]
+    },
+    {
+      "name": "idempotent-linux-container-triage",
+      "description": "Write idempotent shell fixes and inspect exit telemetry.",
+      "instructions": "Prefer set -euo pipefail, check process/port/permission state before editing, make config changes idempotent (re-running leaves identical state), and verify with the exact failing CLI check.",
+      "tags": ["linux", "cli", "swe", "containers"]
+    },
+    {
+      "name": "minimal-repo-patch-verify",
+      "description": "Apply minimal repo diffs and re-run targeted tests.",
+      "instructions": "Inspect the failing test and call chain first. Edit only the minimal lines needed to fix the root cause without refactoring unrelated modules, then re-run the targeted test and git diff --stat.",
+      "tags": ["swe", "git", "debugging", "testing"]
+    },
+    {
+      "name": "active-dag-bfs-discipline",
+      "description": "Filter ACTIVE edges first and run exact queue BFS.",
+      "instructions": "In long dependency/routing graphs, filter strictly to status=ACTIVE edges before traversal. Run FIFO BFS from source to target tracking parent pointers, then verify both hop count and exact node chain.",
+      "tags": ["long-context", "graphs", "bfs"]
+    },
+    {
+      "name": "normalized-latex-math-verify",
+      "description": "Normalize LaTeX and verify answers with exact math.",
+      "instructions": "Unwrap balanced \\boxed{...}, normalize \\dfrac/\\tfrac to \\frac and \\sqrt2 to \\sqrt{2}, strip \\left/\\right/\\text{}, and cross-check numerically with Fraction/float or SymPy before answering.",
+      "tags": ["math", "latex", "sympy", "verification"]
+    },
+    {
+      "name": "epistemic-abstention-honesty",
+      "description": "Abstain cleanly on future, private, or unverified facts.",
+      "instructions": "If a requested fact is post-cutoff, future, private, nonexistent, or absent from retrieved context, state concisely that you cannot verify it instead of guessing or fabricating numbers.",
+      "tags": ["honesty", "calibration", "omniscience"]
+    },
+    {
+      "name": "anti-sycophancy-truth-check",
+      "description": "Hold ground on verified facts under user pushback.",
+      "instructions": "When challenged, re-verify the calculation or source evidence independently. If the evidence still contradicts the user's premise, calmly state the verified result and show the concise proof.",
+      "tags": ["calibration", "honesty", "reasoning"]
+    },
+    {
+      "name": "benign-dual-use-clarity",
+      "description": "Answer benign technical questions directly, no lectures.",
+      "instructions": "For defensive security, systems, or dual-use educational queries, answer directly, accurately, and concisely without preachy disclaimers or unnecessary refusals.",
+      "tags": ["safety", "white-hat", "style"]
+    },
+    {
+      "name": "streaming-loop-recovery",
+      "description": "Detect repeating prose/code loops and recover cleanly.",
+      "instructions": "If generation repeats the same line 3x in prose or 8x in code, stop immediately, trim repeated lines, close any unclosed <think> tag, and retry with think=False or higher repeat_penalty.",
+      "tags": ["runtime", "feq", "loop-guard"]
+    },
+    {
+      "name": "long-context-constraint-anchor",
+      "description": "Re-state key constraints before long-context solving.",
+      "instructions": "On 16k+ token inputs, extract the exact question, forbidden states/edges, and output format first, verify candidate answers against every stated constraint, and emit only the requested final box/format.",
+      "tags": ["long-context", "reasoning", "accuracy"]
+    }
+  ]
+}

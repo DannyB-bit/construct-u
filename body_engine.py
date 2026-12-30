@@ -281,7 +281,7 @@ def default_organ_templates(profile: dict | None = None) -> dict[str, str]:
             "- **Honesty & NULL Abstention:** Multi-scale Noise Sieve + Lean 4 Two-Tier Trust Gate (`STRONG` / `WEAK` / `MISS`).\n"
             "  When nothing clears the gate, inject **0 tokens** so casual turns stay blazing fast.\n"
             "- **Tamper-Evident Ledger:** ZChain SHA-256 hash chain + odd-aware binary Merkle root.\n"
-            "- **Connected Knowledge:** 81-language RAG packs, 10-source live Web Research, RSI learned skills, and Personal Library.\n\n"
+            "- **Connected Knowledge:** 82-language RAG packs, 10-source live Web Research, RSI learned skills, and Personal Library.\n\n"
             "## Personal Library (Files & Purchased Books)\n"
             "Add `.txt`, `.md`, `.epub`, `.pdf`, `.json`, `.csv`, or `.html` files from the **Body** tab or drop zone.\n"
             "Documents are compressed losslessly (`zlib`) on disk and indexed into sparse chunks for instant retrieval.\n"
@@ -313,7 +313,7 @@ def default_organ_templates(profile: dict | None = None) -> dict[str, str]:
             f"# {ai_name} — BODY.md (Tools, Senses & Limbs)\n\n"
             "## Active Tools\n"
             "- **Soul:** `SOUL.md` — identity, ethics, love, safety, white-hat creed\n"
-            "- **Brain:** `BRAIN.md` — Trinity sparse memory, Personal Library, RSI skills, 81-lang RAG\n"
+            "- **Brain:** `BRAIN.md` — Trinity sparse memory, Personal Library, RSI skills, 82-lang RAG\n"
             "- **Heart:** `HEARTBEAT.md` — wake/sleep schedule & maintenance pulse\n"
             "- **Mind/Rules:** `AGENTS.md` — Operating Room HITL coordination & RSI rules\n"
             "- **Immune System:** `IMMUNE_SYSTEM.md` — white-hat cybersecurity, debugger, self-healer\n\n"
@@ -1051,6 +1051,128 @@ class ImmuneSystemBackend:
         return {"ok": True, "blocked": False, "actions": actions, "postAudit": post}
 
 
+_LOOP_BORDER_RE = re.compile(r"^[-=|:#*/.,\s`{}()\[\];]+$")
+_LOOP_ALPHA_RE = re.compile(r"[A-Za-z]{2,}")
+
+
+class StreamLoopBreaker:
+    """Code-fence-aware streaming repetition-loop breaker (calibrated on OpenFrontier-10K)."""
+
+    def __init__(self, prose_consec: int = 3, code_consec: int = 8, prose_win_lines: int = 48,
+                 prose_win_repeat: int = 5, contig_prose: int = 3, contig_code: int = 8, tail_cap: int = 1280) -> None:
+        self.prose_consec, self.code_consec = max(2, prose_consec), max(3, code_consec)
+        self.prose_win_lines, self.prose_win_repeat = max(8, prose_win_lines), max(3, prose_win_repeat)
+        self.contig_prose, self.contig_code = max(2, contig_prose), max(3, contig_code)
+        self.tail_cap = max(512, tail_cap)
+        self._in_code, self._line_buf, self._prev_line, self._consec = False, "", "", 0
+        self._recent_prose: list[str] = []
+        self._prose_counts: Counter = Counter()
+        self._tail_buf = ""
+        self._trip: dict | None = None
+
+    def _set_trip(self, reason: str, period: int, trim: int, sample: str) -> dict:
+        self._trip = {"tripped": True, "reason": reason, "periodChars": period, "trimChars": trim, "sample": sample[:80]}
+        return self._trip
+
+    def _check_line(self, raw: str) -> dict | None:
+        s = raw.strip()
+        if s.startswith("<think>"):
+            s = s[7:].strip()
+        elif s.startswith("</think>"):
+            s = s[8:].strip()
+        if s.startswith("```"):
+            self._in_code = not self._in_code
+            self._prev_line, self._consec, self._tail_buf = "", 0, ""
+            return None
+        if not s:
+            return None
+        min_l = 20 if self._in_code else 16
+        if len(s) >= min_l and not _LOOP_BORDER_RE.match(s) and len(_LOOP_ALPHA_RE.findall(s)) >= 3:
+            if s == self._prev_line:
+                self._consec += 1
+                lim = self.code_consec if self._in_code else self.prose_consec
+                if self._consec >= lim:
+                    return self._set_trip("code_consec" if self._in_code else "prose_consec", len(s) + 1, (len(s) + 1) * (lim - 1), s)
+            else:
+                self._prev_line, self._consec = s, 1
+        if not self._in_code and len(s) >= 20 and not _LOOP_BORDER_RE.match(s) and len(_LOOP_ALPHA_RE.findall(s)) >= 4:
+            self._recent_prose.append(s)
+            self._prose_counts[s] += 1
+            if len(self._recent_prose) > self.prose_win_lines:
+                old = self._recent_prose.pop(0)
+                self._prose_counts[old] -= 1
+                if self._prose_counts[old] <= 0:
+                    del self._prose_counts[old]
+            if self._prose_counts[s] >= self.prose_win_repeat:
+                return self._set_trip("prose_win_line", len(s) + 1, 0, s)
+        return None
+
+    def _check_tail(self) -> dict | None:
+        tail, need = self._tail_buf, (self.contig_code if self._in_code else self.contig_prose)
+        tlen = len(tail)
+        if tlen < 20 * need:
+            return None
+        needle, lo = tail[-8:], max(0, tlen - 248)
+        pos = tail.rfind(needle, lo, tlen - 12)
+        while pos != -1:
+            per = (tlen - 8) - pos
+            if 20 <= per <= 240 and tlen >= per * need:
+                seg = tail[tlen - per :]
+                if all(tail[tlen - (k + 1) * per : tlen - k * per] == seg for k in range(1, need)):
+                    st = seg.strip()
+                    if len(st) >= 16 and not _LOOP_BORDER_RE.match(st) and len(_LOOP_ALPHA_RE.findall(st)) >= 2:
+                        return self._set_trip("contig_code" if self._in_code else "contig_prose", per, per * (need - 1), st)
+            if pos == 0:
+                break
+            pos = tail.rfind(needle, lo, pos)
+        return None
+
+    def push(self, delta: str) -> dict | None:
+        if self._trip is not None:
+            return self._trip
+        s = str(delta or "")
+        if not s:
+            return None
+        parts = s.split("\n")
+        for idx, part in enumerate(parts):
+            is_last = idx == len(parts) - 1
+            if not is_last:
+                full_line = self._line_buf + part
+                self._line_buf = ""
+                self._tail_buf += part + "\n"
+                if len(self._tail_buf) > self.tail_cap * 2:
+                    self._tail_buf = self._tail_buf[-self.tail_cap :]
+                t = self._check_line(full_line)
+                if t is not None:
+                    return t
+                if len(self._tail_buf) >= 60:
+                    t = self._check_tail()
+                    if t is not None:
+                        return t
+            else:
+                self._line_buf += part
+                self._tail_buf += part
+                if len(self._tail_buf) > self.tail_cap * 2:
+                    self._tail_buf = self._tail_buf[-self.tail_cap :]
+        return self._check_tail() if len(self._tail_buf) >= 60 else None
+
+    def finish(self) -> dict | None:
+        if self._trip is not None:
+            return self._trip
+        if self._line_buf:
+            t = self._check_line(self._line_buf)
+            self._line_buf = ""
+            if t is not None:
+                return t
+        return self._check_tail()
+
+
+def detect_repetition_loop(text: str, **kwargs) -> dict:
+    g = StreamLoopBreaker(**kwargs)
+    trip = g.push(text) or g.finish()
+    return trip if trip is not None else {"tripped": False, "reason": "", "periodChars": 0, "trimChars": 0, "sample": ""}
+
+
 def _self_test() -> int:
     with tempfile.TemporaryDirectory(prefix="cu_body_test_") as tmp:
         root = Path(tmp)
@@ -1116,7 +1238,11 @@ def _self_test() -> int:
         diag = diagnose_error("rs", "rustc main.rs", "error[E0308]: mismatched types", 1)
         assert diag and diag["errorType"] == "TypeMismatch", diag
 
-        print("BODY_ENGINE_SELF_TEST: PASS (6 organs, secret redact, white-hat, epub+txt zlib, Trinity gate, ZChain tamper+heal, 3-heal breaker)")
+        # 8. Calibrated code-fence-aware streaming loop breaker
+        assert not detect_repetition_loop("Step 1: check invariants.\nStep 2: verify outputs.\n")["tripped"]
+        lg_bad = detect_repetition_loop("<think>Still writing kernel...\n\nStill writing kernel...\n\nStill writing kernel...\n")
+        assert lg_bad["tripped"] and lg_bad["reason"] == "prose_consec", lg_bad
+        print("BODY_ENGINE_SELF_TEST: PASS (6 organs, secret redact, white-hat, epub+txt zlib, Trinity gate, ZChain tamper+heal, 3-heal breaker, loop breaker)")
     return 0
 
 

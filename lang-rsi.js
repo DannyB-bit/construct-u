@@ -1,5 +1,5 @@
 /* Construct U — Per-Language Expert RSI Loop & Knowledge Graph (window.ConstructULangRSI)
- * Every language (81 built-in + custom) is a dedicated specialist expert with:
+ * Every language (82 built-in + custom) is a dedicated specialist expert with:
  *   1. A real weighted concept graph (nodes = RAG chunks + live code symbols, edges = Jaccard overlap + co-activation)
  *   2. A deterministic RSI loop: Retrieve -> Critique -> Hebbian Graph Strengthen -> Distill Gap -> Re-Measure Delta
  * Zero synthetic/mock loss curves — every metric is computed from real retrieval & static checks.

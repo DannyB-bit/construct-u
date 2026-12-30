@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform Desktop App Icon installer for Construct U + FEQ v4.7.4.
+"""Cross-platform Desktop App Icon installer for Construct U + FEQ v4.7.5.
 
 Uses the official Construct U Signature crest logo on all desktop OSes:
   - macOS:   ~/Applications/Construct U.app + ~/Desktop/Construct U.app (Retina .icns)
@@ -125,8 +125,8 @@ def _install_macos(mode: str, weights_dir: str | None, create_desktop: bool) -> 
         "CFBundleName": APP_NAME,
         "CFBundleDisplayName": APP_NAME,
         "CFBundleIdentifier": BUNDLE_ID,
-        "CFBundleVersion": "1.35.0",
-        "CFBundleShortVersionString": "1.35.0",
+        "CFBundleVersion": "1.36.0",
+        "CFBundleShortVersionString": "1.36.0",
         "CFBundleExecutable": APP_NAME,
         "CFBundleIconFile": APP_NAME,
         "CFBundlePackageType": "APPL",
@@ -212,7 +212,7 @@ def _install_windows(mode: str, weights_dir: str | None, create_desktop: bool) -
         ps_lines.append(f"$s.Arguments = {_ps_quote(ps_args)}")
         ps_lines.append(f"$s.WorkingDirectory = {_ps_quote(str(STUDIO_DIR))}")
         ps_lines.append(f"$s.IconLocation = {_ps_quote(str(ico_path) + ',0')}")
-        ps_lines.append("$s.Description = 'Construct U — FEQ v4.7.4 AI Operating Room Studio'")
+        ps_lines.append("$s.Description = 'Construct U — FEQ v4.7.5 AI Operating Room Studio'")
         ps_lines.append("$s.Save()")
 
     subprocess.run(
@@ -245,7 +245,7 @@ def _install_linux(mode: str, weights_dir: str | None, create_desktop: bool) -> 
         "Version=1.0\n"
         "Type=Application\n"
         f"Name={APP_NAME}\n"
-        "Comment=Construct U — FEQ v4.7.4 AI Operating Room Studio (Qwen4-35B + 27L Vision)\n"
+        "Comment=Construct U — FEQ v4.7.5 AI Operating Room Studio (Qwen4-35B + 27L Vision)\n"
         f"Exec={exec_line}\n"
         f"Path={STUDIO_DIR}\n"
         f"Icon={icon_256}\n"

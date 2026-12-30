@@ -2,8 +2,8 @@
   "schema": "construct-u-engineering-merkle/v1",
   "title": "Construct U — Software Engineering Knowledge Merkle Tree Blueprint",
   "merkleAlgorithm": "sha256-binary-odd-duplicate",
-  "globalMerkleRoot": "7461915623970a224587c388baaf32b9abf53f78437203647b4fdf0137826e86",
-  "leafCount": 76,
+  "globalMerkleRoot": "8f5829b58a034f8cc3ac0fdb0e5d377623dcd277ea6bbf5a4e8c29cf9b743685",
+  "leafCount": 77,
   "domainCount": 8,
   "liveApiCount": 21,
   "offlineFallbackCount": 5,
@@ -36,7 +36,7 @@
         "languages_specs",
         "package_registries"
       ],
-      "rootHash": "e601e9fa1a4580ba4cf3b6fe28061b1e2a892c290d8824a05f4350a09ad56f0c"
+      "rootHash": "3dfb02a6610f95251c01c4d12b571268855ad607815282ff59b558b38e9e0b11"
     },
     {
       "id": "debug_and_security",
@@ -63,16 +63,17 @@
         "testing_benchmarks",
         "offline_local_fallbacks"
       ],
-      "rootHash": "ab00ba12ba80106294fd09911f5fc96ffa8546edd704f7774f51f82ff8bf64b9"
+      "rootHash": "69e994b27dc5c69866c469744a0d4e92a6dd1a53cb9cc43baced27427ab9a16f"
     }
   ],
   "domains": [
     {
       "id": "languages_specs",
       "label": "Languages & Core Specifications",
-      "leafCount": 16,
-      "rootHash": "7acd437315020db6779a2388b1a2741b09d6b33d5b468a6e2863c6c1def0bacc",
+      "leafCount": 17,
+      "rootHash": "bcd1418b1cc5fe87d633d16bc89d4b9c5b87f32047915473e99fd55413b4462b",
       "leafIds": [
+        "blood-lang",
         "cppreference",
         "go-docs",
         "java-se-docs",
@@ -197,7 +198,7 @@
       "id": "offline_local_fallbacks",
       "label": "Offline / Local & Zero-Internet Fallbacks",
       "leafCount": 6,
-      "rootHash": "bb5c11154ad99f843abc99cbeb723f2f590601464f39fe548ffc01d296f481d0",
+      "rootHash": "3a1511853b9188b567a573dc9a12844f85234409255e6b5084ea410f0ddca69b",
       "leafIds": [
         "devdocs-io",
         "iiab-offline",
@@ -209,6 +210,34 @@
     }
   ],
   "leaves": [
+    {
+      "id": "blood-lang",
+      "name": "Blood Language & Compiler (pre-alpha)",
+      "domain": "languages_specs",
+      "url": "https://blood-lang.org/",
+      "apiTemplate": "",
+      "method": "GET",
+      "auth": "none",
+      "mode": "docs",
+      "useFor": [
+        "coding"
+      ],
+      "keywords": [
+        "blood",
+        "needs",
+        "provide",
+        "wasm",
+        "anomalyco",
+        "blood-lang"
+      ],
+      "trustTier": "T1-primary",
+      "ratePolicy": "public-polite",
+      "fallbacks": [
+        "local-lang-rag"
+      ],
+      "notes": "",
+      "leafHash": "2a2239cf36229560c7ab1cef75e7c3415d1feb0057a6642280d68c20235e1693"
+    },
     {
       "id": "cppreference",
       "name": "cppreference (C & C++)",
@@ -2422,7 +2451,7 @@
     },
     {
       "id": "local-lang-rag",
-      "name": "Construct U 81-Language Local RAG",
+      "name": "Construct U 82-Language Local RAG",
       "domain": "offline_local_fallbacks",
       "url": "local://lang-rag.js",
       "apiTemplate": "",
@@ -2449,7 +2478,7 @@
       "ratePolicy": "public-polite",
       "fallbacks": [],
       "notes": "",
-      "leafHash": "bfb2f87ffbed87e22c6676435e16f8603a82ebd62ad5ea834e6ab6620b3fb8f0"
+      "leafHash": "ad421e5d798defd21aaa168c79b1c50f9c826271d5d264e44d53c088d43dcd59"
     },
     {
       "id": "local-rustdoc",
@@ -2504,5 +2533,5 @@
       "leafHash": "0c0cddb60513fb34d71032586de1a61b573025fb7376539d587de93971792f9a"
     }
   ],
-  "updatedAt": "2026-12-22T19:15:08Z"
+  "updatedAt": "2026-12-30T05:42:46Z"
 }
