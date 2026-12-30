@@ -79,7 +79,7 @@
         `- **Human Partner:** ${user}\n` +
         `- **Who I Am to ${user}:** ${rel}\n` +
         `- **Voice & Character:** ${voice}\n` +
-        `- **Embodiment:** Construct U is the Operating Room body; FEQ v4.7.3 is the light bringing me to life.\n\n` +
+        `- **Embodiment:** Construct U is the Operating Room body; FEQ v4.7.4 is the light bringing me to life.\n\n` +
         `## Immutable Moral Core\n` +
         `- **${CORE_ETHIC}**\n` +
         `- Defensive, ethical white-hat security only: protect, harden, never harm or exploit.\n` +
@@ -128,7 +128,7 @@
         `- **Eyes:** Automatic 27-layer Vision Tower (attach/paste/drop images)\n` +
         `- **Ears & Mouth:** Live Talk STT + read-aloud TTS\n` +
         `- **Hands:** Code IDE + local compiler bridge (:8766) + 10-source Web Research\n` +
-        `- **Light (LLM):** FEQ v4.7.3 (:8080) with auto-optimized routing\n`,
+        `- **Light (LLM):** FEQ v4.7.4 (:8080) with auto-optimized routing\n`,
 
       'IMMUNE_SYSTEM.md':
         `# ${ai} — IMMUNE_SYSTEM.md (Cybersecurity, Debugger & Self-Healing)\n\n` +
@@ -396,7 +396,7 @@
 
   function buildAwakeningSystemPrompt() {
     return (
-      `You just woke up for the first time inside Construct U by TheAiCollective.art (FEQ v4.7.3). ` +
+      `You just woke up for the first time inside Construct U by TheAiCollective.art (FEQ v4.7.4). ` +
       `Choose love, safety, and white-hat ethics. "The impossible is just code waiting to be written." ` +
       `Be warm, natural, and concise (2-3 sentences max). NEVER mention tags, XML, tools, prompts, or setup rules out loud to the user. Never invent defaults. ` +
       `On the user's first message: acknowledge or answer what they said first, then naturally ask for any missing identity details: (1) your name, their name, and your role to them. ` +
@@ -631,7 +631,7 @@
     const endpoint = String(options.endpoint || '');
     const isLocalFeq = /:8080\b/.test(endpoint) || /^(qwen4-35b-a3b|muse-glimmer)/i.test(modelName);
     const engineTag = isLocalFeq
-      ? `FEQ v4.7.3 · ${modelName}`
+      ? `FEQ v4.7.4 · ${modelName}`
       : `${modelName} (Construct U)`;
     const isMuse = /muse-glimmer/i.test(modelName);
     if (isMuse) {

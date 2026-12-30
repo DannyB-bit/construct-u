@@ -2712,7 +2712,7 @@
         localStorage.setItem(STORAGE.settings, JSON.stringify(state.settings));
       },
     });
-    // Auto-migrate untouched legacy Ollama default to FEQ v4.7.3 when FEQ server responds live.
+    // Auto-migrate untouched legacy Ollama default to FEQ v4.7.4 when FEQ server responds live.
     if (
       state.settings.provider === 'ollama' &&
       state.settings.model === 'smollm2:135m' &&

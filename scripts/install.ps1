@@ -1,4 +1,4 @@
-# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) One-Shot Installer (Windows PowerShell)
+# Construct U + FEQ v4.7.4 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) One-Shot Installer (Windows PowerShell)
 # Usage:
 #   irm https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.ps1 | iex
 $ErrorActionPreference = "Stop"
@@ -9,7 +9,7 @@ $FeqModel = if ($env:FEQ_MODEL) { $env:FEQ_MODEL } else { "qwen4-35b-a3b" }
 
 Write-Host ""
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "  Construct U (v1.27) + FEQ v4.6 (Qwen4-35B / Muse-Glimmer-30B)" -ForegroundColor White
+Write-Host "  Construct U (v1.35.0) + FEQ v4.7.4 (Qwen4-35B / Muse-Glimmer-30B)" -ForegroundColor White
 Write-Host "  by TheAiCollective.art — One-Shot Installer" -ForegroundColor Gray
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host ""

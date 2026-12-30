@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) — 1-Click Launcher (macOS / Linux)
+# Construct U + FEQ v4.7.4 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) — 1-Click Launcher (macOS / Linux)
 set -euo pipefail
 
 FEQ_MODEL="${FEQ_MODEL:-qwen4-35b-a3b}"
@@ -80,7 +80,7 @@ else
   fi
   FEQ_PY="${VENV_DIR}/bin/python"
   if ! "${FEQ_PY}" -c "import feq" >/dev/null 2>&1; then
-    echo "[Construct U] Installing FEQ v3.0 library..."
+    echo "[Construct U] Installing FEQ v4.7.4 library..."
     "${FEQ_PY}" -m pip install --upgrade pip setuptools wheel
     "${FEQ_PY}" -m pip install "${FEQ_REPO_SPEC}"
   fi

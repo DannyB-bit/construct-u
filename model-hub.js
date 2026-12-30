@@ -5,8 +5,8 @@
   const PLUGINS_KEY = 'construct_u_model_plugins_v1';
   const LAST_STATS_KEY = 'construct_u_feq_last_stats_v1';
   const PRESETS = [
-    { id: 'feq', name: 'FEQ v4.7.3 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'Local Default' },
-    { id: 'feq-muse', name: 'FEQ v4.7.3 (Muse-Glimmer-1.5-30B)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'muse-glimmer-1.5-30b', badge: 'Local · 30B Dense' },
+    { id: 'feq', name: 'FEQ v4.7.4 (Qwen4-35B + Vision)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'qwen4-35b-a3b', badge: 'Local Default' },
+    { id: 'feq-muse', name: 'FEQ v4.7.4 (Muse-Glimmer-1.5-30B)', provider: 'openai', modelsUrl: 'http://127.0.0.1:8080/v1/models', chatUrl: 'http://127.0.0.1:8080/v1/chat/completions', statusUrl: 'http://127.0.0.1:8080/v1/feq/status', modeUrl: 'http://127.0.0.1:8080/v1/feq/mode', needsKey: false, defaultModel: 'muse-glimmer-1.5-30b', badge: 'Local · 30B Dense' },
     { id: 'gemini', name: 'Google Gemini', provider: 'openai', modelsUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/models', chatUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', needsKey: true, defaultModel: 'gemini-2.5-flash', badge: 'Free Key · Cloud', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'Get free Gemini API key ↗' },
     { id: 'ollama', name: 'Ollama (Local)', provider: 'ollama', modelsUrl: 'http://localhost:11434/api/tags', chatUrl: 'http://localhost:11434/api/chat', needsKey: false, defaultModel: 'qwen2.5-coder:1.5b', badge: 'Local Free' },
     { id: 'lmstudio', name: 'LM Studio (Local)', provider: 'openai', modelsUrl: 'http://localhost:1234/v1/models', chatUrl: 'http://localhost:1234/v1/chat/completions', needsKey: false, defaultModel: 'local-model', badge: 'Local Free' },
@@ -724,7 +724,7 @@
           <div class="cu-legal-brand">
             <img class="cu-legal-crest" src="construct-u-collective-signature-1024.png" alt="Construct U" />
             <div>
-              <h2>${embedded ? 'Local AI Models · Built-In FEQ v4.7.3' : 'Setup Local FEQ v4.7.3 · Qwen4-35B &amp; Muse-Glimmer-30B'}</h2>
+              <h2>${embedded ? 'Local AI Models · Built-In FEQ v4.7.4' : 'Setup Local FEQ v4.7.4 · Qwen4-35B &amp; Muse-Glimmer-30B'}</h2>
               <div class="cu-legal-sub">${embedded ? 'Zero Termux · Zero Terminal · 100% Native On-Device' : '100% Local on Your Own Hardware · Zero Cloud Tracking'}</div>
             </div>
           </div>
@@ -859,9 +859,9 @@
     const ls = (online && feqStatus.last_stats) ? feqStatus.last_stats : {};
     const dl = (embeddedStatus && embeddedStatus.download) ? embeddedStatus.download : null;
     const installedCount = (embeddedStatus && Array.isArray(embeddedStatus.installed_models)) ? embeddedStatus.installed_models.length : 0;
-    const badgeText = online ? 'FEQ v4.7.3' : (embeddedStatus && embeddedStatus.embedded ? 'FEQ v4.7.3 Ready' : 'FEQ Offline');
+    const badgeText = online ? 'FEQ v4.7.4' : (embeddedStatus && embeddedStatus.embedded ? 'FEQ v4.7.4 Ready' : 'FEQ Offline');
     const badgeTitle = online
-      ? 'FEQ v4.7.3 native engine connected — automatic hardware & routing optimization active'
+      ? 'FEQ v4.7.4 native engine connected — automatic hardware & routing optimization active'
       : 'Click to download & start Muse-Glimmer-1.5-30B or Qwen4-35B natively';
     const telemetryText = online ? formatTelemetry(ls) : '';
     let rightHtml = '';
@@ -877,7 +877,7 @@
     } else if (embeddedStatus && embeddedStatus.embedded) {
       rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="1-tap built-in native model manager">${installedCount > 0 ? '▶ Load Local AI' : '⬇ Get Local AI (1-Tap)'}</button>`;
     } else {
-      rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="Setup local FEQ v4.7.3">⬇ Setup Local AI</button>`;
+      rightHtml = `<button type="button" class="feq-pill active" id="feq-setup-btn" title="Setup local FEQ v4.7.4">⬇ Setup Local AI</button>`;
     }
     feqBar.innerHTML = `
       <span class="feq-badge ${online ? 'on' : 'off'}" title="${esc(badgeTitle)}">
@@ -940,7 +940,7 @@
         <button type="button" class="mp-icon-btn" id="mp-refresh-btn" title="Auto-scan local & connected APIs">${scanning ? '…' : '↻'}</button>
       </div>
       <div class="mp-body">
-        <div class="mp-sec">Local FEQ v4.7.3 Models (1-Click)</div>
+        <div class="mp-sec">Local FEQ v4.7.4 Models (1-Click)</div>
         ${(() => {
           const emb = isEmbeddedRuntime();
           const es = embeddedStatus || {};
@@ -953,11 +953,11 @@
             return ' · Tap to Download';
           };
           return `
-        <button type="button" class="mp-item ${s.model === 'qwen4-35b-a3b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="qwen4-35b-a3b"><span class="mp-dot ${feqStatus && feqStatus.ok && (!feqStatus.active_model || feqStatus.active_model === 'qwen4-35b-a3b') ? 'on' : (es.loading_model === 'qwen4-35b-a3b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>qwen4-35b-a3b</strong><small>FEQ v4.7.3 · 35B MoE + 27L Vision (Default)${tagFor('qwen4-35b-a3b')}</small></span></button>
-        <button type="button" class="mp-item ${s.model === 'muse-glimmer-1.5-30b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="muse-glimmer-1.5-30b"><span class="mp-dot ${feqStatus && feqStatus.ok && feqStatus.active_model === 'muse-glimmer-1.5-30b' ? 'on' : (es.loading_model === 'muse-glimmer-1.5-30b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>muse-glimmer-1.5-30b</strong><small>FEQ v4.7.3 · Meta 30B Dense (NVQ2F-68)${tagFor('muse-glimmer-1.5-30b')}</small></span></button>`;
+        <button type="button" class="mp-item ${s.model === 'qwen4-35b-a3b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="qwen4-35b-a3b"><span class="mp-dot ${feqStatus && feqStatus.ok && (!feqStatus.active_model || feqStatus.active_model === 'qwen4-35b-a3b') ? 'on' : (es.loading_model === 'qwen4-35b-a3b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>qwen4-35b-a3b</strong><small>FEQ v4.7.4 · 35B MoE + 27L Vision (Default)${tagFor('qwen4-35b-a3b')}</small></span></button>
+        <button type="button" class="mp-item ${s.model === 'muse-glimmer-1.5-30b' && /:8080\b/.test(s.endpoint || '') ? 'active' : ''}" data-feq-quick="muse-glimmer-1.5-30b"><span class="mp-dot ${feqStatus && feqStatus.ok && feqStatus.active_model === 'muse-glimmer-1.5-30b' ? 'on' : (es.loading_model === 'muse-glimmer-1.5-30b' ? 'loading' : '')}"></span><span class="mp-item-main"><strong>muse-glimmer-1.5-30b</strong><small>FEQ v4.7.4 · Meta 30B Dense (NVQ2F-68)${tagFor('muse-glimmer-1.5-30b')}</small></span></button>`;
         })()}
         ${liveMatches.length ? `<div class="mp-sec">Auto-Detected (${liveMatches.length})</div>
-          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning FEQ v4.7.3, Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
+          ${liveMatches.map((m) => `<button type="button" class="mp-item ${s.model === m.model && s.provider === m.provider ? 'active' : ''}" data-live="${esc(m.id)}"><span class="mp-dot on"></span><span class="mp-item-main"><strong>${esc(m.label)}</strong><small>${esc(m.source)}${m.meta ? ' · ' + esc(m.meta) : ''}</small></span></button>`).join('')}` : `<div class="mp-empty">${scanning ? 'Scanning FEQ v4.7.4, Ollama, LM Studio & vLLM...' : 'No local server detected yet. Pick a connector below or click + Connect.'}</div>`}
         ${plugMatches.length ? `<div class="mp-sec">Saved Model Plugins</div>
           ${plugMatches.map((p) => `<div class="mp-plug-row"><button type="button" class="mp-item ${s.model === p.model ? 'active' : ''}" data-plug="${esc(p.id)}"><span class="mp-dot custom"></span><span class="mp-item-main"><strong>${esc(p.name)}</strong><small>${esc(p.provider)} · ${esc(p.model)}</small></span></button><button type="button" class="mp-del" data-del-plug="${esc(p.id)}" title="Remove">×</button></div>`).join('')}` : ''}
         <div class="mp-sec">Auto-Connect Providers</div>

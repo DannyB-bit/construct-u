@@ -1,4 +1,4 @@
-# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.34.0)
+# AGENTS.md — AI & Autonomous Agent Operating Manual (Construct U v1.35.0)
 
 > Read this file first if you are an AI agent, LLM, MCP client, or A2A peer working with **Construct U**.
 
@@ -7,9 +7,10 @@
 - **Type:** Zero-build, vanilla HTML/CSS/JS 3-column AI studio & Operating Room, plus native Tauri v2 Desktop (macOS/Windows/Linux) & Android ARM64 `.apk` packages.
 - **Primary Repo:** `https://github.com/DannyB-bit/construct-u` (**public**, Apache-2.0; branch `main`).
 - **Services & Ports (all bind `127.0.0.1`):**
-  - `http://127.0.0.1:8080` — Embedded/local **FEQ v4.7.3** inference server (`qwen4-35b-a3b` + `muse-glimmer-1.5-30b-anywhere`, OpenAI-compatible `/v1/chat/completions`, `/v1/web/search`, `/v1/web/fetch`, `/v1/web/option_rag`, `mode=turbo` default).
+  - `http://127.0.0.1:8080` — Embedded/local **FEQ v4.7.4** inference server (`qwen4-35b-a3b` + `muse-glimmer-1.5-30b-anywhere`, OpenAI-compatible `/v1/chat/completions`, `/v1/web/search`, `/v1/web/fetch`, `/v1/web/option_rag`, `mode=turbo` default).
   - `http://127.0.0.1:8765/` — Static UI (`python -m http.server 8765 --bind 127.0.0.1`). Static A2A Card: `/.well-known/agent.json`.
   - `http://127.0.0.1:8766` — `server_bridge.py` (`10s` timeout): `/health`, `/state`, `/shells`, `/lsp/status`, `/rea/status`, `/git/graph`, `/sandbox/status`, `/security/osv`, `/iiab/status`, `/iiab/search`, `/web/live`, `/web/fetch`, `/proxy/crates`, `POST /run`, `/verify`, `/diagnostics`, `/exec`, `/lsp/query`, `/rea/analyze`, `/debug/trace`, `/sandbox/monty`.
+  - `http://127.0.0.1:8791` — Optional `voice/tinyasr-sttd` v0.2.0 (vendored Apache-2.0 `tinyasr` INT4 Zipformer offline STT, allowlisted CORS, fail-closed).
   - `http://127.0.0.1:8767` — `mcp_bridge.py`: RFC 6455 WS `/ws`, HTTP RPC `/rpc`, **A2A `0.2.5`** `/.well-known/agent.json` + `/.well-known/agent-card.json` + `POST /a2a`, and STDIO MCP (`python mcp_bridge.py --stdio`).
 
 ## 2. Recommended Agent Workflow (Safe Surgical Loop)
@@ -37,7 +38,7 @@
 ## 4. Machine-Readable File Map
 
 - **UI Shell:** `index.html`, `styles.css`, `app.js`, `sw.js`, `manifest.webmanifest`, `favicon.svg`
-- **Chat, Voice & Browser Modules:** `chat-module.js` (`ConstructUVoice` v2.1.0 + Android `ConstructUNativeVoice` bridge + streaming tool loop), `web-navigator.js` (autonomous browser tools & page surface), `api-highway.js` (brand-free WebGL2 overview + `apt`-style telemetry stream), `model-hub.js` (FEQ/Gemini/OpenAI/Ollama switcher & Turbo/Auto/CANP/Exact modes), `media-studio.js`, `image-store.js`, `chat-memory.js`, `voicestudio-client.js`
+- **Chat, Voice & Browser Modules:** `chat-voice.js` (`ConstructUVoice` v2.1.0 + Android `ConstructUNativeVoice` + offline TinyASR STT routing), `tinyasr-client.js` (v0.2.0), `chat-module.js` (streaming chat & tool loop), `web-navigator.js` (autonomous browser tools & page surface), `api-highway.js` (brand-free WebGL2 overview + `apt`-style telemetry stream), `model-hub.js` (FEQ/Gemini/OpenAI/Ollama switcher & Turbo/Auto/CANP/Exact modes), `media-studio.js`, `image-store.js`, `chat-memory.js`, `voicestudio-client.js`
 - **Living Body & Security:** `body-organs.js` (6-organ identity/awakening), `trinity-memory.js` (5-channel Trinity Hybrid Retrieval library), `immune-system.js` (white-hat shield, self-healer, ZChain Merkle), `legal-gate.js`
 - **IDE & Operating Room Engines:** `ide-module.js` (Code IDE, Cmd/Ctrl shortcuts, live SVG/CSS/HTML/JS/JSON/MD previews, Pointer Events resizer), `ide-tools.js` (syntax highlighter incl. HTML/XML/SVG/CSS, formatter, diff, ZIP writer), `editor-pro.js`, `languages.js` (81 langs), `targets.js` (29 OS + 26 browsers), `or-suite.js`, `knowledge-engine.js`, `lang-rag.js`, `lang-rsi.js`, `rsi-engine.js`, `surgeon.js`, `debugger.js`, `rea-engine.js`, `agent-port.js`, `gpu-backdrop.js`, `frontend-engine.js`, `frontend-portal.js`, `ecosystem-blueprints.js`, `frontend-ui.js`, `toolchain-ui.js`, `updater-ui.js`
 - **Host Bridges & Protocols:** `server_bridge.py`, `security_sandbox.py`, `iiab_offline.py`, `mcp_bridge.py` (31 tools), `a2a_support.py`, `.well-known/agent.json`

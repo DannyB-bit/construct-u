@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Construct U + FEQ v4.6 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) One-Shot Installer (macOS / Linux / Pi / SteamOS)
+# Construct U + FEQ v4.7.4 (Qwen4-35B-A3B / Muse-Glimmer-1.5-30B) One-Shot Installer (macOS / Linux / Pi / SteamOS)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/DannyB-bit/construct-u/main/scripts/install.sh | bash
 # Optional env vars:
@@ -15,7 +15,7 @@ FEQ_MODEL="${FEQ_MODEL:-qwen4-35b-a3b}"
 
 echo ""
 echo "================================================================"
-echo "  Construct U (v1.27) + FEQ v4.6 (Qwen4-35B / Muse-Glimmer-30B)"
+echo "  Construct U (v1.35.0) + FEQ v4.7.4 (Qwen4-35B / Muse-Glimmer-30B)"
 echo "  by TheAiCollective.art — One-Shot Installer"
 echo "================================================================"
 echo ""

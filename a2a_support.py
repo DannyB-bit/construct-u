@@ -27,7 +27,7 @@ def build_agent_card(mcp_tools: list[dict], version: str = "1.12.0", host: str =
     ]
     return {
         "name": "Construct U Operating Room",
-        "description": "Local-first AI IDE & Operating Room exposing 20 verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
+        "description": f"Local-first AI IDE & Operating Room exposing {len(skills)} verified code, terminal, debugger, RAG, REA, and HITL patch tools over A2A and MCP.",
         "url": f"http://{host}:{port}/a2a",
         "version": version,
         "protocolVersion": A2A_PROTOCOL_VERSION,
