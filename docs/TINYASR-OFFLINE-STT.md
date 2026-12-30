@@ -26,8 +26,9 @@ localhost daemon — **audio never leaves the device**.
 | File | Role |
 |---|---|
 | `voice/tinyasr-sttd/` | Rust daemon: localhost HTTP server wrapping tinyasr (`/health`, `/transcribe`) |
-| `tinyasr-client.js` | Browser/Node client: capture → resample → WAV → POST; probe fail-closed |
-| `frontend-ui.js` | Settings card: daemon URL config, probe, 3-second mic test |
+| `tinyasr-client.js` | Browser/Node client (v0.2.0): capture → async `onstop` flush → live level meter + silence auto-stop → 16 kHz mono WAV → POST |
+| `frontend-ui.js` | Settings card: daemon URL config, `res.ok`-gated probe, stoppable 3s mic test, **Offline Chat Mic** toggle |
+| `chat-voice.js` | Routes main Chat Mic to offline TinyASR when toggled ON (fail-closed) or when browser lacks `SpeechRecognition` |
 | `voice/tinyasr-sttd/test/client.test.mjs` | Zero-dependency node tests (pure functions + fail-closed + optional live round-trip) |
 
 ## Run it
@@ -60,23 +61,17 @@ Real measurements, 2026-12-29 — not estimates:
 | Node client round-trip | 9/9 checks pass incl. live speech via `fetch` |
 | Fail-closed | garbage body → `not a RIFF/WAVE file`; unknown lang → valid-JSON error listing available langs; dead endpoint → `mode:'unavailable'`; `--host 0.0.0.0` → refused (exit 3) unless `CONSTRUCT_U_TINYASR_ALLOW_EXTERNAL=1` |
 
-## Security posture
+## Security & Reliability Posture (v0.2.0)
 
-- Binds `127.0.0.1` only; non-loopback bind is **refused** (fail-closed) behind an explicit env override.
-- Strict RIFF/WAVE validation (PCM 16-bit mono; any rate resampled), 32 MiB body cap, no chunked encoding.
-- No telemetry, no network calls from the daemon beyond the model files you point it at.
+- Binds `127.0.0.1` only; non-loopback bind is **refused** (exit 3) unless `CONSTRUCT_U_TINYASR_ALLOW_EXTERNAL=1`.
+- **Allowlisted CORS + `OPTIONS` preflight (204):** loopback (`127.0.0.1`, `localhost`, `[::1]`, any valid port) and Tauri WebView (`tauri://localhost`, `http(s)://tauri.localhost`) plus optional `CONSTRUCT_U_TINYASR_CORS_ORIGINS`; never wildcard `*`.
+- **Bounded concurrency & timeouts:** per-socket 10s read / 30s write timeouts, buffered EOF-safe header parser, `MAX_CONCURRENT = 8` (`503`), `413` over 32 MiB, `405` on wrong HTTP verb, serialized decode mutex so `/health` stays responsive during active transcription and Chrome preconnects.
+- **Upgraded WAV front-end:** PCM 16-bit and IEEE float32, 1..=8 channels auto-mixed to mono, anti-aliased box-average downsampling to 16 kHz; fails closed on empty/invalid chunks.
+- **Optional `--lid <tinylid.bin>` & `--para <tinypar.tpar>`:** enables `?lang=auto` language detection and paragraph formatting.
 
-## Dependency & license note (read before merging)
+## Dependency & License (Vendored — No 2 GB Clone)
 
-`voice/tinyasr-sttd` pins tinyasr **by git rev** `c2e03f2` (2026-12-29 HEAD), whose
-`LICENSE`/`Cargo.toml` are **Apache-2.0** (commit `ded454fb`, "License update from GPL-v3
-to Apache 2.0"). Deliberately **not** consumed from crates.io: the published `tinyasr 0.1.0`
-tarball (2026-12-16) is **GPL-3.0-or-later** (license field *and* bundled LICENSE file) —
-incompatible with this repo's Apache-2.0 unless maintainers accept the re-license timeline.
-Caveat: a full git-history clone of tinyasr is ~2 GB (quantized models live in the repo
-tree); CI/build environments should account for that or vendor the ~800 KB `src/` instead.
-Model weights (`.tzf`) carry their own license terms per the HF repo — verify before
-redistribution.
+`voice/tinyasr-sttd/vendor/tinyasr/` vendors the 22 source files (`Cargo.toml`, `LICENSE`, `src/**`, **~725 KiB**) of [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) at commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` (**Apache-2.0**, post-`ded454fb`). Every file is SHA-1 verified against upstream in `vendor/tinyasr/UPSTREAM.txt`. Builds work completely offline without pulling the ~1.3–2 GB upstream git history or the older GPL-3.0-or-later crates.io `0.1.0` tarball. Model weights (`.tzf`) are not bundled and carry their own HF repo terms.
 
 ## Android/Tauri note
 

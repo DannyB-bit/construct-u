@@ -3,6 +3,7 @@
 // reachable at TINYASR_TEST_URL (default http://127.0.0.1:8791) and a WAV is given
 // via TINYASR_TEST_WAV. Zero dependencies — plain node:assert.
 import { readFileSync, existsSync } from 'node:fs';
+import http from 'node:http';
 import assert from 'node:assert/strict';
 
 const src = readFileSync(new URL('../../../tinyasr-client.js', import.meta.url), 'utf8');
@@ -74,6 +75,125 @@ const ok = (name) => { passed++; console.log(`  PASS ${name}`); };
   assert.equal(typeof res.ok, 'boolean');
   if (!res.ok) assert.ok(res.error, 'error message present');
   ok('transcribeBlob shape + fail-closed');
+}
+
+// ---- mock HTTP server: probe (valid vs wrong service) + transcribeBlob (lang encoding, 200/400) ----
+{
+  let mode = 'healthy';
+  let lastReq = null;
+  const srv = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      lastReq = { method: req.method, url: req.url, bytes: Buffer.concat(chunks).length };
+      if (req.url === '/health') {
+        if (mode === 'wrong') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, service: 'something-else' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, service: 'construct-u-tinyasr-sttd', version: '0.2.0', langs: ['en'], default_lang: 'en', model: 'm.tzf', lid: true, para: false }));
+        return;
+      }
+      if (req.url.startsWith('/transcribe')) {
+        if (mode === 'err400') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'bad wav' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, text: 'hello offline', words: [{ text: 'hello', start: 0, end: 0.3 }], lang: 'en', audio_s: 0.5, elapsed_ms: 42, rtf: 0.084 }));
+        return;
+      }
+      res.writeHead(404); res.end();
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const hOk = await T.probe(base);
+    assert.equal(hOk.ok, true);
+    assert.equal(hOk.lid, true);
+    mode = 'wrong';
+    const hWrong = await T.probe(base);
+    assert.equal(hWrong.ok, false);
+    assert.equal(hWrong.reachable, true);
+    ok('probe distinguishes healthy daemon vs wrong service');
+
+    mode = 'healthy';
+    T.setUrl(base);
+    const wav = T._encodeWav(new Float32Array(1600), 16000);
+    const tx = await T.transcribeBlob(wav, { lang: 'en-US' });
+    assert.equal(tx.ok, true);
+    assert.equal(tx.text, 'hello offline');
+    assert.equal(lastReq.url, '/transcribe?lang=en-US');
+    assert.ok(lastReq.bytes > 44);
+    mode = 'err400';
+    const txErr = await T.transcribeBlob(wav);
+    assert.equal(txErr.ok, false);
+    assert.equal(txErr.error, 'bad wav');
+    ok('transcribeBlob mock HTTP round-trip + error JSON');
+
+    // ---- MediaRecorder async stop flush, re-entrancy guard & cancelRecording resolution ----
+    mode = 'healthy';
+    const origNav = globalThis.navigator;
+    const origMR = globalThis.MediaRecorder;
+    const origAC = globalThis.AudioContext;
+    let emitOnStop = true;
+    const fakeStream = { getTracks: () => [{ stop() {} }] };
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { mediaDevices: { getUserMedia: async () => fakeStream } },
+    });
+    globalThis.AudioContext = class {
+      async decodeAudioData() {
+        return { length: 1600, numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array(1600) };
+      }
+      async close() {}
+    };
+    globalThis.MediaRecorder = class {
+      static isTypeSupported() { return false; }
+      constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+      start() { this.state = 'recording'; }
+      stop() {
+        if (this.state === 'inactive') return;
+        this.state = 'inactive';
+        setTimeout(() => {
+          if (emitOnStop && this.ondataavailable) this.ondataavailable({ data: new Blob([new Uint8Array([1, 2, 3, 4])]) });
+          if (this.onstop) this.onstop();
+        }, 15);
+      }
+    };
+    try {
+      const p1 = T.recordAndTranscribe({ maxMs: 35 });
+      await new Promise((r) => setTimeout(r, 5));
+      const busy = await T.recordAndTranscribe({ maxMs: 35 });
+      assert.equal(busy.ok, false);
+      assert.equal(busy.mode, 'busy');
+      const r1 = await p1;
+      assert.equal(r1.ok, true, `expected async final chunk captured, got: ${JSON.stringify(r1)}`);
+      assert.equal(r1.text, 'hello offline');
+      ok('MediaRecorder async final chunk flush + re-entrancy guard');
+
+      emitOnStop = false;
+      const pCancel = T.recordAndTranscribe({ maxMs: 5000 });
+      await new Promise((r) => setTimeout(r, 10));
+      T.cancelRecording();
+      const rCancel = await pCancel;
+      assert.equal(rCancel.ok, false);
+      assert.equal(rCancel.cancelled, true);
+      assert.equal(T.isRecording(), false);
+      ok('cancelRecording resolves Promise cleanly');
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { configurable: true, value: origNav });
+      globalThis.MediaRecorder = origMR;
+      globalThis.AudioContext = origAC;
+    }
+  } finally {
+    T.setUrl('');
+    srv.close();
+  }
 }
 
 // ---- live daemon round-trip (opt-in via env) ----

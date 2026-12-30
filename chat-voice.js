@@ -15,6 +15,8 @@
   let voiceResumeTimer = null;
   let voiceNativeUtterId = null;
   let voiceNativeListenActive = false;
+  let voiceTinyAsrActive = false;
+  let voiceTinyAsrSession = 0;
   let voicePrimed = false;
   let voiceQueue = [];
   let voiceSpeaking = false;
@@ -462,12 +464,83 @@
     }
   }
 
+  function renderWaveLevel(level) {
+    if (!voiceWaveEl) return;
+    const lvl = Math.max(0, Math.min(1, Number(level) || 0));
+    const bars = Array.from(voiceWaveEl.querySelectorAll('i'));
+    const weights = [0.55, 0.85, 1.0, 0.8, 0.5];
+    bars.forEach((bar, idx) => {
+      bar.style.height = `${Math.round(4 + lvl * 11 * weights[idx % weights.length])}px`;
+    });
+  }
+
+  async function startTinyAsrListen(tasr) {
+    if (!dom || !state || !tasr) return;
+    const mySession = ++voiceTinyAsrSession;
+    const baseText = dom.chatInput ? dom.chatInput.value.trim() : '';
+    voiceTinyAsrActive = true;
+    state.isListening = true;
+    if (dom.voiceIndicator) dom.voiceIndicator.classList.remove('hidden');
+    if (dom.voiceStatus) dom.voiceStatus.textContent = 'Probing offline TinyASR...';
+    syncVoiceButtons();
+    const health = await tasr.probe();
+    if (mySession !== voiceTinyAsrSession || !voiceTinyAsrActive) return;
+    if (!health || !health.ok) {
+      const msg = `Offline TinyASR unavailable (${(health && health.error) || 'not running'}) — start tinyasr-sttd or disable Offline Chat Mic.`;
+      if (dom.voiceStatus) dom.voiceStatus.textContent = msg;
+      if (global.ConstructUToast) global.ConstructUToast(msg, 'warn');
+      state.handsFreeArmed = false;
+      stopVoiceInput(true);
+      return;
+    }
+    if (voiceWaveEl) voiceWaveEl.classList.add('live');
+    if (dom.voiceStatus) dom.voiceStatus.textContent = 'Listening (Offline TinyASR)...';
+    const res = await tasr.recordAndTranscribe({
+      maxMs: 30000,
+      silenceMs: state.voiceAutoSend ? 1800 : 0,
+      onLevel: (lvl) => { if (mySession === voiceTinyAsrSession && voiceTinyAsrActive) renderWaveLevel(lvl); },
+      onTranscribing: () => {
+        if (mySession === voiceTinyAsrSession && dom.voiceStatus) dom.voiceStatus.textContent = 'Transcribing offline...';
+      },
+    });
+    if (mySession !== voiceTinyAsrSession) return;
+    voiceTinyAsrActive = false;
+    state.isListening = false;
+    if (voiceWaveEl) {
+      voiceWaveEl.classList.remove('live');
+      voiceWaveEl.querySelectorAll('i').forEach((bar) => { bar.style.height = ''; });
+    }
+    if (dom.voiceIndicator) dom.voiceIndicator.classList.add('hidden');
+    syncVoiceButtons();
+    if (!res || res.cancelled) return;
+    if (!res.ok) {
+      const msg = `Offline STT failed: ${(res && res.error) || 'unknown'}`;
+      if (global.ConstructUToast) global.ConstructUToast(msg, 'warn');
+      state.handsFreeArmed = false;
+      return;
+    }
+    const txt = String(res.text || '').trim();
+    if (txt && dom.chatInput) {
+      dom.chatInput.value = baseText ? `${baseText} ${txt}`.trim() : txt;
+      if (typeof onAutoResizeInput === 'function') onAutoResizeInput();
+    }
+    const spoken = dom.chatInput ? dom.chatInput.value.trim() : '';
+    if (state.voiceAutoSend && spoken && typeof onSendMessage === 'function') {
+      state.handsFreeArmed = Boolean(state.ttsEnabled);
+      onSendMessage(spoken);
+    }
+  }
+
   function startVoiceInput() {
     if (!dom || !state) return;
     talkStreamer.prime();
     if (state.isListening) {
-      state.handsFreeArmed = false;
-      stopVoiceInput(true);
+      if (voiceTinyAsrActive) {
+        stopVoiceInput(false);
+      } else {
+        state.handsFreeArmed = false;
+        stopVoiceInput(true);
+      }
       return;
     }
     // Barge-in: silence AI speech immediately when user speaks
@@ -540,8 +613,18 @@
       return;
     }
 
+    const tasr = global.ConstructUTinyASR;
+    if (tasr && typeof tasr.isChatPreferOffline === 'function' && tasr.isChatPreferOffline()) {
+      startTinyAsrListen(tasr);
+      return;
+    }
+
     const SR = global.SpeechRecognition || global.webkitSpeechRecognition;
     if (!SR) {
+      if (tasr && typeof tasr.probe === 'function') {
+        startTinyAsrListen(tasr);
+        return;
+      }
       state.handsFreeArmed = false;
       if (global.ConstructUToast) {
         global.ConstructUToast("Voice dictation isn't built into this browser — tap your keyboard mic or use Chrome/Safari/Construct U App", 'warn');
@@ -628,6 +711,21 @@
     clearVoiceSilenceTimer();
     stopMicMeter();
     if (disarmHandsFree && state) state.handsFreeArmed = false;
+    if (voiceTinyAsrActive) {
+      const tasr = global.ConstructUTinyASR;
+      if (disarmHandsFree) {
+        voiceTinyAsrSession += 1;
+        voiceTinyAsrActive = false;
+        if (tasr && typeof tasr.cancelRecording === 'function') tasr.cancelRecording();
+      } else if (tasr && typeof tasr.stopRecording === 'function') {
+        tasr.stopRecording();
+        if (dom && dom.voiceStatus) dom.voiceStatus.textContent = 'Transcribing offline...';
+        return;
+      } else {
+        voiceTinyAsrSession += 1;
+        voiceTinyAsrActive = false;
+      }
+    }
     if (voiceNativeListenActive) {
       voiceNativeListenActive = false;
       const nv = getNativeVoice();
@@ -707,6 +805,7 @@
       speaking: talkStreamer.isSpeaking(),
       queueLen: talkStreamer.queueLength(),
       hasNativeBridge: Boolean(getNativeVoice()),
+      tinyAsrPreferred: Boolean(global.ConstructUTinyASR && typeof global.ConstructUTinyASR.isChatPreferOffline === 'function' && global.ConstructUTinyASR.isChatPreferOffline()),
     };
   }
 

@@ -1,0 +1,6 @@
+Upstream repository: https://github.com/dkaraush/tinyasr
+Pinned commit:       c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+License:             Apache-2.0 (re-licensed from GPL-3.0 in commit ded454fb on 2026-12-29)
+Vendored files:      22 (Cargo.toml, LICENSE, src/** — no model weights)
+Total vendored size: 742,450 bytes (725.0 KiB)
+Integrity:           Every file verified against exact upstream Git blob SHA-1.
