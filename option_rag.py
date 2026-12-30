@@ -1664,6 +1664,51 @@ class FastOptionRAG:
         return pack
 
 
+def query_local_roadmap_kb(query: str, top_k: int = 4, db_path: Optional[str] = None) -> List[dict]:
+    """Sub-5ms read-only local SQLite FTS5 developer-roadmap lookup (honest [] if absent)."""
+    import os
+    import sqlite3
+
+    env_p = os.environ.get("FEQ_ROADMAP_KB_PATH", "").strip()
+    path = Path(db_path) if db_path else (Path(env_p) if env_p else (Path.home() / ".cache" / "feq_roadmap_kb" / "roadmap_kb.sqlite"))
+    if not path.exists():
+        return []
+    toks = [t for t in re.split(r"[^a-zA-Z0-9]+", (query or "").strip()) if len(t) >= 2]
+    if not toks:
+        return []
+    fts_q = " OR ".join(f'"{t}"' for t in toks[:10])
+    uri = f"file:{path.resolve().as_posix()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT t.roadmap, t.topic_slug, t.title, t.summary, t.resources_json, "
+            "bm25(topics_fts, 1.5, 2.0, 3.0, 1.5, 1.0) AS score "
+            "FROM topics_fts JOIN topics t ON topics_fts.rowid = t.id "
+            "WHERE topics_fts MATCH ? ORDER BY score LIMIT ?",
+            (fts_q, int(top_k)),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        conn.close()
+    out: List[dict] = []
+    for rm, slug, title, summary, res_json, bm in rows:
+        res_list = json.loads(res_json) if res_json else []
+        top_url = res_list[0]["url"] if res_list else f"https://roadmap.sh/{rm}"
+        out.append({
+            "title": f"[{rm}] {title}",
+            "url": top_url,
+            "text": summary[:600],
+            "snippet": summary[:320],
+            "source": "Local Roadmap KB",
+            "roadmap": rm,
+            "topic_slug": slug,
+            "weight": 1.35,
+            "bm25": round(float(bm), 4),
+        })
+    return out
+
+
 def _self_test() -> int:
     # 1. LaTeX cleanup
     cl = clean_latex(r"Compute $\frac{1}{2} + \operatorname{Hom}_{\mathbb{R}}(V, W)$ for H_2O and \alpha.")
