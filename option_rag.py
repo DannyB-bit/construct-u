@@ -1706,7 +1706,66 @@ def query_local_roadmap_kb(query: str, top_k: int = 4, db_path: Optional[str] = 
             "weight": 1.35,
             "bm25": round(float(bm), 4),
         })
-    return out
+    # Prefer trademark-stripped AI-native canonical KB (FEQ-CanonFact/v1), else raw URLs KB
+    env_c = os.environ.get("FEQ_CANON_KB_PATH", "").strip()
+    canon_db = Path(env_c) if env_c else (path.parent / "roadmap_canon_kb.sqlite")
+    if canon_db.exists():
+        cconn = sqlite3.connect(f"file:{canon_db.resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            crows = cconn.execute(
+                "SELECT d.track, d.concept, d.canon_dsl, bm25(canon_fts, 1.5, 3.0, 1.0) AS score "
+                "FROM canon_fts JOIN canon_docs d ON canon_fts.rowid = d.rowid "
+                "WHERE canon_fts MATCH ? ORDER BY score LIMIT ?",
+                (fts_q, int(top_k)),
+            ).fetchall()
+            for tr, concept, dsl, bm in crows:
+                out.append({
+                    "title": f"[{tr}] {concept}",
+                    "url": "",
+                    "text": dsl[:600],
+                    "snippet": dsl[:320],
+                    "source": "Local CanonFact KB",
+                    "roadmap": tr,
+                    "weight": 1.45,
+                    "bm25": round(float(bm), 4),
+                })
+        except sqlite3.Error:
+            pass
+        finally:
+            cconn.close()
+        return out[: max(1, int(top_k) * 2)]
+
+    # Fallback companion 21,646-URL harvested technical docs FTS5 DB (personal offline KB)
+    env_u = os.environ.get("FEQ_ROADMAP_URLS_KB_PATH", "").strip()
+    url_db = Path(env_u) if env_u else (path.parent / "roadmap_urls_kb.sqlite")
+    if url_db.exists():
+        uconn = sqlite3.connect(f"file:{url_db.resolve().as_posix()}?mode=ro", uri=True)
+        try:
+            urows = uconn.execute(
+                "SELECT p.url, p.host, p.roadmap, p.title, p.clean_text, "
+                "bm25(pages_fts, 1.5, 1.0, 2.0, 3.0, 1.0) AS score "
+                "FROM pages_fts JOIN pages p ON pages_fts.rowid = p.rowid "
+                "WHERE pages_fts MATCH ? AND p.status IN ('ok_html','ok_markdown','ok_video_oembed') "
+                "ORDER BY score LIMIT ?",
+                (fts_q, int(top_k)),
+            ).fetchall()
+            for u, host, rm, title, ctxt, bm in urows:
+                out.append({
+                    "title": f"[{rm} | {host}] {title}",
+                    "url": u,
+                    "text": ctxt[:600],
+                    "snippet": ctxt[:320],
+                    "source": "Local Roadmap URLs KB",
+                    "roadmap": rm,
+                    "host": host,
+                    "weight": 1.40,
+                    "bm25": round(float(bm), 4),
+                })
+        except sqlite3.Error:
+            pass
+        finally:
+            uconn.close()
+    return out[: max(1, int(top_k) * 2)]
 
 
 def _self_test() -> int:
