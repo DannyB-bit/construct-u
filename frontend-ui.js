@@ -479,6 +479,19 @@
         </div>
         <pre class="fe-code hidden" id="fe-vs-out"></pre>
       </div>
+      <div class="fe-card cu-spot fe-preset-card">
+        <div class="fe-row fe-between">
+          <div><h3>TinyASR Offline STT Daemon</h3><span class="fe-muted">Local <code>voice/tinyasr-sttd</code> (Telegram's tinyasr INT4 Zipformer engine, Apache-2.0) — fully offline speech-to-text on 127.0.0.1, no cloud STT</span></div>
+          <span class="fe-chip" id="fe-tasr-badge">${esc((global.ConstructUTinyASR && global.ConstructUTinyASR.getUrl()) ? 'Configured' : 'Default :8791')}</span>
+        </div>
+        <div class="fe-row">
+          <input id="fe-tasr-url" class="fe-input fe-mono" value="${esc((global.ConstructUTinyASR && global.ConstructUTinyASR.getUrl()) || 'http://127.0.0.1:8791')}" placeholder="http://127.0.0.1:8791" />
+          <button type="button" class="fe-btn fe-btn-primary" id="fe-tasr-probe">Probe Daemon</button>
+          <button type="button" class="fe-btn" id="fe-tasr-mic">Test Mic (3s)</button>
+          <button type="button" class="fe-btn" id="fe-tasr-chat-toggle">Offline Chat Mic: ${(global.ConstructUTinyASR && global.ConstructUTinyASR.isChatPreferOffline && global.ConstructUTinyASR.isChatPreferOffline()) ? 'ON' : 'OFF'}</button>
+        </div>
+        <pre class="fe-code hidden" id="fe-tasr-out"></pre>
+      </div>
       <div class="fe-bp-grid">
         ${list.map((b) => `
           <article class="fe-card cu-spot fe-bp-card">
@@ -565,6 +578,59 @@
       const res = await vs.speak('Construct U voice check ready.');
       out.textContent = JSON.stringify(res, null, 2);
     });
+    const tasr = global.ConstructUTinyASR;
+    stage.querySelector('#fe-tasr-probe').addEventListener('click', async () => {
+      const out = stage.querySelector('#fe-tasr-out');
+      const badge = stage.querySelector('#fe-tasr-badge');
+      out.classList.remove('hidden');
+      if (!tasr) { out.textContent = 'TinyASR client unavailable (tinyasr-client.js not loaded).'; return; }
+      tasr.setUrl(stage.querySelector('#fe-tasr-url').value.trim());
+      out.textContent = 'Probing local tinyasr-sttd daemon ...';
+      const res = await tasr.probe();
+      if (res.ok) {
+        badge.textContent = `Online · ${res.latencyMs}ms`;
+        out.textContent = `Daemon online — langs: ${(res.langs || []).join(', ')} · default: ${res.defaultLang} · model: ${res.model}${res.lid ? ' · auto-LID' : ''}${res.para ? ' · para' : ''}`;
+      } else if (res.reachable) {
+        badge.textContent = 'Wrong Service';
+        out.textContent = JSON.stringify(res, null, 2);
+      } else {
+        badge.textContent = 'Offline';
+        out.textContent = JSON.stringify(res, null, 2);
+      }
+    });
+    const tasrMicBtn = stage.querySelector('#fe-tasr-mic');
+    tasrMicBtn.addEventListener('click', async () => {
+      const out = stage.querySelector('#fe-tasr-out');
+      out.classList.remove('hidden');
+      if (!tasr) { out.textContent = 'TinyASR client unavailable.'; return; }
+      if (tasr.isRecording()) {
+        tasr.stopRecording();
+        out.textContent = 'Stopping & transcribing offline ...';
+        return;
+      }
+      tasr.setUrl(stage.querySelector('#fe-tasr-url').value.trim());
+      tasrMicBtn.textContent = 'Stop Recording';
+      out.textContent = 'Recording up to 3s — speak now ...';
+      try {
+        const res = await tasr.recordAndTranscribe({
+          maxMs: 3000,
+          onTranscribing: () => { out.textContent = 'Transcribing offline ...'; },
+        });
+        out.textContent = res.ok
+          ? `Transcript (${res.lang}, rtf ${res.rtf}):\n${res.text}`
+          : `STT failed: ${res.error}`;
+      } finally {
+        tasrMicBtn.textContent = 'Test Mic (3s)';
+      }
+    });
+    const tasrChatBtn = stage.querySelector('#fe-tasr-chat-toggle');
+    if (tasrChatBtn) {
+      tasrChatBtn.addEventListener('click', () => {
+        if (!tasr || typeof tasr.setChatPreferOffline !== 'function') return;
+        const next = tasr.setChatPreferOffline(!tasr.isChatPreferOffline());
+        tasrChatBtn.textContent = `Offline Chat Mic: ${next ? 'ON' : 'OFF'}`;
+      });
+    }
     stage.querySelectorAll('[data-bp-id]').forEach((btn) => btn.addEventListener('click', () => {
       const bp = list.find((x) => x.id === btn.dataset.bpId);
       if (bp) {

@@ -1,0 +1,22 @@
+[package]
+name = "tinyasr-sttd"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Construct U offline STT daemon — tinyasr INT4 Zipformer ASR over localhost HTTP (127.0.0.1 only, fail-closed, vendored Apache-2.0 source)"
+repository = "https://github.com/DannyB-bit/construct-u"
+
+[dependencies]
+# Vendored from https://github.com/dkaraush/tinyasr @ c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+# (Apache-2.0 post-ded454fb, zero external dependencies, ~725 KiB src/ — avoids the ~1.3-2 GB
+# upstream git clone and the older GPL-3.0-or-later crates.io 0.1.0 tarball).
+# See vendor/tinyasr/UPSTREAM.txt for SHA-1 provenance.
+tinyasr = { path = "vendor/tinyasr", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
